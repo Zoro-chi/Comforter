@@ -1,4 +1,4 @@
-import Scripture, { IScripture } from '../models/scripture';
+import Scripture, { IScripture } from '../db/mongoose/models/scripture';
 
 class ScriptureRepository {
   async createScripture(scriptureData: Partial<IScripture>): Promise<IScripture> {

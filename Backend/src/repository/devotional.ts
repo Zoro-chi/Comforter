@@ -1,4 +1,4 @@
-import Devotional, { IDevotional } from '../models/Devotional';
+import Devotional, { IDevotional } from '../db/mongoose/models/devotional';
 
 class DevotionalRepository {
   async createDevotional(devotionalData: Partial<IDevotional>): Promise<IDevotional> {

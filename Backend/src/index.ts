@@ -1,8 +1,19 @@
 import express, { Application, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+
 import connectToMongoDB from './db/mongoose/connection';
 import { connectToSQLDB, sequelize } from './db/pg/connection';
+
+import authRouter from './routes/authRoute';
+import userRouter from './routes/userRoute';
+import scriptureRouter from './routes/scriptureRoute';
+import devotionalRouter from './routes/devotionalRoute';
+import studyGroupRouter from './routes/studyGroupRoute';
+import prayerRequestRouter from './routes/prayerRequestRoute';
+
+import { HandleErrorWithLogger, HandleUnCaughtException } from './utils/error/handler';
+import { httpLogger } from './utils/logger';
 
 
 // Load environment variables from .env file
@@ -15,16 +26,24 @@ const app: Application = express();
 app.use(cors());
 app.use(express.json());
 
-// Connect to MongoDB
-connectToMongoDB();
+// // Connect to MongoDB
+// connectToMongoDB();
 
-// Connect to SQL Database
-connectToSQLDB().then(() => {
-  // Sync models with database
-  sequelize.sync({ force: false }).then(() => {
-    console.log('Database & tables created!');
-  });
-});
+// // Connect to SQL Database
+// connectToSQLDB().then(() => {
+//   // Sync models with database
+//   sequelize.sync({ force: false }).then(() => {
+//     console.log('Database & tables created!');
+//   });
+// });
+
+// Use routes
+app.use('/api/auth', authRouter);
+app.use('/api/user', userRouter);
+app.use('/api/scripture', scriptureRouter);
+app.use('/api/devotional', devotionalRouter);
+app.use('/api/study-group', studyGroupRouter);
+app.use('/api/prayer-request', prayerRequestRouter);
 
 // Define a simple route
 app.get('/', (req: Request, res: Response) => {
@@ -32,13 +51,13 @@ app.get('/', (req: Request, res: Response) => {
 });
 
 // Error handling middleware
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
-  res.status(500).send('Something went wrong!');
-});
+app.use(HandleErrorWithLogger);
+
+// Handle uncaught exceptions
+process.on('uncaughtException', HandleUnCaughtException);
 
 // Start the server
-const port: number = parseInt(process.env.PORT || '3000', 10);
+const port: number = parseInt(process.env.PORT || '3000');
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);
 });

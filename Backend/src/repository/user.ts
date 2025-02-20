@@ -1,4 +1,4 @@
-import User, { IUser } from '../models/user';
+import User, { IUser } from '../db/mongoose/models/user';
 
 class UserRepository {
   async createUser(userData: Partial<IUser>): Promise<IUser> {

@@ -1,4 +1,4 @@
-import PrayerReq, { IPrayerRequest } from '../models/prayerRequest';
+import PrayerReq, { IPrayerRequest } from '../db/mongoose/models/prayerRequest';
 
 class PrayerRepository {
   async createPrayer(prayerData: Partial<IPrayerRequest>): Promise<IPrayerRequest> {

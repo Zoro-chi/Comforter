@@ -1,4 +1,4 @@
-import StudyGroup, { IStudyGroup } from '../models/StudyGroup';
+import StudyGroup, { IStudyGroup } from '../db/mongoose/models/studyGroup';
 
 class StudyGroupRepository {
   async createStudyGroup(studyGroupData: Partial<IStudyGroup>): Promise<IStudyGroup> {

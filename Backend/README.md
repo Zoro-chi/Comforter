@@ -19,7 +19,7 @@ The backend service uses the following technologies:
 - **CI/CD**: GitHub Actions
 - **Monitoring & Logging**: AWS CloudWatch
 - **Containerization**: Docker and Kubernetes
-- **Message Broker**: RabbitMQ
+- **Message Broker**: Apache Kafka
 
 ## Endpoints
 The backend service exposes the following endpoints:

@@ -4,8 +4,8 @@ export const UserProfileSchema = Type.Object({
   id: Type.String(),
   username: Type.String(),
   email: Type.String({ format: 'email' }),
-  createdAt: Type.String({ format: 'date-time' }),
-  updatedAt: Type.String({ format: 'date-time' }),
+  createdAt: Type.Date(),
+  updatedAt: Type.Date(),
 });
 
 export type UserProfileDTO = Static<typeof UserProfileSchema>;

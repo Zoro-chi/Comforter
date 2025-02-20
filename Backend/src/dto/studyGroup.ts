@@ -6,7 +6,7 @@ export const StudyGroupSchema = Type.Object({
   description: Type.String(),
   members: Type.Array(Type.String()),
   createdAt: Type.String({ format: 'date-time' }),
-  updatedAt: Type.String({ format: 'date-time' }),
+  updatedAt: Type.String({ format: 'date-time' })
 });
 
 export type StudyGroupDTO = Static<typeof StudyGroupSchema>;
