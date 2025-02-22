@@ -1,5 +1,5 @@
 # Use the official Node.js 22 slim image as the base image
-FROM node:22-slim
+FROM node:22-slim AS builder
 
 # Set the working directory inside the container
 WORKDIR /app
@@ -15,6 +15,26 @@ COPY . .
 
 # Build the TypeScript code
 RUN yarn build
+
+# Use a smaller base image for the final build
+FROM node:22-slim
+
+# Set the working directory inside the container
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy only the necessary files from the builder stage
+COPY --from=builder /app/package.json /app/yarn.lock ./
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copy SQL files
+COPY src/db/pg/bibleSchema.sql ./src/db/pg/bibleSchema.sql
+COPY src/data/KJV.sql ./src/data/KJV.sql
 
 # Expose the port the app runs on
 EXPOSE 3000

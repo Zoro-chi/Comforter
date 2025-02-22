@@ -3,7 +3,6 @@ import Book from '../db/pg/models/book';
 import Chapter from '../db/pg/models/chapter';
 import Verse from '../db/pg/models/verse';
 import { BookDTO, ChapterDTO, VerseDTO } from '../dto';
-import { validateRequest } from '../utils/validator';
 
 const router = express.Router();
 
@@ -30,11 +29,12 @@ router.get('/books/:bookId/chapters', async (req: Request, res: Response) => {
 
 router.get('/chapters/:chapterId/verses', async (req: Request, res: Response) => {
   const { chapterId } = req.params;
-  const verses = await Verse.findAll({ where: { chapter_id: chapterId } });
+  const verses = await Verse.findAll({ where: { chapter: chapterId } });
   const verseDTOs: VerseDTO[] = verses.map(verse => ({
     id: verse.id.toString(),
-    chapter_id: verse.chapter_id.toString(),
-    verse_number: verse.verse_number,
+    book_id: verse.book_id.toString(),
+    chapter: verse.chapter,
+    verse: verse.verse,
     text: verse.text,
   }));
   res.status(200).json(verseDTOs);

@@ -19,25 +19,28 @@ class Chapter extends Model<ChapterAttributes, ChapterCreationAttributes> implem
 Chapter.init(
   {
     id: {
-      type: DataTypes.INTEGER.UNSIGNED,
+      type: DataTypes.INTEGER,
       autoIncrement: true,
       primaryKey: true,
     },
     book_id: {
-      type: DataTypes.INTEGER.UNSIGNED,
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
     chapter_number: {
-      type: DataTypes.INTEGER.UNSIGNED,
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
   },
   {
     sequelize,
-    tableName: 'chapters',
+    modelName: 'Chapter',
+    tableName: 'KJV_chapters',
+    timestamps: false,
   }
 );
 
+Book.hasMany(Chapter, { foreignKey: 'book_id' });
 Chapter.belongsTo(Book, { foreignKey: 'book_id' });
 
 export default Chapter;

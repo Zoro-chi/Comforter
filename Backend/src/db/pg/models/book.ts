@@ -18,7 +18,7 @@ class Book extends Model<BookAttributes, BookCreationAttributes> implements Book
 Book.init(
   {
     id: {
-      type: DataTypes.INTEGER.UNSIGNED,
+      type: DataTypes.INTEGER,
       autoIncrement: true,
       primaryKey: true,
     },
@@ -33,7 +33,9 @@ Book.init(
   },
   {
     sequelize,
-    tableName: 'books',
+    modelName: 'Book',
+    tableName: 'KJV_books',
+    timestamps: false,
   }
 );
 

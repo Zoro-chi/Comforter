@@ -4,8 +4,7 @@ import dotenv from 'dotenv';
 // Load environment variables from .env file
 dotenv.config();
 
-const sqlUri: string = process.env.SQL_URI || 'postgres://user:password@localhost:5432/comforter';
-
+const sqlUri: string = process.env.SQL_URI!
 const sequelize = new Sequelize(sqlUri, {
   dialect: 'postgres',
   logging: false,

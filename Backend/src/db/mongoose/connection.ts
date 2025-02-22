@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 // Load environment variables from .env file
 dotenv.config();
 
-const mongoUri: string = process.env.MONGODB_URI || 'mongodb://localhost:27017/comforter';
+const mongoUri: string = process.env.MONGODB_URI!;
 
 // Optional: Set mongoose configuration options if needed (e.g., strictQuery)
 // mongoose.set('strictQuery', false);

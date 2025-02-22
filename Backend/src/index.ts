@@ -11,6 +11,7 @@ import scriptureRouter from './routes/scriptureRoute';
 import devotionalRouter from './routes/devotionalRoute';
 import studyGroupRouter from './routes/studyGroupRoute';
 import prayerRequestRouter from './routes/prayerRequestRoute';
+import bibleRouter from './routes/bibleRoute';
 
 import { HandleErrorWithLogger, HandleUnCaughtException } from './utils/error/handler';
 import { httpLogger } from './utils/logger';
@@ -29,13 +30,13 @@ app.use(express.json());
 // // Connect to MongoDB
 // connectToMongoDB();
 
-// // Connect to SQL Database
-// connectToSQLDB().then(() => {
-//   // Sync models with database
-//   sequelize.sync({ force: false }).then(() => {
-//     console.log('Database & tables created!');
-//   });
-// });
+// Connect to SQL Database
+connectToSQLDB().then(() => {
+  // Sync models with database
+  sequelize.sync({ force: false }).then(() => {
+    console.log('Database & tables created!');
+  });
+});
 
 // Use routes
 app.use('/api/auth', authRouter);
@@ -44,6 +45,7 @@ app.use('/api/scripture', scriptureRouter);
 app.use('/api/devotional', devotionalRouter);
 app.use('/api/study-group', studyGroupRouter);
 app.use('/api/prayer-request', prayerRequestRouter);
+app.use('/api/bible', bibleRouter);
 
 // Define a simple route
 app.get('/', (req: Request, res: Response) => {
@@ -57,7 +59,7 @@ app.use(HandleErrorWithLogger);
 process.on('uncaughtException', HandleUnCaughtException);
 
 // Start the server
-const port: number = parseInt(process.env.PORT || '3000');
+const port: number = parseInt(process.env.PORT! || '3000');
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);
 });

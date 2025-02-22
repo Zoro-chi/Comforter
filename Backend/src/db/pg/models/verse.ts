@@ -1,11 +1,13 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../connection';
 import Chapter from './chapter';
+import Book from './book';
 
 interface VerseAttributes {
   id: number;
-  chapter_id: number;
-  verse_number: number;
+  book_id: number;
+  chapter: number;
+  verse: number;
   text: string;
 }
 
@@ -13,24 +15,29 @@ interface VerseCreationAttributes extends Optional<VerseAttributes, 'id'> {}
 
 class Verse extends Model<VerseAttributes, VerseCreationAttributes> implements VerseAttributes {
   public id!: number;
-  public chapter_id!: number;
-  public verse_number!: number;
+  public book_id!: number;
+  public chapter!: number;
+  public verse!: number;
   public text!: string;
 }
 
 Verse.init(
   {
     id: {
-      type: DataTypes.INTEGER.UNSIGNED,
+      type: DataTypes.INTEGER,
       autoIncrement: true,
       primaryKey: true,
     },
-    chapter_id: {
-      type: DataTypes.INTEGER.UNSIGNED,
+    book_id: {
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
-    verse_number: {
-      type: DataTypes.INTEGER.UNSIGNED,
+    chapter: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+    verse: {
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
     text: {
@@ -40,10 +47,15 @@ Verse.init(
   },
   {
     sequelize,
-    tableName: 'verses',
+    modelName: 'Verse',
+    tableName: 'KJV_verses',
+    timestamps: false,
   }
 );
 
-Verse.belongsTo(Chapter, { foreignKey: 'chapter_id' });
+Book.hasMany(Verse, { foreignKey: 'book_id' });
+Chapter.hasMany(Verse, { foreignKey: 'chapter' });
+Verse.belongsTo(Book, { foreignKey: 'book_id' });
+Verse.belongsTo(Chapter, { foreignKey: 'chapter' });
 
 export default Verse;

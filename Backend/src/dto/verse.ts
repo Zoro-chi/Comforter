@@ -2,8 +2,9 @@ import { Static, Type } from '@sinclair/typebox';
 
 export const VerseSchema = Type.Object({
   id: Type.String(),
-  chapter_id: Type.String(),
-  verse_number: Type.Number(),
+  book_id: Type.String(),
+  chapter: Type.Number(),
+  verse: Type.Number(),
   text: Type.String(),
 });
 
