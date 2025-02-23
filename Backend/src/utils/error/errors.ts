@@ -46,3 +46,4 @@ export class NotFoundError extends BaseError {
 		super(description, STATUS_CODES.NOT_FOUND, description);
 	}
 }
+

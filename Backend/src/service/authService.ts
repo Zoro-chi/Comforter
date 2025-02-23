@@ -1,24 +1,49 @@
-import UserRepository from '../repository/user';
-import { UserRegisterDTO, UserLoginDTO } from '../dto';
+import { createUser, findUserByEmail, verifyUserByEmail } from '../repository/user';
+import { UserDTO } from '../dto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { ValidationError, AuthorizeError } from '../utils/error/errors';
+import dotenv from 'dotenv';
 
-const registerUser = async (userRegisterDTO: UserRegisterDTO) => {
-  const { username, email, password } = userRegisterDTO;
-  const hashedPassword = await bcrypt.hash(password, 10);
-  const user = await UserRepository.createUser({ username, email, password: hashedPassword });
+// Load environment variables from .env file
+dotenv.config();
+
+export const registerUser = async (userData: UserDTO) => {
+  const existingUser = await findUserByEmail(userData.email);
+  if (existingUser) {
+    throw new Error('User already exists');
+  }
+
+  const hashedPassword = await bcrypt.hash(userData.password, 10);
+  const user = await createUser({ 
+    ...userData, 
+    password: hashedPassword,
+    verified: false, // Set verified to false by default 
+    createdAt: new Date().toISOString() 
+  });
   return { status: 201, data: user };
 };
 
-const loginUser = async (userLoginDTO: UserLoginDTO) => {
-  const { email, password } = userLoginDTO;
-  const user = await UserRepository.findUserByEmail(email);
-  if (!user || !(await bcrypt.compare(password, user.password))) {
-    throw new AuthorizeError('Invalid email or password');
+export const verifyUser = async (verificationData: { email: string, code: string }) => {
+  const user = await verifyUserByEmail(verificationData.email, verificationData.code);
+  if (!user) {
+    throw new Error('Invalid verification code');
   }
-  const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, { expiresIn: '1h' });
-  return { status: 200, data: { token } };
+  return { status: 200, data: user };
 };
 
-export { registerUser, loginUser };
+export const loginUser = async (loginData: UserDTO) => {
+  const user = await findUserByEmail(loginData.email);
+  if (!user) {
+    throw new Error('User not found');
+  }
+
+  const isPasswordValid = await bcrypt.compare(loginData.password, user.password);
+  if (!isPasswordValid) {
+    throw new Error('Invalid credentials');
+  }
+  const JWT_SECRET = process.env.JWT_SECRET!
+
+  const token = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: '5h' });
+  return { status: 200, data: { user, token } };
+};
+

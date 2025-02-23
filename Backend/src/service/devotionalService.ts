@@ -1,12 +1,49 @@
 import DevotionalRepository from '../repository/devotional';
-import { NotFoundError } from '../utils/error/errors';
+import { DevotionalDTO, CreateDevotionalDTO } from '../dto/devotional';
+import Devotional from '../db/pg/models/devotional';
 
-const getDevotionalById = async (devotionalId: string) => {
-  const devotional = await DevotionalRepository.findDevotionalById(devotionalId);
-  if (!devotional) {
-    throw new NotFoundError('Devotional not found');
-  }
-  return { status: 200, data: devotional };
+// Helper function to convert Devotional model to DTO
+const toDTO = (devotional: Devotional): DevotionalDTO => {
+  return {
+    id: devotional.id,
+    title: devotional.title,
+    content: devotional.content,
+    userId: devotional.userId,
+    date: devotional.date.toISOString(),
+    createdAt: devotional.createdAt.toISOString(),
+    updatedAt: devotional.updatedAt.toISOString()
+  };
 };
 
-export { getDevotionalById };
+export const createDevotional = async (
+  data: CreateDevotionalDTO & { userId: number }
+): Promise<DevotionalDTO> => {
+  const devotional = await DevotionalRepository.createDevotional({
+    ...data,
+    id: 0, // or generate a new id if necessary
+    date: new Date(data.date || new Date()).toISOString(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  });
+  return toDTO(devotional);
+};
+
+export const getDevotionalById = async (devotionalId: string): Promise<DevotionalDTO | null> => {
+  const devotional = await DevotionalRepository.findDevotionalById(devotionalId);
+  return devotional ? toDTO(devotional) : null;
+};
+
+export const getDailyDevotionalsByUserId = async (userId: string): Promise<DevotionalDTO[]> => {
+  const devotionals = await DevotionalRepository.findDailyDevotionalsByUserId(userId);
+  return devotionals.map(toDTO);
+};
+
+export const updateDevotional = async (devotionalId: string, devotionalData: Partial<DevotionalDTO>): Promise<DevotionalDTO | null> => {
+  const devotional = await DevotionalRepository.updateDevotional(devotionalId, devotionalData);
+  return devotional ? toDTO(devotional) : null;
+};
+
+export const deleteDevotional = async (devotionalId: string): Promise<DevotionalDTO | null> => {
+  const devotional = await DevotionalRepository.deleteDevotional(devotionalId);
+  return devotional ? toDTO(devotional) : null;
+};

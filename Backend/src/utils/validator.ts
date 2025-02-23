@@ -1,13 +1,14 @@
-import Ajv, { Schema } from "ajv";
+import Ajv from 'ajv';
+import addFormats from 'ajv-formats';
 
 const ajv = new Ajv();
+addFormats(ajv);
 
-export const validateRequest = <T>(requestBody: unknown, schema: Schema) => {
-	const validatedData = ajv.compile<T>(schema);
-
-	if (validatedData(requestBody)) return false;
-
-	const errors = validatedData.errors?.map((err) => err.message);
-
-	return errors && errors[0];
+export const validateRequest = <T>(data: any, schema: any): string | null => {
+  const validate = ajv.compile(schema);
+  const valid = validate(data);
+  if (!valid) {
+    return ajv.errorsText(validate.errors);
+  }
+  return null;
 };

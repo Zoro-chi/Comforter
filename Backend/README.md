@@ -21,31 +21,152 @@ The backend service uses the following technologies:
 - **Containerization**: Docker and Kubernetes
 - **Message Broker**: Apache Kafka
 
-## Endpoints
-The backend service exposes the following endpoints:
+## API Endpoints
+The backend service provides the following API endpoints:
 
 ### User Authentication
-- POST `/api/auth/register`
-- POST `/api/auth/login`
+#### Register a new user
+```http
+POST /api/auth/register
+```
+#### Verify a new user
+```http
+POST /api/auth/verify
+```
+#### Login a user
+```http
+POST /api/auth/login
+```
 
 ### User Profile
-- GET `/api/users/:id`
-- PUT `/api/users/:id`
+#### Get user profile
+```http
+GET /api/users/:id
+```
+#### Update user profile
+```http
+PUT /api/users/:id
+```
+#### Get user preferences
+```http
+GET /api/users/:id/preferences
+```
+#### Update user preferences
+```http
+PUT /api/users/:id/preferences
+```
+#### Get user prayers
+```http
+GET /api/users/:userId/prayers
+```
+#### Get user study groups
+```http
+GET /api/users/:userId/study-groups
+```
 
-### Scripture Data
-- GET `/api/scriptures/:id`
-- GET `/api/scriptures/search?q=query`
+### Bible Data
+#### Get all books
+```http
+GET /api/bible/books
+```
+#### Get a book by ID
+```http
+GET /api/bible/books/:id
+```
+#### Get a book by name
+```http
+GET /api/bible/books/name/:name
+```
+#### Get all chapters of a book
+```http
+GET /api/bible/books/:bookId/chapters
+```
+#### Get a chapter of a book
+```http
+GET /api/bible/books/:bookId/chapters/:chapterId
+```
+#### Get all verses of a chapter
+```http
+GET /api/bible/chapters/:chapterId/verses
+```
+#### Get a verse of a chapter
+```http
+GET /api/bible/chapters/:chapterId/verses/:verseId
+```
+#### Search for verses
+```http
+POST /api/bible/search
+```
+
 
 ### Prayer Requests
-- GET `/api/prayers/:id`
-- POST `/api/prayers`
+#### Get a prayer request
+```http
+GET /api/prayers/:id
+```
+#### Create a prayer request
+```http
+POST /api/prayers
+``` 
 
 ### Study Groups
-- GET `/api/study-groups/:id`
-- POST `/api/study-groups`
+#### Get a study group
+```http
+GET /api/study-groups/:id
+```
+#### Create a study group
+```http
+POST /api/study-groups
+``` 
 
 ### Devotionals
-- GET `/api/devotionals/:id`
+#### Get a devotional
+```http
+GET /api/devotionals/:id
+```
+#### Get daily devotionals
+```http
+GET /api/devotionals/daily/:userId
+```
+
+### AI-Powered Features
+#### Search for verses using AI
+```http
+POST /api/ai/search
+```
+#### Get devotionals for a user
+```http
+GET /api/ai/devotionals/:userId
+```
+#### Get explanation for a verse
+```http
+GET /api/ai/explanation/:verseId
+```
+#### Convert speech to text
+```http
+POST /api/ai/speech-to-text
+```
+#### Convert text to speech
+```http
+POST /api/ai/text-to-speech
+```
+#### Interact with the chatbot
+```http
+POST /api/chatbot/interact
+```
+#### Translate text
+```http
+POST /api/ai/translate
+```
+#### Generate a sermon
+```http
+POST /api/ai/generate-sermon
+```
+#### Generate a study guide
+```http
+POST /api/ai/generate-study-guide
+```
+
 
 ## Getting Started
 

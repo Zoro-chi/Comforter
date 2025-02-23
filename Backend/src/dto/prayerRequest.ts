@@ -1,8 +1,13 @@
 import { Static, Type } from '@sinclair/typebox';
 
-export const PrayerRequestSchema = Type.Object({
+export const PrayerSchema = Type.Object({
+  id: Type.String(),
   userId: Type.String(),
-  request: Type.String(),
+  content: Type.String(),
+  createdAt: Type.String(),
+  updatedAt: Type.String(),
 });
 
-export type PrayerRequestDTO = Static<typeof PrayerRequestSchema>;
+
+
+export type PrayerDTO = Static<typeof PrayerSchema>;

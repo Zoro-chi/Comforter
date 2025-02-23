@@ -8,13 +8,15 @@
     "dev": "nodemon --watch src --exec ts-node src/index.ts",
     "build": "tsc",
     "lint": "eslint . --ext .ts",
-    "test": "jest"
+    "test": "jest",
+    "postinstall": "npm rebuild bcrypt --build-from-source"
   },
   "dependencies": {
     "@sinclair/typebox": "^0.34.26",
     "@types/pg": "^8.11.11",
     "@types/sequelize": "^4.28.20",
     "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
     "axios": "^1.7.9",
     "bcryptjs": "^2.4.3",
     "class-validator": "^0.14.1",

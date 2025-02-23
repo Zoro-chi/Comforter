@@ -1,25 +1,38 @@
-import PrayerReq, { IPrayerRequest } from '../db/mongoose/models/prayerRequest';
+import Prayer, { PrayerCreationAttributes } from '../db/pg/models/prayerRequest';
 
 class PrayerRepository {
-  async createPrayer(prayerData: Partial<IPrayerRequest>): Promise<IPrayerRequest> {
-    const prayer = new PrayerReq(prayerData);
-    return prayer.save();
+  async createPrayer(prayerData: PrayerCreationAttributes): Promise<Prayer> {
+    return await Prayer.create(prayerData);
   }
 
-  async findPrayerById(prayerId: string): Promise<IPrayerRequest | null> {
-    return PrayerReq.findById(prayerId).exec();
+  async findPrayerById(prayerId: string): Promise<Prayer | null> {
+    return await Prayer.findByPk(prayerId);
   }
 
-  async findPrayersByUserId(userId: string): Promise<IPrayerRequest[]> {
-    return PrayerReq.find({ userId }).exec();
+  async findPrayersByUserId(userId: string): Promise<Prayer[]> {
+    return await Prayer.findAll({ where: { userId } });
   }
 
-  async updatePrayer(prayerId: string, updateData: Partial<IPrayerRequest>): Promise<IPrayerRequest | null> {
-    return PrayerReq.findByIdAndUpdate(prayerId, updateData, { new: true }).exec();
+  async updatePrayer(prayerId: string, prayerData: PrayerCreationAttributes): Promise<Prayer | null> {
+    const prayer = await Prayer.findByPk(prayerId);
+    if (prayer) {
+      await prayer.update(prayerData);
+      return prayer;
+    }
+    return null;
   }
 
-  async deletePrayer(prayerId: string): Promise<IPrayerRequest | null> {
-    return PrayerReq.findByIdAndDelete(prayerId).exec();
+  async findAllPrayers(): Promise<Prayer[]> {
+    return await Prayer.findAll();
+  }
+
+  async deletePrayer(prayerId: string): Promise<Prayer | null> {
+    const prayer = await Prayer.findByPk(prayerId);
+    if (prayer) {
+      await prayer.destroy();
+      return prayer;
+    }
+    return null;
   }
 }
 

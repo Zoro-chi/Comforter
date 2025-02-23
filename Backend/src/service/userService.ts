@@ -1,21 +1,28 @@
-import UserRepository from '../repository/user';
-import { UserProfileDTO } from '../dto';
-import { NotFoundError } from '../utils/error/errors';
+import { findUserById } from '../repository/user';
+import { UserDTO } from '../dto';
 
-const getUserProfile = async (userId: string) => {
-  const user = await UserRepository.findUserById(userId);
+export const getUserProfile = async (userId: number) => {
+  const user = await findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new Error('User not found');
   }
   return { status: 200, data: user };
 };
 
-const updateUserProfile = async (userId: string, updateData: Partial<UserProfileDTO>) => {
-  const user = await UserRepository.updateUser(userId, updateData);
+export const updateUserProfile = async (userId: number, userData: UserDTO) => {
+  const user = await findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new Error('User not found');
   }
+
+  await user.update(userData);
   return { status: 200, data: user };
 };
 
-export { getUserProfile, updateUserProfile };
+export const getUserPreferences = async (userId: number) => {
+  const user = await findUserById(userId);
+  if (!user) {
+    throw new Error('User not found');
+  }
+  return { status: 200, data: user.preferences };
+};

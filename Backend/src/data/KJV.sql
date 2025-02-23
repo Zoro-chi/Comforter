@@ -32411,3 +32411,17 @@ INSERT INTO "KJV_verses" ("book_id", "chapter", "verse", "text") VALUES (66, 22,
 INSERT INTO "KJV_verses" ("book_id", "chapter", "verse", "text") VALUES (66, 22, 20, 'He which testifieth these things saith, Surely I come quickly. Amen. Even so, come, Lord Jesus.');
 INSERT INTO "KJV_verses" ("book_id", "chapter", "verse", "text") VALUES (66, 22, 21, 'The grace of our Lord Jesus Christ be with you all. Amen.');
 
+-- Add tsvector column for full-text search
+ALTER TABLE "KJV_verses" ADD COLUMN tsvector tsvector;
+
+-- Populate tsvector column with initial data
+UPDATE "KJV_verses" SET tsvector = to_tsvector('english', text);
+
+-- Create an index on the tsvector column
+CREATE INDEX tsvector_idx ON "KJV_verses" USING gin(tsvector);
+
+-- Create a trigger to update the tsvector column on insert or update
+CREATE TRIGGER tsvectorupdate BEFORE INSERT OR UPDATE
+ON "KJV_verses" FOR EACH ROW EXECUTE FUNCTION
+tsvector_update_trigger(tsvector, 'pg_catalog.english', text);
+

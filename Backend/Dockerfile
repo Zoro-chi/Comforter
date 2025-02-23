@@ -4,11 +4,18 @@ FROM node:22-slim AS builder
 # Set the working directory inside the container
 WORKDIR /app
 
+# Install Python and other build dependencies
+RUN apt-get update && apt-get install -y \
+    python3 \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy package.json and yarn.lock files to the working directory
 COPY package.json yarn.lock ./
 
 # Install dependencies
-RUN yarn install
+RUN yarn install --frozen-lockfile
 
 # Copy the rest of the application code to the working directory
 COPY . .

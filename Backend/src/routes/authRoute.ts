@@ -1,22 +1,38 @@
-import { Router } from 'express';
-import { UserRegisterDTO, UserLoginDTO } from '../dto';
-import { registerUser, loginUser } from '../service/authService';
+import express, { NextFunction, Request, Response } from 'express';
+import * as service from '../service/authService';
+import { validateRequest } from '../utils/validator';
+import { UserDTO, UserProfileSchema } from '../dto';
 
+const router = express.Router();
 
-const authRouter = Router();
+router.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const err = validateRequest<UserDTO>(req.body, UserProfileSchema);
+    if (err) return res.status(400).json({ err });
 
-
-authRouter.post('/register', async (req, res) => {
-  const userRegisterDTO: UserRegisterDTO = req.body;
-  const result = await registerUser(userRegisterDTO);
-  res.status(result.status).json(result.data);
+    const response = await service.registerUser(req.body);
+    return res.status(201).json({ response });
+  } catch (error) {
+    next(error);
+  }
 });
 
-
-authRouter.post('/login', async (req, res) => {
-  const userLoginDTO: UserLoginDTO = req.body;
-  const result = await loginUser(userLoginDTO);
-  res.status(result.status).json(result.data);
+router.post('/verify', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const response = await service.verifyUser(req.body);
+    return res.status(200).json({ response });
+  } catch (error) {
+    next(error);
+  }
 });
 
-export default authRouter;
+router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const response = await service.loginUser(req.body);
+    return res.status(200).json({ response });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

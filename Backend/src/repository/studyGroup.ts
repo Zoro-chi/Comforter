@@ -1,25 +1,43 @@
-import StudyGroup, { IStudyGroup } from '../db/mongoose/models/studyGroup';
+import StudyGroup, { StudyGroupCreationAttributes } from '../db/pg/models/studyGroup';
+import { Op } from 'sequelize';
 
 class StudyGroupRepository {
-  async createStudyGroup(studyGroupData: Partial<IStudyGroup>): Promise<IStudyGroup> {
-    const studyGroup = new StudyGroup(studyGroupData);
-    return studyGroup.save();
+  async createStudyGroup(studyGroupData: StudyGroupCreationAttributes): Promise<StudyGroup> {
+    return await StudyGroup.create(studyGroupData);
   }
 
-  async findStudyGroupById(studyGroupId: string): Promise<IStudyGroup | null> {
-    return StudyGroup.findById(studyGroupId).exec();
+  async findStudyGroupById(studyGroupId: string): Promise<StudyGroup | null> {
+    return await StudyGroup.findByPk(studyGroupId);
   }
 
-  async findStudyGroupsByUserId(userId: string): Promise<IStudyGroup[]> {
-    return StudyGroup.find({ members: userId }).exec();
+  async findStudyGroupByName(name: string): Promise<StudyGroup | null> {
+    return await StudyGroup.findOne({ where: { name } });
   }
 
-  async updateStudyGroup(studyGroupId: string, updateData: Partial<IStudyGroup>): Promise<IStudyGroup | null> {
-    return StudyGroup.findByIdAndUpdate(studyGroupId, updateData, { new: true }).exec();
+  async findStudyGroupsByUserId(userId: string): Promise<StudyGroup[]> {
+    return await StudyGroup.findAll({ where: { members: { [Op.contains]: [userId] } } });
   }
 
-  async deleteStudyGroup(studyGroupId: string): Promise<IStudyGroup | null> {
-    return StudyGroup.findByIdAndDelete(studyGroupId).exec();
+  async updateStudyGroup(studyGroupId: string, studyGroupData: Partial<StudyGroupCreationAttributes>): Promise<StudyGroup | null> {
+    const studyGroup = await StudyGroup.findByPk(studyGroupId);
+    if (studyGroup) {
+      await studyGroup.update(studyGroupData);
+      return studyGroup;
+    }
+    return null;
+  }
+
+  async findAllStudyGroups(): Promise<StudyGroup[]> {
+    return await StudyGroup.findAll();
+  }
+
+  async deleteStudyGroup(studyGroupId: string): Promise<StudyGroup | null> {
+    const studyGroup = await StudyGroup.findByPk(studyGroupId);
+    if (studyGroup) {
+      await studyGroup.destroy();
+      return studyGroup;
+    }
+    return null;
   }
 }
 

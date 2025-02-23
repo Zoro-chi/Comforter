@@ -1,4 +1,4 @@
-import express, { Application, Request, Response, NextFunction } from 'express';
+import express, { Request, Response, Application, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 
@@ -7,7 +7,6 @@ import { connectToSQLDB, sequelize } from './db/pg/connection';
 
 import authRouter from './routes/authRoute';
 import userRouter from './routes/userRoute';
-import scriptureRouter from './routes/scriptureRoute';
 import devotionalRouter from './routes/devotionalRoute';
 import studyGroupRouter from './routes/studyGroupRoute';
 import prayerRequestRouter from './routes/prayerRequestRoute';
@@ -26,6 +25,7 @@ const app: Application = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(httpLogger);
 
 // // Connect to MongoDB
 // connectToMongoDB();
@@ -41,7 +41,6 @@ connectToSQLDB().then(() => {
 // Use routes
 app.use('/api/auth', authRouter);
 app.use('/api/user', userRouter);
-app.use('/api/scripture', scriptureRouter);
 app.use('/api/devotional', devotionalRouter);
 app.use('/api/study-group', studyGroupRouter);
 app.use('/api/prayer-request', prayerRequestRouter);

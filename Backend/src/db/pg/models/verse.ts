@@ -1,4 +1,4 @@
-import { DataTypes, Model, Optional } from 'sequelize';
+import { DataTypes, Model, Optional, Association } from 'sequelize';
 import { sequelize } from '../connection';
 import Chapter from './chapter';
 import Book from './book';
@@ -9,9 +9,10 @@ interface VerseAttributes {
   chapter: number;
   verse: number;
   text: string;
+  tsvector: string;      // For full text search
 }
 
-interface VerseCreationAttributes extends Optional<VerseAttributes, 'id'> {}
+interface VerseCreationAttributes extends Optional<VerseAttributes, 'id' | 'tsvector'> {}
 
 class Verse extends Model<VerseAttributes, VerseCreationAttributes> implements VerseAttributes {
   public id!: number;
@@ -19,6 +20,14 @@ class Verse extends Model<VerseAttributes, VerseCreationAttributes> implements V
   public chapter!: number;
   public verse!: number;
   public text!: string;
+  public tsvector!: string;
+
+  // Add this line to define the association
+  public readonly Book?: Book;
+
+  public static associations: {
+    Book: Association<Verse, Book>;
+  };
 }
 
 Verse.init(
@@ -42,6 +51,10 @@ Verse.init(
     },
     text: {
       type: DataTypes.TEXT,
+      allowNull: false,
+    },
+    tsvector: {
+      type: DataTypes.TSVECTOR,
       allowNull: false,
     },
   },
