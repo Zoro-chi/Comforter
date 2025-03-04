@@ -196,24 +196,27 @@ docker-compose up --build -d
 Copy the SQL files to the postgres container:
 
 ```sh
-docker cp src/db/pg/bibleSchema.sql backend-postgres-1:/bibleSchema.sql 
-docker cp src/data/KJV.sql backend-postgres-1:/KJV.sql
+docker cp src/data/KJV backend-postgres-1:/KJV
 ```
 
 ### 5. Run the Table Creation Script and verify the tables
-Run the table creation script inside the postgres container:
+Verify the tables and run the SQL script:
 
 ```sh
-docker-compose exec postgres psql -U comforter -d comforter -c 'DROP TABLE IF EXISTS "KJV_books", "books", "chapters", "translations", " KJV_verses";'
+# Drop existing tables if they exist
+docker-compose exec postgres psql -U comforter -d comforter -c 'DROP TABLE IF EXISTS "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
+
+# Check for existing tables
 docker-compose exec postgres psql -U comforter -d comforter -c "\dt"
-docker-compose exec postgres psql -U comforter -d comforter -f /bibleSchema.sql
+
+# Run SQL files in the correct sequence
+docker-compose exec postgres psql -U comforter -d comforter -f /KJV/tables.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /KJV/books.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /KJV/chapters.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /KJV/verses.sql
+
+# Verify tables were created
 docker-compose exec postgres psql -U comforter -d comforter -c "\dt"
 ```
 
-### 6. Run the Data Seeding Script
-Run the data seeding script inside the postgres container:
-
-```sh
-docker-compose exec postgres psql -U comforter -d comforter -f /KJV.sql
-```
 

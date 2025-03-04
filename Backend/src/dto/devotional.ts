@@ -27,7 +27,7 @@ export const DevotionalSchema = Type.Object({
   title: Type.String(),
   content: Type.String(),
   userId: Type.Number(),
-  date: Type.String({ format: 'date-time' }),
+  // date: Type.String({ format: 'date-time' }),
   createdAt: Type.String({ format: 'date-time' }),
   updatedAt: Type.String({ format: 'date-time' })
 });

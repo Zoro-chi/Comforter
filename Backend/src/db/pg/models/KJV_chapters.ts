@@ -1,22 +1,23 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../connection';
-import Book from './book';
+import { IChapter } from './interface';
+import KJVBook from './KJV_books';
 
-interface ChapterAttributes {
+interface KJVChapterAttributes {
   id: number;
   book_id: number;
   chapter_number: number;
 }
 
-interface ChapterCreationAttributes extends Optional<ChapterAttributes, 'id'> {}
+interface KJVChapterCreationAttributes extends Optional<KJVChapterAttributes, 'id'> {}
 
-class Chapter extends Model<ChapterAttributes, ChapterCreationAttributes> implements ChapterAttributes {
+class KJVChapter extends Model<KJVChapterAttributes, KJVChapterCreationAttributes> implements IChapter {
   public id!: number;
   public book_id!: number;
   public chapter_number!: number;
 }
 
-Chapter.init(
+KJVChapter.init(
   {
     id: {
       type: DataTypes.INTEGER,
@@ -26,6 +27,10 @@ Chapter.init(
     book_id: {
       type: DataTypes.INTEGER,
       allowNull: false,
+      references: {
+        model: 'KJV_books',
+        key: 'id'
+      }
     },
     chapter_number: {
       type: DataTypes.INTEGER,
@@ -34,13 +39,14 @@ Chapter.init(
   },
   {
     sequelize,
-    modelName: 'Chapter',
+    modelName: 'KJVChapter',
     tableName: 'KJV_chapters',
     timestamps: false,
   }
 );
 
-Book.hasMany(Chapter, { foreignKey: 'book_id' });
-Chapter.belongsTo(Book, { foreignKey: 'book_id' });
+// Set up associations
+KJVBook.hasMany(KJVChapter, { foreignKey: 'book_id' });
+KJVChapter.belongsTo(KJVBook, { foreignKey: 'book_id' });
 
-export default Chapter;
+export default KJVChapter;

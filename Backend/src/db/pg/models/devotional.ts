@@ -6,7 +6,7 @@ interface DevotionalAttributes {
   title: string;
   content: string;
   userId: number;
-  date: Date;
+  // date: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -18,7 +18,7 @@ class Devotional extends Model<DevotionalAttributes, DevotionalCreationAttribute
   public title!: string;
   public content!: string;
   public userId!: number;
-  public date!: Date;
+  // public date!: Date;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -42,10 +42,10 @@ Devotional.init(
       type: DataTypes.INTEGER,
       allowNull: false,
     },
-    date: {
-      type: DataTypes.DATE,
-      allowNull: false,
-    },
+    // date: {
+    //   type: DataTypes.DATE,
+    //   allowNull: false,
+    // },
     createdAt: {
       type: DataTypes.DATE,
       allowNull: false,

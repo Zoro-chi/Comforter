@@ -3,10 +3,9 @@ import DevotionalCreationAttributes from '../db/pg/models/devotional';
 import {DevotionalDTO} from '../dto/devotional';
 class DevotionalRepository {
   async createDevotional(devotionalData: DevotionalDTO & { userId: number }): Promise<Devotional> {
-    const { date, ...rest } = devotionalData;
+    const { ...rest } = devotionalData;
     return await Devotional.create({ 
-      ...rest, 
-      date: new Date(date), 
+      ...rest,  
       createdAt: new Date(devotionalData.createdAt), 
       updatedAt: new Date(devotionalData.updatedAt) 
     });
@@ -19,7 +18,7 @@ class DevotionalRepository {
   async findDailyDevotionalsByUserId(userId: string): Promise<Devotional[]> {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return await Devotional.findAll({ where: { userId, date: today } });
+    return await Devotional.findAll({ where: { userId } });
   }
 
   async updateDevotional(devotionalId: string, updateData: Partial<Devotional>): Promise<Devotional | null> {

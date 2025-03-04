@@ -40,8 +40,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 
 # Copy SQL files
-COPY src/db/pg/bibleSchema.sql ./src/db/pg/bibleSchema.sql
-COPY src/data/KJV.sql ./src/data/KJV.sql
+COPY src/data/KJV ./src/data/KJV
 
 # Expose the port the app runs on
 EXPOSE 3000

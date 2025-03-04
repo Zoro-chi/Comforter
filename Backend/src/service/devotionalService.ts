@@ -9,7 +9,7 @@ const toDTO = (devotional: Devotional): DevotionalDTO => {
     title: devotional.title,
     content: devotional.content,
     userId: devotional.userId,
-    date: devotional.date.toISOString(),
+    // date: devotional.date.toISOString(),
     createdAt: devotional.createdAt.toISOString(),
     updatedAt: devotional.updatedAt.toISOString()
   };
@@ -21,7 +21,7 @@ export const createDevotional = async (
   const devotional = await DevotionalRepository.createDevotional({
     ...data,
     id: 0, // or generate a new id if necessary
-    date: new Date(data.date || new Date()).toISOString(),
+    // date: new Date(data.date || new Date()).toISOString(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   });
@@ -38,8 +38,13 @@ export const getDailyDevotionalsByUserId = async (userId: string): Promise<Devot
   return devotionals.map(toDTO);
 };
 
-export const updateDevotional = async (devotionalId: string, devotionalData: Partial<DevotionalDTO>): Promise<DevotionalDTO | null> => {
-  const devotional = await DevotionalRepository.updateDevotional(devotionalId, devotionalData);
+export const updateDevotional = async (devotionalId: string, devotionalData: DevotionalDTO): Promise<DevotionalDTO | null> => {
+  const updatedData = {
+    ...devotionalData,
+    createdAt: new Date(devotionalData.createdAt),
+    updatedAt: new Date(devotionalData.updatedAt)
+  };
+  const devotional = await DevotionalRepository.updateDevotional(devotionalId, updatedData);
   return devotional ? toDTO(devotional) : null;
 };
 
