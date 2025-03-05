@@ -104,19 +104,42 @@ export const getChapterByBookIdAndNumber = async (bookId: string, chapterNumber:
 };
 
 export const getVersesByChapterId = async (chapterId: string, translationCode = 'KJV') => {
-  const { Verse } = getModels(translationCode);
+  const { Chapter, Verse } = getModels(translationCode);
   
+  // First, get the chapter details by ID
+  const chapter = await Chapter.findByPk(chapterId);
+  
+  if (!chapter) {
+    throw new Error(`Chapter with ID ${chapterId} not found`);
+  }
+  
+  // Then find all verses matching the book_id and chapter_number
   return await Verse.findAll({ 
-    where: { chapter: chapterId },
+    where: { 
+      book_id: chapter.book_id,
+      chapter: chapter.chapter_number 
+    },
     order: [['verse', 'ASC']]
   });
 };
 
 export const getVerseByChapterIdAndNumber = async (chapterId: string, verseNumber: number, translationCode = 'KJV') => {
-  const { Verse } = getModels(translationCode);
+  const { Chapter, Verse } = getModels(translationCode);
   
+  // First, get the chapter details by ID
+  const chapter = await Chapter.findByPk(chapterId);
+  
+  if (!chapter) {
+    throw new Error(`Chapter with ID ${chapterId} not found`);
+  }
+  
+  // Then find the specific verse matching the book_id, chapter_number, and verse number
   return await Verse.findOne({ 
-    where: { chapter: chapterId, verse: verseNumber } 
+    where: { 
+      book_id: chapter.book_id,
+      chapter: chapter.chapter_number,
+      verse: verseNumber 
+    }
   });
 };
 
