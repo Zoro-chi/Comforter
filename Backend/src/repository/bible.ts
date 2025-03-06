@@ -78,12 +78,51 @@ export const getBookById = async (id: string, translationCode = 'KJV') => {
   });
 };
 
-export const getBookByName = async (name: string, translationCode = 'KJV') => {
+export const getBookByName = async (bookName: string, translationCode = 'KJV') => {
   const { Book } = getModels(translationCode);
   
-  return await Book.findOne({ 
-    where: { name } 
-  });
+  // Initial normalization - trim and lowercase
+  const normalizedInput = bookName.trim().toLowerCase();
+
+  // Create variations that match your database format (no spaces)
+  const variations = [
+    normalizedInput,                              // original input: "1john"
+    normalizedInput.replace(/^(\d)\s+/, '$1'),    // remove space: "1 john" -> "1john"
+    normalizedInput.replace(/^first\s*/, '1'),    // "first john" -> "1john"
+    normalizedInput.replace(/^second\s*/, '2'),   // "second john" -> "2john" 
+    normalizedInput.replace(/^third\s*/, '3'),    // "third john" -> "3john"
+    // Special case for Song of Solomon
+    normalizedInput === 'song' ? 'song of solomon' : normalizedInput,
+    normalizedInput === 'songs' ? 'song of solomon' : normalizedInput
+  ];
+  
+  // Try each variation
+  for (const variant of variations) {
+    // Try name match
+    const book = await Book.findOne({
+      where: Sequelize.where(
+        Sequelize.fn('LOWER', Sequelize.col('name')),
+        '=',
+        variant
+      )
+    });
+    
+    if (book) return book;
+    
+    // Try abbreviation match
+    const abbrevBook = await Book.findOne({
+      where: Sequelize.where(
+        Sequelize.fn('LOWER', Sequelize.col('abbreviation')),
+        '=',
+        variant
+      )
+    });
+    
+    if (abbrevBook) return abbrevBook;
+  }
+  
+  // No match found
+  return null;
 };
 
 export const getChaptersByBookId = async (bookId: string, translationCode = 'KJV') => {

@@ -116,3 +116,50 @@ export const searchBible = async (query: string, translation = 'KJV') => {
     translation: translation
   }));
 };
+
+// Recently added functions
+export const fetchChaptersByBookName = async (bookName: string, translation = 'KJV'): Promise<ChapterDTO[]> => {
+  const book = await getBookByName(bookName, translation);
+  if (!book) {
+    throw new Error(`Book "${bookName}" not found in ${translation} translation`);
+  }
+  
+  return fetchChaptersByBookId(book.id.toString(), translation);
+};
+
+export const fetchChapterByBookNameAndNumber = async (bookName: string, chapterNumber: number, translation = 'KJV'): Promise<ChapterDTO | null> => {
+  const book = await getBookByName(bookName, translation);
+  if (!book) {
+    throw new Error(`Book "${bookName}" not found in ${translation} translation`);
+  }
+  
+  return fetchChapterByBookIdAndNumber(book.id.toString(), chapterNumber, translation);
+};
+
+export const fetchVersesByBookNameAndChapter = async (bookName: string, chapterNumber: number, translation = 'KJV'): Promise<VerseDTO[]> => {
+  const book = await getBookByName(bookName, translation);
+  if (!book) {
+    throw new Error(`Book "${bookName}" not found in ${translation} translation`);
+  }
+  
+  const chapter = await getChapterByBookIdAndNumber(book.id.toString(), chapterNumber, translation);
+  if (!chapter) {
+    throw new Error(`Chapter ${chapterNumber} not found in book "${bookName}"`);
+  }
+  
+  return fetchVersesByChapterId(chapter.id.toString(), translation);
+};
+
+export const fetchVerseByBookNameChapterAndVerse = async (bookName: string, chapterNumber: number, verseNumber: number, translation = 'KJV'): Promise<VerseDTO | null> => {
+  const book = await getBookByName(bookName, translation);
+  if (!book) {
+    throw new Error(`Book "${bookName}" not found in ${translation} translation`);
+  }
+  
+  const chapter = await getChapterByBookIdAndNumber(book.id.toString(), chapterNumber, translation);
+  if (!chapter) {
+    throw new Error(`Chapter ${chapterNumber} not found in book "${bookName}"`);
+  }
+  
+  return fetchVerseByChapterIdAndNumber(chapter.id.toString(), verseNumber, translation);
+};

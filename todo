@@ -1,6 +1,6 @@
 Backend:
-1) Write tests for the backend apis
-2) Link translation to the Books, Chapters, Verses
+1) Write tests for the backend apis ✅
+2) Link translation to the Books, Chapters, Verses ✅
 3) Audio playback for the verses and chapters. User should be 
 able to play the audio for any verse or chapter, by clicking on the verse or chapter.
 4) Add a search bar to the app, so that user can search for anything in the app.

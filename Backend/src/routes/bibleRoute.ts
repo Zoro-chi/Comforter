@@ -54,9 +54,9 @@ router.get('/:translation/books/name/:name', async (req: Request, res: Response,
 });
 
 // Default route for chapters by book (uses KJV)
-router.get('/books/:bookId/chapters', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/books/:bookName/chapters', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchChaptersByBookId(req.params.bookId, 'KJV');
+    const response = await service.fetchChaptersByBookName(req.params.bookName, 'KJV');
     return res.status(200).json({ response });
   } catch (error) {
     next(error);
@@ -64,9 +64,9 @@ router.get('/books/:bookId/chapters', async (req: Request, res: Response, next: 
 });
 
 // Chapters by book with specific translation
-router.get('/:translation/books/:bookId/chapters', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:translation/books/:bookName/chapters', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchChaptersByBookId(req.params.bookId, req.params.translation);
+    const response = await service.fetchChaptersByBookName(req.params.bookName, req.params.translation);
     return res.status(200).json({ response });
   } catch (error) {
     next(error);
@@ -74,10 +74,10 @@ router.get('/:translation/books/:bookId/chapters', async (req: Request, res: Res
 });
 
 // Default route for specific chapter (uses KJV)
-router.get('/books/:bookId/chapters/:chapterNumber', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/books/:bookName/chapters/:chapterNumber', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchChapterByBookIdAndNumber(
-      req.params.bookId, 
+    const response = await service.fetchChapterByBookNameAndNumber(
+      req.params.bookName, 
       Number(req.params.chapterNumber),
       'KJV'
     );
@@ -88,10 +88,10 @@ router.get('/books/:bookId/chapters/:chapterNumber', async (req: Request, res: R
 });
 
 // Specific chapter with translation
-router.get('/:translation/books/:bookId/chapters/:chapterNumber', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:translation/books/:bookName/chapters/:chapterNumber', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchChapterByBookIdAndNumber(
-      req.params.bookId, 
+    const response = await service.fetchChapterByBookNameAndNumber(
+      req.params.bookName, 
       Number(req.params.chapterNumber),
       req.params.translation
     );
@@ -102,9 +102,13 @@ router.get('/:translation/books/:bookId/chapters/:chapterNumber', async (req: Re
 });
 
 // Default route for verses by chapter (uses KJV)
-router.get('/chapters/:chapterId/verses', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/books/:bookName/chapters/:chapterNumber/verses', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchVersesByChapterId(req.params.chapterId, 'KJV');
+    const response = await service.fetchVersesByBookNameAndChapter(
+      req.params.bookName,
+      Number(req.params.chapterNumber),
+      'KJV'
+    );
     return res.status(200).json({ response });
   } catch (error) {
     next(error);
@@ -112,9 +116,13 @@ router.get('/chapters/:chapterId/verses', async (req: Request, res: Response, ne
 });
 
 // Verses by chapter with translation
-router.get('/:translation/chapters/:chapterId/verses', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:translation/books/:bookName/chapters/:chapterNumber/verses', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchVersesByChapterId(req.params.chapterId, req.params.translation);
+    const response = await service.fetchVersesByBookNameAndChapter(
+      req.params.bookName,
+      Number(req.params.chapterNumber),
+      req.params.translation
+    );
     return res.status(200).json({ response });
   } catch (error) {
     next(error);
@@ -122,10 +130,11 @@ router.get('/:translation/chapters/:chapterId/verses', async (req: Request, res:
 });
 
 // Default route for specific verse (uses KJV)
-router.get('/chapters/:chapterId/verses/:verseNumber', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/books/:bookName/chapters/:chapterNumber/verses/:verseNumber', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchVerseByChapterIdAndNumber(
-      req.params.chapterId, 
+    const response = await service.fetchVerseByBookNameChapterAndVerse(
+      req.params.bookName,
+      Number(req.params.chapterNumber),
       Number(req.params.verseNumber),
       'KJV'
     );
@@ -136,10 +145,11 @@ router.get('/chapters/:chapterId/verses/:verseNumber', async (req: Request, res:
 });
 
 // Specific verse with translation
-router.get('/:translation/chapters/:chapterId/verses/:verseNumber', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:translation/books/:bookName/chapters/:chapterNumber/verses/:verseNumber', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await service.fetchVerseByChapterIdAndNumber(
-      req.params.chapterId, 
+    const response = await service.fetchVerseByBookNameChapterAndVerse(
+      req.params.bookName,
+      Number(req.params.chapterNumber),
       Number(req.params.verseNumber),
       req.params.translation
     );
