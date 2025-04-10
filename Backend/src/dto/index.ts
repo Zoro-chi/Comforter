@@ -9,3 +9,4 @@ export * from "./verse";
 export * from "./preference";
 export * from "./note";
 export * from "./highlight";
+export * from "./bookmark";

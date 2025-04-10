@@ -1,13 +1,19 @@
-import Devotional from '../db/pg/models/devotional';
-import DevotionalCreationAttributes from '../db/pg/models/devotional';
-import {DevotionalDTO} from '../dto/devotional';
+import Devotional from "../db/pg/models/devotional";
+import DevotionalCreationAttributes from "../db/pg/models/devotional";
+import { DevotionalDTO } from "../dto/devotional";
 class DevotionalRepository {
-  async createDevotional(devotionalData: DevotionalDTO & { userId: number }): Promise<Devotional> {
+  async createDevotional(
+    devotionalData: DevotionalDTO & { userId: number }
+  ): Promise<Devotional> {
     const { ...rest } = devotionalData;
-    return await Devotional.create({ 
-      ...rest,  
-      createdAt: new Date(devotionalData.createdAt), 
-      updatedAt: new Date(devotionalData.updatedAt) 
+    return await Devotional.create({
+      ...rest,
+      createdAt: devotionalData.createdAt
+        ? new Date(devotionalData.createdAt)
+        : new Date(),
+      updatedAt: devotionalData.updatedAt
+        ? new Date(devotionalData.updatedAt)
+        : new Date(),
     });
   }
 
@@ -21,7 +27,10 @@ class DevotionalRepository {
     return await Devotional.findAll({ where: { userId } });
   }
 
-  async updateDevotional(devotionalId: string, updateData: Partial<Devotional>): Promise<Devotional | null> {
+  async updateDevotional(
+    devotionalId: string,
+    updateData: Partial<Devotional>
+  ): Promise<Devotional | null> {
     const devotional = await Devotional.findByPk(devotionalId);
     if (devotional) {
       return await devotional.update(updateData);

@@ -200,6 +200,38 @@ PUT /api/highlights/:id
 DELETE /api/highlights/:id
 ```
 
+### Bookmarks
+
+#### Get all bookmarks for a user
+
+```http
+GET /api/users/:userId/bookmarks
+```
+
+#### Get a specific bookmark
+
+```http
+GET /api/bookmarks/:id
+```
+
+#### Create a new bookmark
+
+```http
+POST /api/bookmarks
+```
+
+#### Update a bookmark
+
+```http
+PUT /api/bookmarks/:id
+```
+
+#### Delete a bookmark
+
+```http
+DELETE /api/bookmarks/:id
+```
+
 ### Prayer Requests
 
 #### Get a prayer request
@@ -330,6 +362,8 @@ Copy the SQL files to the postgres container:
 
 ```sh
 docker cp src/data/KJV backend-postgres-1:/KJV
+docker cp src/data/ASV backend-postgres-1:/ASV
+docker cp src/data/BSB backend-postgres-1:/BSB
 ```
 
 ### 5. Run the Table Creation Script and verify the tables
@@ -338,7 +372,7 @@ Verify the tables and run the SQL script:
 
 ```sh
 # Drop existing tables if they exist
-docker-compose exec postgres psql -U comforter -d comforter -c 'DROP TABLE IF EXISTS "notes", "highlights", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
+docker-compose exec postgres psql -U comforter -d comforter -c 'DROP TABLE IF EXISTS "bookmarks", "notes", "highlights", "BSB_verses", "BSB_chapters", "BSB_books", "ASV_verses", "ASV_chapters", "ASV_books", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
 
 # Check for existing tables
 docker-compose exec postgres psql -U comforter -d comforter -c "\dt"
@@ -348,6 +382,18 @@ docker-compose exec postgres psql -U comforter -d comforter -f /KJV/tables.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /KJV/books.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /KJV/chapters.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /KJV/verses.sql
+
+# Run ASV SQL files
+docker-compose exec postgres psql -U comforter -d comforter -f /ASV/tables.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /ASV/books.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /ASV/chapters.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /ASV/verses.sql
+
+# Run BSB SQL files
+docker-compose exec postgres psql -U comforter -d comforter -f /BSB/tables.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /BSB/books.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /BSB/chapters.sql
+docker-compose exec postgres psql -U comforter -d comforter -f /BSB/verses.sql
 
 # Verify tables were created
 docker-compose exec postgres psql -U comforter -d comforter -c "\dt"

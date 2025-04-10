@@ -1,13 +1,19 @@
 module.exports = {
-    preset: 'ts-jest',
-    testEnvironment: 'node',
-    testMatch: ['**/tests/**/*.test.ts'],
-    collectCoverage: true,
-    collectCoverageFrom: [
-      'src/**/*.{ts,tsx}',
-      '!src/index.ts',
-      '!src/db/**/*.ts'
+  preset: "ts-jest",
+  testEnvironment: "node",
+  testMatch: ["**/tests/**/*.test.ts"],
+  transform: {
+    "^.+\\.tsx?$": [
+      "ts-jest",
+      {
+        tsconfig: "tsconfig.json",
+      },
     ],
-    coverageDirectory: 'coverage',
-    coverageReporters: ['text', 'lcov']
-  };
+  },
+  moduleFileExtensions: ["ts", "tsx", "js", "jsx", "json", "node"],
+  globals: {
+    "ts-jest": {
+      isolatedModules: true,
+    },
+  },
+};

@@ -1,4 +1,4 @@
-import { Static, Type } from '@sinclair/typebox';
+import { Static, Type } from "@sinclair/typebox";
 
 // Interfaces for Sequelize model
 export interface DevotionalAttributes {
@@ -11,25 +11,25 @@ export interface DevotionalAttributes {
   updatedAt: Date;
 }
 
-export interface DevotionalCreationAttributes extends Omit<DevotionalAttributes, 'id' | 'createdAt' | 'updatedAt'> {}
+export interface DevotionalCreationAttributes
+  extends Omit<DevotionalAttributes, "id" | "createdAt" | "updatedAt"> {}
 
 // Schema for creating a new devotional
 export const CreateDevotionalSchema = Type.Object({
   title: Type.String(),
   content: Type.String(),
   userId: Type.Number(),
-  date: Type.Optional(Type.String({ format: 'date-time' }))
+  date: Type.Optional(Type.String({ format: "date-time" })),
 });
 
 // Schema for complete devotional
 export const DevotionalSchema = Type.Object({
-  id: Type.Number(),
+  id: Type.Optional(Type.Number()),
   title: Type.String(),
   content: Type.String(),
   userId: Type.Number(),
-  // date: Type.String({ format: 'date-time' }),
-  createdAt: Type.String({ format: 'date-time' }),
-  updatedAt: Type.String({ format: 'date-time' })
+  createdAt: Type.Optional(Type.String({ format: "date-time" })),
+  updatedAt: Type.Optional(Type.String({ format: "date-time" })),
 });
 
 export type CreateDevotionalDTO = Static<typeof CreateDevotionalSchema>;

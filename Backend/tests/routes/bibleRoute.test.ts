@@ -1,5 +1,6 @@
 import request from "supertest";
 import express from "express";
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 import bibleRouter from "../../src/routes/bibleRoute";
 import * as bibleService from "../../src/service/bibleService";
@@ -7,6 +8,38 @@ import { httpLogger } from "../../src/utils/logger";
 import { HandleErrorWithLogger } from "../../src/utils/error/handler";
 import { NotFoundError, APIError } from "../../src/utils/error/errors";
 import { STATUS_CODES } from "../../src/utils/error/status-codes";
+
+// Define proper types for mocked functions with proper TypeScript typing
+const mockedFetchTranslations =
+  bibleService.fetchTranslations as jest.MockedFunction<
+    typeof bibleService.fetchTranslations
+  >;
+const mockedFetchAllBooks = bibleService.fetchAllBooks as jest.MockedFunction<
+  typeof bibleService.fetchAllBooks
+>;
+const mockedFetchBookByName =
+  bibleService.fetchBookByName as jest.MockedFunction<
+    typeof bibleService.fetchBookByName
+  >;
+const mockedFetchChaptersByBookName =
+  bibleService.fetchChaptersByBookName as jest.MockedFunction<
+    typeof bibleService.fetchChaptersByBookName
+  >;
+const mockedFetchChapterByBookNameAndNumber =
+  bibleService.fetchChapterByBookNameAndNumber as jest.MockedFunction<
+    typeof bibleService.fetchChapterByBookNameAndNumber
+  >;
+const mockedFetchVersesByBookNameAndChapter =
+  bibleService.fetchVersesByBookNameAndChapter as jest.MockedFunction<
+    typeof bibleService.fetchVersesByBookNameAndChapter
+  >;
+const mockedFetchVerseByBookNameChapterAndVerse =
+  bibleService.fetchVerseByBookNameChapterAndVerse as jest.MockedFunction<
+    typeof bibleService.fetchVerseByBookNameChapterAndVerse
+  >;
+const mockedSearchBible = bibleService.searchBible as jest.MockedFunction<
+  typeof bibleService.searchBible
+>;
 
 // Mock the bible service
 jest.mock("../../src/service/bibleService");
@@ -19,9 +52,15 @@ jest.mock("../../src/utils/logger", () => ({
     debug: jest.fn(),
     warn: jest.fn(),
   },
-  httpLogger: jest.fn((req, res, next) => {
-    next();
-  }),
+  httpLogger: jest.fn(
+    (
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      next();
+    }
+  ),
 }));
 
 // Set up the Express app for testing
@@ -52,9 +91,7 @@ describe("Bible Routes", () => {
           license: "Public Domain",
         },
       ];
-      (bibleService.fetchTranslations as jest.Mock).mockResolvedValue(
-        mockTranslations
-      );
+      mockedFetchTranslations.mockResolvedValue(mockTranslations);
 
       // Test
       const response = await request(app).get("/api/bible/translations");
@@ -62,14 +99,12 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockTranslations });
-      expect(bibleService.fetchTranslations).toHaveBeenCalledTimes(1);
+      expect(mockedFetchTranslations).toHaveBeenCalledTimes(1);
     });
 
     it("should handle errors", async () => {
       // Mock implementation
-      (bibleService.fetchTranslations as jest.Mock).mockRejectedValue(
-        new Error("Database error")
-      );
+      mockedFetchTranslations.mockRejectedValue(new Error("Database error"));
 
       // Test
       const response = await request(app).get("/api/bible/translations");
@@ -86,7 +121,7 @@ describe("Bible Routes", () => {
         { id: "1", name: "Genesis", abbreviation: "Gen", translation: "KJV" },
         { id: "2", name: "Exodus", abbreviation: "Exo", translation: "KJV" },
       ];
-      (bibleService.fetchAllBooks as jest.Mock).mockResolvedValue(mockBooks);
+      mockedFetchAllBooks.mockResolvedValue(mockBooks);
 
       // Test
       const response = await request(app).get("/api/bible/books");
@@ -94,7 +129,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockBooks });
-      expect(bibleService.fetchAllBooks).toHaveBeenCalledWith("KJV");
+      expect(mockedFetchAllBooks).toHaveBeenCalledWith("KJV");
     });
   });
 
@@ -105,7 +140,7 @@ describe("Bible Routes", () => {
         { id: "1", name: "Genesis", abbreviation: "Gen", translation: "NIV" },
         { id: "2", name: "Exodus", abbreviation: "Exo", translation: "NIV" },
       ];
-      (bibleService.fetchAllBooks as jest.Mock).mockResolvedValue(mockBooks);
+      mockedFetchAllBooks.mockResolvedValue(mockBooks);
 
       // Test
       const response = await request(app).get("/api/bible/NIV/books");
@@ -113,7 +148,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockBooks });
-      expect(bibleService.fetchAllBooks).toHaveBeenCalledWith("NIV");
+      expect(mockedFetchAllBooks).toHaveBeenCalledWith("NIV");
     });
   });
 
@@ -126,7 +161,7 @@ describe("Bible Routes", () => {
         abbreviation: "Gen",
         translation: "KJV",
       };
-      (bibleService.fetchBookByName as jest.Mock).mockResolvedValue(mockBook);
+      mockedFetchBookByName.mockResolvedValue(mockBook);
 
       // Test
       const response = await request(app).get("/api/bible/books/name/Genesis");
@@ -134,15 +169,12 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockBook });
-      expect(bibleService.fetchBookByName).toHaveBeenCalledWith(
-        "Genesis",
-        "KJV"
-      );
+      expect(mockedFetchBookByName).toHaveBeenCalledWith("Genesis", "KJV");
     });
 
     it("should handle book not found", async () => {
       // Mock implementation
-      (bibleService.fetchBookByName as jest.Mock).mockResolvedValue(null);
+      mockedFetchBookByName.mockResolvedValue(null);
 
       // Test
       const response = await request(app).get(
@@ -162,9 +194,7 @@ describe("Bible Routes", () => {
         { id: "1", book_id: "1", chapter_number: 1 },
         { id: "2", book_id: "1", chapter_number: 2 },
       ];
-      (bibleService.fetchChaptersByBookName as jest.Mock).mockResolvedValue(
-        mockChapters
-      );
+      mockedFetchChaptersByBookName.mockResolvedValue(mockChapters);
 
       // Test
       const response = await request(app).get(
@@ -174,7 +204,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockChapters });
-      expect(bibleService.fetchChaptersByBookName).toHaveBeenCalledWith(
+      expect(mockedFetchChaptersByBookName).toHaveBeenCalledWith(
         "Genesis",
         "KJV"
       );
@@ -188,9 +218,7 @@ describe("Bible Routes", () => {
         { id: "1", book_id: "1", chapter_number: 1 },
         { id: "2", book_id: "1", chapter_number: 2 },
       ];
-      (bibleService.fetchChaptersByBookName as jest.Mock).mockResolvedValue(
-        mockChapters
-      );
+      mockedFetchChaptersByBookName.mockResolvedValue(mockChapters);
 
       // Test
       const response = await request(app).get(
@@ -200,7 +228,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockChapters });
-      expect(bibleService.fetchChaptersByBookName).toHaveBeenCalledWith(
+      expect(mockedFetchChaptersByBookName).toHaveBeenCalledWith(
         "Genesis",
         "NIV"
       );
@@ -211,9 +239,7 @@ describe("Bible Routes", () => {
     it("should return a specific chapter", async () => {
       // Mock implementation
       const mockChapter = { id: "1", book_id: "1", chapter_number: 1 };
-      (
-        bibleService.fetchChapterByBookNameAndNumber as jest.Mock
-      ).mockResolvedValue(mockChapter);
+      mockedFetchChapterByBookNameAndNumber.mockResolvedValue(mockChapter);
 
       // Test
       const response = await request(app).get(
@@ -223,7 +249,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockChapter });
-      expect(bibleService.fetchChapterByBookNameAndNumber).toHaveBeenCalledWith(
+      expect(mockedFetchChapterByBookNameAndNumber).toHaveBeenCalledWith(
         "Genesis",
         1,
         "KJV"
@@ -235,9 +261,7 @@ describe("Bible Routes", () => {
     it("should return a specific chapter with specified translation", async () => {
       // Mock implementation
       const mockChapter = { id: "1", book_id: "1", chapter_number: 1 };
-      (
-        bibleService.fetchChapterByBookNameAndNumber as jest.Mock
-      ).mockResolvedValue(mockChapter);
+      mockedFetchChapterByBookNameAndNumber.mockResolvedValue(mockChapter);
 
       // Test
       const response = await request(app).get(
@@ -247,7 +271,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockChapter });
-      expect(bibleService.fetchChapterByBookNameAndNumber).toHaveBeenCalledWith(
+      expect(mockedFetchChapterByBookNameAndNumber).toHaveBeenCalledWith(
         "John",
         3,
         "NIV"
@@ -274,9 +298,7 @@ describe("Bible Routes", () => {
           text: "And the earth was without form, and void; and darkness was upon the face of the deep.",
         },
       ];
-      (
-        bibleService.fetchVersesByBookNameAndChapter as jest.Mock
-      ).mockResolvedValue(mockVerses);
+      mockedFetchVersesByBookNameAndChapter.mockResolvedValue(mockVerses);
 
       // Test
       const response = await request(app).get(
@@ -286,7 +308,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockVerses });
-      expect(bibleService.fetchVersesByBookNameAndChapter).toHaveBeenCalledWith(
+      expect(mockedFetchVersesByBookNameAndChapter).toHaveBeenCalledWith(
         "Genesis",
         1,
         "KJV"
@@ -313,9 +335,7 @@ describe("Bible Routes", () => {
           text: "Now the earth was formless and empty, darkness was over the surface of the deep.",
         },
       ];
-      (
-        bibleService.fetchVersesByBookNameAndChapter as jest.Mock
-      ).mockResolvedValue(mockVerses);
+      mockedFetchVersesByBookNameAndChapter.mockResolvedValue(mockVerses);
 
       // Test
       const response = await request(app).get(
@@ -325,7 +345,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockVerses });
-      expect(bibleService.fetchVersesByBookNameAndChapter).toHaveBeenCalledWith(
+      expect(mockedFetchVersesByBookNameAndChapter).toHaveBeenCalledWith(
         "Genesis",
         1,
         "NIV"
@@ -343,9 +363,7 @@ describe("Bible Routes", () => {
         verse: 1,
         text: "In the beginning God created the heaven and the earth.",
       };
-      (
-        bibleService.fetchVerseByBookNameChapterAndVerse as jest.Mock
-      ).mockResolvedValue(mockVerse);
+      mockedFetchVerseByBookNameChapterAndVerse.mockResolvedValue(mockVerse);
 
       // Test
       const response = await request(app).get(
@@ -355,9 +373,12 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockVerse });
-      expect(
-        bibleService.fetchVerseByBookNameChapterAndVerse
-      ).toHaveBeenCalledWith("Genesis", 1, 1, "KJV");
+      expect(mockedFetchVerseByBookNameChapterAndVerse).toHaveBeenCalledWith(
+        "Genesis",
+        1,
+        1,
+        "KJV"
+      );
     });
   });
 
@@ -371,9 +392,7 @@ describe("Bible Routes", () => {
         verse: 16,
         text: "For God so loved the world that he gave his one and only Son.",
       };
-      (
-        bibleService.fetchVerseByBookNameChapterAndVerse as jest.Mock
-      ).mockResolvedValue(mockVerse);
+      mockedFetchVerseByBookNameChapterAndVerse.mockResolvedValue(mockVerse);
 
       // Test
       const response = await request(app).get(
@@ -383,9 +402,12 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockVerse });
-      expect(
-        bibleService.fetchVerseByBookNameChapterAndVerse
-      ).toHaveBeenCalledWith("John", 3, 16, "NIV");
+      expect(mockedFetchVerseByBookNameChapterAndVerse).toHaveBeenCalledWith(
+        "John",
+        3,
+        16,
+        "NIV"
+      );
     });
   });
 
@@ -402,7 +424,7 @@ describe("Bible Routes", () => {
           text: "In the beginning God created the heaven and the earth.",
         },
       ];
-      (bibleService.searchBible as jest.Mock).mockResolvedValue(mockResults);
+      mockedSearchBible.mockResolvedValue(mockResults);
 
       // Test
       const response = await request(app)
@@ -412,7 +434,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockResults });
-      expect(bibleService.searchBible).toHaveBeenCalledWith("beginning", "KJV");
+      expect(mockedSearchBible).toHaveBeenCalledWith("beginning", "KJV");
     });
   });
 
@@ -429,7 +451,7 @@ describe("Bible Routes", () => {
           text: "For God so loved the world that he gave his one and only Son.",
         },
       ];
-      (bibleService.searchBible as jest.Mock).mockResolvedValue(mockResults);
+      mockedSearchBible.mockResolvedValue(mockResults);
 
       // Test
       const response = await request(app)
@@ -439,7 +461,7 @@ describe("Bible Routes", () => {
       // Assertions
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ response: mockResults });
-      expect(bibleService.searchBible).toHaveBeenCalledWith("loved", "NIV");
+      expect(mockedSearchBible).toHaveBeenCalledWith("loved", "NIV");
     });
 
     it("should handle empty search query", async () => {
@@ -457,7 +479,7 @@ describe("Bible Routes", () => {
   describe("Error handling", () => {
     it("should handle NotFoundError", async () => {
       // Mock service to throw NotFoundError
-      (bibleService.fetchBookByName as jest.Mock).mockImplementation(() => {
+      mockedFetchBookByName.mockImplementation(() => {
         throw new NotFoundError("Book not found");
       });
 
@@ -474,7 +496,7 @@ describe("Bible Routes", () => {
     // it('should handle validation errors', async () => {
     //   // Mock service to throw API Error
     //   // Your APIError constructor doesn't take a status code parameter
-    //   (bibleService.searchBible as jest.Mock).mockImplementation(() => {
+    //   mockedSearchBible.mockImplementation(() => {
     //     // Create an error with just the message
     //     const error = new APIError('Search query is required');
     //     // Your specific API may vary, adjust as needed:
@@ -494,7 +516,7 @@ describe("Bible Routes", () => {
 
     it("should handle internal errors", async () => {
       // Mock service to throw generic error
-      (bibleService.fetchAllBooks as jest.Mock).mockImplementation(() => {
+      mockedFetchAllBooks.mockImplementation(() => {
         throw new Error("Database connection failed");
       });
 
