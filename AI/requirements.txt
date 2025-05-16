@@ -1,0 +1,34 @@
+# LLM Client Libraries
+groq>=0.24.0
+openai>=1.78.0
+jiter>=0.9.0
+
+# Web Framework
+fastapi>=0.115.0
+uvicorn>=0.34.0
+pydantic>=2.11.0
+
+# Database Connections
+asyncpg>=0.30.0
+redis>=6.0.0
+qdrant-client>=1.14.0
+
+# NLP & Vector Operations
+sentence-transformers>=4.0.0
+numpy>=2.2.0
+spacy>=3.8.0
+en-core-web-md @ https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl
+typing-extensions>=4.13.0
+
+# Utilities
+python-dotenv>=1.1.0  # Environment variable management
+httpx>=0.28.0  # Modern HTTP client
+httpcore>=1.0.0  # Required by httpx
+anyio>=4.9.0  # Asynchronous I/O library (critical for async compatibility)
+tenacity>=9.0.0  # Retry logic for API calls
+loguru>=0.7.0  # Enhanced logging
+
+# Testing
+pytest>=8.3.0
+pytest-asyncio>=0.26.0
+pytest-mock>=3.14.0

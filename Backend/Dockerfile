@@ -32,18 +32,37 @@ WORKDIR /app
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
     postgresql-client \
+    python3 \
+    gnupg \
+    curl \
+    netcat-openbsd \
+    wget \
+    unzip \
     && rm -rf /var/lib/apt/lists/*
+
+# Install MongoDB Shell (mongosh) from official MongoDB repository - supports ARM64
+RUN apt-get update && apt-get install -y gnupg wget curl && \
+    wget -qO- https://pgp.mongodb.com/server-7.0.asc | gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor && \
+    echo "deb [ signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] http://repo.mongodb.org/apt/debian bookworm/mongodb-org/7.0 main" | tee /etc/apt/sources.list.d/mongodb-org-7.0.list && \
+    apt-get update && \
+    apt-get install -y mongodb-mongosh && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 # Copy only the necessary files from the builder stage
 COPY --from=builder /app/package.json /app/yarn.lock ./
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 
-# Copy SQL files
-COPY src/data/KJV ./src/data/KJV
+# Copy SQL files and data directories
+COPY src/data ./src/data
+
+# Copy the entry point script
+COPY entry-point.sh ./
+RUN chmod +x ./entry-point.sh
 
 # Expose the port the app runs on
 EXPOSE 3000
 
 # Define the command to run the application
-CMD ["node", "dist/index.js"]
+ENTRYPOINT ["./entry-point.sh"]

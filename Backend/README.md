@@ -353,7 +353,7 @@ MONGODB_URI=mongodb://mongo:27017/comforter
 Use Docker Compose to build and start the containers:
 
 ```sh
-docker-compose up --build -d
+docker compose up --build -d
 ```
 
 ### 4. Copy SQL Files to the postgres Container
@@ -364,6 +364,8 @@ Copy the SQL files to the postgres container:
 docker cp src/data/KJV backend-postgres-1:/KJV
 docker cp src/data/ASV backend-postgres-1:/ASV
 docker cp src/data/BSB backend-postgres-1:/BSB
+docker cp src/data/setup_database.sql backend-postgres-1:/setup_database.sql
+docker cp src/data/create_books_view.sql backend-postgres-1:/create_books_view.sql
 ```
 
 ### 5. Run the Table Creation Script and verify the tables
@@ -394,6 +396,12 @@ docker-compose exec postgres psql -U comforter -d comforter -f /BSB/tables.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /BSB/books.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /BSB/chapters.sql
 docker-compose exec postgres psql -U comforter -d comforter -f /BSB/verses.sql
+
+# Run the setup_database.sql script
+docker-compose exec postgres psql -U comforter -d comforter -f /setup_database.sql
+
+# Run the create_books_view.sql script
+docker-compose exec postgres psql -U comforter -d comforter -f /create_books_view.sql
 
 # Verify tables were created
 docker-compose exec postgres psql -U comforter -d comforter -c "\dt"
