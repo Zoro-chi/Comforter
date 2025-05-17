@@ -276,28 +276,21 @@ class ScriptureSearchAgent(BaseAgent):
 
         return True
 
-    async def preprocess(
-        self, request: ScriptureSearchRequest
-    ) -> ScriptureSearchRequest:
+    def _parse_bible_reference(self, query: str) -> Dict[str, Any]:
         """
-        Preprocess the search request by interpreting the query string.
-
-        This method extracts structured search parameters from the natural language query.
+        Parse a Bible reference string (e.g. "James 1:5-8", "Psalm 23", "John 3:16")
+        into structured components including verse ranges.
 
         Args:
-            request: The original search request
+            query: The query string potentially containing a Bible reference
 
         Returns:
-            The request with search_params populated
+            Dictionary with book, chapter, verse_start, verse_end (if range)
         """
-        # Start with default search parameters
-        search_params = SearchParameters()
+        # Normalize the query - lowercase and strip whitespace
+        query = query.lower().strip()
 
-        # Simple preprocessing logic - in a real implementation,
-        # this could use LLM function calling to extract parameters
-        query = request.query.lower().strip()
-
-        # Check for book references
+        # Common book names for reference
         common_books = [
             "genesis",
             "exodus",
@@ -307,9 +300,12 @@ class ScriptureSearchAgent(BaseAgent):
             "joshua",
             "judges",
             "ruth",
-            "samuel",
-            "kings",
-            "chronicles",
+            "1 samuel",
+            "2 samuel",
+            "1 kings",
+            "2 kings",
+            "1 chronicles",
+            "2 chronicles",
             "ezra",
             "nehemiah",
             "esther",
@@ -318,7 +314,8 @@ class ScriptureSearchAgent(BaseAgent):
             "psalms",
             "proverbs",
             "ecclesiastes",
-            "song",
+            "song of solomon",
+            "song of songs",
             "isaiah",
             "jeremiah",
             "lamentations",
@@ -342,45 +339,262 @@ class ScriptureSearchAgent(BaseAgent):
             "john",
             "acts",
             "romans",
-            "corinthians",
+            "1 corinthians",
+            "2 corinthians",
             "galatians",
             "ephesians",
             "philippians",
             "colossians",
-            "thessalonians",
-            "timothy",
+            "1 thessalonians",
+            "2 thessalonians",
+            "1 timothy",
+            "2 timothy",
             "titus",
             "philemon",
             "hebrews",
             "james",
-            "peter",
-            "john",
+            "1 peter",
+            "2 peter",
+            "1 john",
+            "2 john",
+            "3 john",
             "jude",
             "revelation",
         ]
 
-        for book in common_books:
+        # Add shorter forms of book names
+        additional_books = {
+            "gen": "genesis",
+            "exod": "exodus",
+            "lev": "leviticus",
+            "num": "numbers",
+            "deut": "deuteronomy",
+            "josh": "joshua",
+            "judg": "judges",
+            "1 sam": "1 samuel",
+            "2 sam": "2 samuel",
+            "1 kgs": "1 kings",
+            "2 kgs": "2 kings",
+            "1 chr": "1 chronicles",
+            "2 chr": "2 chronicles",
+            "neh": "nehemiah",
+            "ps": "psalm",
+            "prov": "proverbs",
+            "eccl": "ecclesiastes",
+            "song": "song of solomon",
+            "isa": "isaiah",
+            "jer": "jeremiah",
+            "lam": "lamentations",
+            "ezek": "ezekiel",
+            "dan": "daniel",
+            "hos": "hosea",
+            "mic": "micah",
+            "nah": "nahum",
+            "hab": "habakkuk",
+            "zeph": "zephaniah",
+            "hag": "haggai",
+            "zech": "zechariah",
+            "mal": "malachi",
+            "matt": "matthew",
+            "mk": "mark",
+            "lk": "luke",
+            "jn": "john",
+            "rom": "romans",
+            "1 cor": "1 corinthians",
+            "2 cor": "2 corinthians",
+            "gal": "galatians",
+            "eph": "ephesians",
+            "phil": "philippians",
+            "col": "colossians",
+            "1 thess": "1 thessalonians",
+            "2 thess": "2 thessalonians",
+            "1 tim": "1 timothy",
+            "2 tim": "2 timothy",
+            "phlm": "philemon",
+            "heb": "hebrews",
+            "jas": "james",
+            "1 pet": "1 peter",
+            "2 pet": "2 peter",
+            "1 jn": "1 john",
+            "2 jn": "2 john",
+            "3 jn": "3 john",
+            "rev": "revelation",
+        }
+
+        # Add the additional book names to our list
+        all_books = common_books + list(additional_books.keys())
+
+        # Create empty result
+        result = {
+            "book": None,
+            "chapter": None,
+            "verse_start": None,
+            "verse_end": None,
+            "is_range": False,
+        }
+
+        # Try to identify the book
+        found_book = None
+        for book in sorted(
+            all_books, key=len, reverse=True
+        ):  # Check longer names first
             if book in query:
-                search_params.book = book
+                found_book = book
+                # If we found a short form, replace with the full name
+                if book in additional_books:
+                    found_book = additional_books[book]
+                result["book"] = found_book
                 break
 
-        # Extract potential chapter and verse numbers
+        if not result["book"]:
+            return result  # No book found
+
+        # Look for chapter and verse pattern
+        # Pattern: chapter:verse or chapter:verse-verse
         import re
 
-        chapter_verse = re.search(r"(\d+)(?::(\d+))?", query)
-        if chapter_verse:
-            search_params.chapter = int(chapter_verse.group(1))
-            if chapter_verse.group(2):
-                search_params.verse = int(chapter_verse.group(2))
-
-        # Set keywords (removing book/chapter references for better results)
-        if search_params.book:
-            # Remove book name and chapter/verse references from keywords
-            pattern = rf"{search_params.book}\s+\d+(?::\d+)?"
-            keywords = re.sub(pattern, "", query).strip()
-            search_params.keywords = keywords if keywords else None
+        chapter_verse_pattern = re.search(r"(\d+):(\d+)(?:-(\d+))?", query)
+        if chapter_verse_pattern:
+            result["chapter"] = int(chapter_verse_pattern.group(1))
+            result["verse_start"] = int(chapter_verse_pattern.group(2))
+            if chapter_verse_pattern.group(3):  # We have a verse range
+                result["verse_end"] = int(chapter_verse_pattern.group(3))
+                result["is_range"] = True
         else:
-            search_params.keywords = query
+            # Try to just find a chapter number
+            chapter_pattern = re.search(r"\b(\d+)\b", query)
+            if chapter_pattern:
+                result["chapter"] = int(chapter_pattern.group(1))
+
+        # Log what we found
+        logger.debug(f"Parsed reference: {result}")
+        return result
+
+    async def preprocess(
+        self, request: ScriptureSearchRequest
+    ) -> ScriptureSearchRequest:
+        """
+        Preprocess the search request by interpreting the query string.
+
+        This method extracts structured search parameters from the natural language query.
+
+        Args:
+            request: The original search request
+
+        Returns:
+            The request with search_params populated
+        """
+        # Start with default search parameters
+        search_params = SearchParameters()
+
+        # Parse the query using our advanced Bible reference parser
+        query = request.query.strip()
+
+        # See if this is a Bible reference
+        reference_info = self._parse_bible_reference(query)
+        if reference_info["book"]:
+            search_params.book = reference_info["book"]
+            search_params.chapter = reference_info["chapter"]
+            search_params.verse = reference_info["verse_start"]
+
+            # If this is a verse range, we'll handle it specially during search
+            if reference_info["is_range"]:
+                # Store the verse range in user_preferences for later use
+                request.user_preferences["verse_range"] = {
+                    "start": reference_info["verse_start"],
+                    "end": reference_info["verse_end"],
+                }
+                logger.info(
+                    f"Detected verse range: {reference_info['verse_start']}-{reference_info['verse_end']}"
+                )
+        else:
+            # Simple preprocessing logic for non-reference queries
+            query = query.lower().strip()
+
+            # Check for book references in common text
+            common_books = [
+                "genesis",
+                "exodus",
+                "leviticus",
+                "numbers",
+                "deuteronomy",
+                "joshua",
+                "judges",
+                "ruth",
+                "samuel",
+                "kings",
+                "chronicles",
+                "ezra",
+                "nehemiah",
+                "esther",
+                "job",
+                "psalm",
+                "psalms",
+                "proverbs",
+                "ecclesiastes",
+                "song",
+                "isaiah",
+                "jeremiah",
+                "lamentations",
+                "ezekiel",
+                "daniel",
+                "hosea",
+                "joel",
+                "amos",
+                "obadiah",
+                "jonah",
+                "micah",
+                "nahum",
+                "habakkuk",
+                "zephaniah",
+                "haggai",
+                "zechariah",
+                "malachi",
+                "matthew",
+                "mark",
+                "luke",
+                "john",
+                "acts",
+                "romans",
+                "corinthians",
+                "galatians",
+                "ephesians",
+                "philippians",
+                "colossians",
+                "thessalonians",
+                "timothy",
+                "titus",
+                "philemon",
+                "hebrews",
+                "james",
+                "peter",
+                "jude",
+                "revelation",
+            ]
+
+            # Extract potential book names
+            for book in common_books:
+                if book in query:
+                    search_params.book = book
+                    break
+
+            # Extract potential chapter and verse numbers
+            import re
+
+            chapter_verse = re.search(r"(\d+)(?::(\d+))?", query)
+            if chapter_verse:
+                search_params.chapter = int(chapter_verse.group(1))
+                if chapter_verse.group(2):
+                    search_params.verse = int(chapter_verse.group(2))
+
+            # Set keywords (removing book/chapter references for better results)
+            if search_params.book:
+                # Remove book name and chapter/verse references from keywords
+                pattern = rf"{search_params.book}\s+\d+(?::\d+)?"
+                keywords = re.sub(pattern, "", query).strip()
+                search_params.keywords = keywords if keywords else None
+            else:
+                search_params.keywords = query
 
         # Set semantic query the same as the original for hybrid search
         search_params.semantic_query = request.query
@@ -650,6 +864,209 @@ class ScriptureSearchAgent(BaseAgent):
             logger.error(f"Vector search failed: {str(e)}")
             return []
 
+    async def _fetch_verse_range(
+        self,
+        book: str,
+        chapter: int,
+        start_verse: int,
+        end_verse: int,
+        translation: str = "KJV",
+    ) -> List[Dict[str, Any]]:
+        """
+        Fetch a range of verses from the database.
+
+        Args:
+            book: The name of the book
+            chapter: The chapter number
+            start_verse: The starting verse number
+            end_verse: The ending verse number
+            translation: The Bible translation to use
+
+        Returns:
+            A list of verse dictionaries
+        """
+        if not self.db_pool:
+            await self.connect()
+
+        try:
+            # Connect to the database
+            async with self.db_pool.acquire() as conn:
+                # Ensure tables exist for this translation
+                verses_table = f'"{translation}_verses"'
+                books_table = f'"{translation}_books"'
+
+                verses_exists = await conn.fetchval(
+                    "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1)",
+                    f"{translation}_verses",
+                )
+
+                books_exists = await conn.fetchval(
+                    "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1)",
+                    f"{translation}_books",
+                )
+
+                if not verses_exists or not books_exists:
+                    logger.warning(f"Tables for {translation} don't exist, skipping")
+                    return []
+
+                # Query to get book_id from name
+                book_query = f"""
+                    SELECT book_number 
+                    FROM {books_table} 
+                    WHERE name ILIKE $1
+                """
+                book_id = await conn.fetchval(book_query, f"%{book}%")
+
+                if book_id is None:
+                    logger.warning(f"Book '{book}' not found in {translation}")
+                    return []
+
+                # Query for the verse range
+                verse_query = f"""
+                    SELECT 
+                        '{translation}_' || v.book_id || '.' || v.chapter || '.' || v.verse AS id,
+                        b.name || ' ' || v.chapter || ':' || v.verse AS reference,
+                        v.text,
+                        b.name AS book,
+                        v.chapter,
+                        v.verse,
+                        '{translation}' AS translation,
+                        1.0 AS rank
+                    FROM 
+                        {verses_table} v
+                    JOIN 
+                        {books_table} b ON v.book_id = b.book_number
+                    WHERE 
+                        v.book_id = $1 
+                        AND v.chapter = $2
+                        AND v.verse >= $3
+                        AND v.verse <= $4
+                    ORDER BY 
+                        v.verse ASC
+                """
+
+                verses = await conn.fetch(
+                    verse_query, book_id, chapter, start_verse, end_verse
+                )
+                return [dict(v) for v in verses]
+
+        except Exception as e:
+            logger.error(f"Error fetching verse range: {str(e)}")
+            return []
+
+    async def get_verses_by_reference(
+        self, reference: str, translation: str = "KJV"
+    ) -> List[Dict[str, Any]]:
+        """
+        Public method to retrieve Bible verses by reference.
+        This method can be called by other agents to get verses without creating a full search request.
+
+        Args:
+            reference: Bible reference string (e.g. "John 3:16", "Psalm 23:1-6")
+            translation: Bible translation to use (defaults to KJV)
+
+        Returns:
+            List of verse dictionaries with text, reference, etc.
+        """
+        # Parse the reference
+        parsed = self._parse_bible_reference(reference)
+
+        # If we couldn't parse a book, return empty list
+        if not parsed["book"]:
+            logger.warning(f"Could not parse book from reference: {reference}")
+            return []
+
+        # If we have a verse range, use _fetch_verse_range
+        if parsed["is_range"] and parsed["verse_end"]:
+            return await self._fetch_verse_range(
+                book=parsed["book"],
+                chapter=parsed["chapter"],
+                start_verse=parsed["verse_start"],
+                end_verse=parsed["verse_end"],
+                translation=translation,
+            )
+        # If we have just a single verse
+        elif parsed["verse_start"]:
+            return await self._fetch_verse_range(
+                book=parsed["book"],
+                chapter=parsed["chapter"],
+                start_verse=parsed["verse_start"],
+                end_verse=parsed["verse_start"],  # Same as start for single verse
+                translation=translation,
+            )
+        # If we have just a chapter
+        elif parsed["chapter"]:
+            # For a whole chapter, we need to find the max verse
+            if not self.db_pool:
+                await self.connect()
+
+            try:
+                async with self.db_pool.acquire() as conn:
+                    verses_table = f'"{translation}_verses"'
+                    books_table = f'"{translation}_books"'
+
+                    # Get book_id from name
+                    book_query = f"""
+                        SELECT book_number 
+                        FROM {books_table} 
+                        WHERE name ILIKE $1
+                    """
+                    book_id = await conn.fetchval(book_query, f"%{parsed['book']}%")
+
+                    if book_id is None:
+                        logger.warning(
+                            f"Book '{parsed['book']}' not found in {translation}"
+                        )
+                        return []
+
+                    # Find max verse in this chapter
+                    max_verse_query = f"""
+                        SELECT MAX(verse) 
+                        FROM {verses_table} 
+                        WHERE book_id = $1 AND chapter = $2
+                    """
+                    max_verse = await conn.fetchval(
+                        max_verse_query, book_id, parsed["chapter"]
+                    )
+
+                    if not max_verse:
+                        logger.warning(
+                            f"Could not find verses in chapter {parsed['chapter']} of {parsed['book']}"
+                        )
+                        return []
+
+                    # Now fetch the whole chapter
+                    return await self._fetch_verse_range(
+                        book=parsed["book"],
+                        chapter=parsed["chapter"],
+                        start_verse=1,
+                        end_verse=max_verse,
+                        translation=translation,
+                    )
+            except Exception as e:
+                logger.error(f"Error retrieving chapter: {str(e)}")
+                return []
+        else:
+            logger.warning(f"Reference {reference} is missing chapter information")
+            return []
+
+    async def get_verse_text(self, reference: str, translation: str = "KJV") -> str:
+        """
+        Get just the text of a Bible verse by reference.
+
+        Args:
+            reference: Bible reference string (e.g. "John 3:16")
+            translation: Bible translation to use (defaults to KJV)
+
+        Returns:
+            The verse text or empty string if not found
+        """
+        verses = await self.get_verses_by_reference(reference, translation)
+        if verses:
+            # If multiple verses, join them with spaces
+            return " ".join(verse["text"] for verse in verses)
+        return ""
+
     async def process(self, request: ScriptureSearchRequest) -> ScriptureSearchResponse:
         """
         Process the search request and return matching verses.
@@ -666,6 +1083,44 @@ class ScriptureSearchAgent(BaseAgent):
         if "translation" in request.user_preferences:
             params.translation = request.user_preferences["translation"]
             logger.info(f"Using preferred translation: {params.translation}")
+
+        # Special handling for verse ranges
+        if "verse_range" in request.user_preferences:
+            # This is a verse range query
+            verse_range = request.user_preferences["verse_range"]
+
+            # If we have all the necessary components for a verse range
+            if (
+                params.book
+                and params.chapter
+                and verse_range["start"]
+                and verse_range["end"]
+            ):
+                # Get the translation (use default if not specified)
+                translation = params.translation or "KJV"
+
+                # Fetch the verse range directly
+                verses = await self._fetch_verse_range(
+                    book=params.book,
+                    chapter=params.chapter,
+                    start_verse=verse_range["start"],
+                    end_verse=verse_range["end"],
+                    translation=translation,
+                )
+
+                # Create the response with the verse range
+                response = ScriptureSearchResponse(
+                    success=True,
+                    original_query=request.query,
+                    search_parameters=params.dict(),
+                    verses=[ScriptureVerse(**verse) for verse in verses],
+                    total_results=len(verses),
+                    page=1,
+                    total_pages=1,
+                    search_type="direct_reference",
+                )
+
+                return response
 
         # If user has preferred search type, try to honor that
         if "search_type" in request.user_preferences:

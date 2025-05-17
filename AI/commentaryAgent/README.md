@@ -1,6 +1,33 @@
 # Commentary Agent
 
-The `CommentaryAgent` provides in-depth biblical commentary and verse explanations for the Comforter application. This specialized AI agent generates comprehensive insights into Bible verses, including historical context, theological significance, cross-references, and practical applications.
+The `CommentaryAgent` provides in-depth biblical commentary and verse explanations for the Comforter application. This specialized AI agent generates comprehensive insights into Bible verses, including historical conte### Best Practices
+
+1. **Resource Management**: Always use try/finally blocks to ensure proper cleanup of resources:
+   ```python
+   agent = CommentaryAgent(config=config)
+   try:
+       response = await agent.execute(request)
+       # Process response...
+   finally:
+       if hasattr(agent, 'scripture_agent') and agent.scripture_agent:
+           await agent.scripture_agent.disconnect()
+   ```
+
+2. **Create Fresh Agent Instances**: For multiple requests or batches of requests, create a new CommentaryAgent instance for each request to prevent HTTP client connection issues
+   
+3. **Error Handling**: Always check the `success` field of the response and handle potential errors gracefully
+   
+4. **Verse Reference Formats**: The agent supports multiple verse reference formats:
+   - Single verse: "John 3:16"
+   - Verse range: "Genesis 1:1-3" (now properly handles all verses in range)
+   - Multiple verses: "John 3:16, Romans 8:28"
+   - Chapter reference: "Psalm 23" (defaults to returning first verse)
+
+5. **Commentary Types**: Choose the appropriate commentary type for your use case to get focused results:
+   - "complete": All analysis components
+   - "historical": Focus on historical context
+   - "theological": Focus on theological meaning
+   - "practical": Focus on practical applicationsignificance, cross-references, and practical applications.
 
 ## Features
 
@@ -24,25 +51,30 @@ config = {
 }
 commentary_agent = CommentaryAgent(config=config)
 
-# Create a request for a single verse
-request = CommentaryRequest()
-request.verse_reference = "John 3:16"
-request.commentary_type = "complete"  # Options: "complete", "historical", "theological", "practical"
-request.user_preferences = {
-    "denomination": "non-denominational"
-}
+try:
+    # Create a request for a single verse
+    request = CommentaryRequest()
+    request.verse_reference = "John 3:16"
+    request.commentary_type = "complete"  # Options: "complete", "historical", "theological", "practical"
+    request.user_preferences = {
+        "denomination": "non-denominational"
+    }
 
-# Execute the request
-response = await commentary_agent.execute(request)
+    # Execute the request
+    response = await commentary_agent.execute(request)
 
-# Access the response
-if response.success:
-    verse = response.verses[0]  # First verse in the response
-    print(f"Verse: {verse.get('reference')} - {verse.get('text')}")
-    print(f"Historical Context: {response.historical_context}")
-    print(f"Theological Significance: {response.theological_significance}")
-    print(f"Practical Application: {response.practical_application}")
-    print(f"Commentary Summary: {response.commentary_summary}")
+    # Access the response
+    if response.success:
+        verse = response.verses[0]  # First verse in the response
+        print(f"Verse: {verse.get('reference')} - {verse.get('text')}")
+        print(f"Historical Context: {response.historical_context}")
+        print(f"Theological Significance: {response.theological_significance}")
+        print(f"Practical Application: {response.practical_application}")
+        print(f"Commentary Summary: {response.commentary_summary}")
+finally:
+    # Clean up resources
+    if hasattr(commentary_agent, 'scripture_agent') and commentary_agent.scripture_agent:
+        await commentary_agent.scripture_agent.disconnect()
 ```
 
 > **Note:** For processing multiple requests, it's recommended to create a fresh agent instance for each request to avoid HTTP client connection issues.
@@ -52,28 +84,33 @@ if response.success:
 The CommentaryAgent automatically detects and processes verse ranges. Simply provide a range reference:
 
 ```python
-# Create a request for a verse range
-request = CommentaryRequest()
-request.verse_reference = "Genesis 1:1-3"  # Verse range notation
-request.commentary_type = "complete"
-request.user_preferences = {"denomination": "non-denominational"}
+try:
+    # Create a request for a verse range
+    request = CommentaryRequest()
+    request.verse_reference = "Genesis 1:1-3"  # Verse range notation
+    request.commentary_type = "complete"
+    request.user_preferences = {"denomination": "non-denominational"}
 
-# Execute the request
-response = await commentary_agent.execute(request)
+    # Execute the request
+    response = await commentary_agent.execute(request)
 
-# Access the response
-if response.success:
-    print(f"Number of verses: {len(response.verses)}")
-    
-    # Access the integrated commentary
-    print(f"Historical Context: {response.historical_context}")
-    print(f"Theological Significance: {response.theological_significance}")
-    print(f"Commentary Summary: {response.commentary_summary}")
-    
-    # Access individual verse commentaries
-    for commentary in response.individual_commentaries:
-        print(f"Verse: {commentary['verse_reference']}")
-        print(f"Individual Commentary: {commentary['commentary_summary']}")
+    # Access the response
+    if response.success:
+        print(f"Number of verses: {len(response.verses)}")
+        
+        # Access the integrated commentary
+        print(f"Historical Context: {response.historical_context}")
+        print(f"Theological Significance: {response.theological_significance}")
+        print(f"Commentary Summary: {response.commentary_summary}")
+        
+        # Access individual verse commentaries
+        for commentary in response.individual_commentaries:
+            print(f"Verse: {commentary['verse_reference']}")
+            print(f"Individual Commentary: {commentary['commentary_summary']}")
+finally:
+    # Clean up resources
+    if hasattr(commentary_agent, 'scripture_agent') and commentary_agent.scripture_agent:
+        await commentary_agent.scripture_agent.disconnect()
 ```
 
 ### Multi-Verse Commentary
@@ -81,16 +118,21 @@ if response.success:
 You can also provide multiple separate verses using comma notation:
 
 ```python
-# Create a request for multiple separate verses
-request = CommentaryRequest()
-request.verse_reference = "John 3:16, Romans 8:28"  # Comma-separated references
-request.commentary_type = "complete"
-request.user_preferences = {"denomination": "non-denominational"}
+try:
+    # Create a request for multiple separate verses
+    request = CommentaryRequest()
+    request.verse_reference = "John 3:16, Romans 8:28"  # Comma-separated references
+    request.commentary_type = "complete"
+    request.user_preferences = {"denomination": "non-denominational"}
 
-# Execute the request
-response = await commentary_agent.execute(request)
+    # Execute the request
+    response = await commentary_agent.execute(request)
 
-# Access the response as above
+    # Access the response as above
+finally:
+    # Clean up resources
+    if hasattr(commentary_agent, 'scripture_agent') and commentary_agent.scripture_agent:
+        await commentary_agent.scripture_agent.disconnect()
 ```
 
 For improved stability when processing multiple verses or making multiple requests, create a fresh agent instance for each request:
@@ -99,11 +141,19 @@ For improved stability when processing multiple verses or making multiple reques
 # Example: Using multiple agent instances for better reliability
 # First request
 agent1 = CommentaryAgent(config=config)
-response1 = await agent1.execute(request1)
+try:
+    response1 = await agent1.execute(request1)
+finally:
+    if hasattr(agent1, 'scripture_agent') and agent1.scripture_agent:
+        await agent1.scripture_agent.disconnect()
 
 # Second request with a fresh instance
 agent2 = CommentaryAgent(config=config)
-response2 = await agent2.execute(request2)
+try:
+    response2 = await agent2.execute(request2)
+finally:
+    if hasattr(agent2, 'scripture_agent') and agent2.scripture_agent:
+        await agent2.scripture_agent.disconnect()
 ```
 
 Multi-verse commentary is particularly useful for:
@@ -185,6 +235,21 @@ Run the unit tests with pytest:
 pytest -xvs commentaryAgent/test_commentary_agent.py
 ```
 
+## Improved Verse Range Handling
+
+The CommentaryAgent now features enhanced verse range handling capabilities:
+
+1. **Complete Range Coverage**: All verses in a range are properly retrieved and included in the commentary
+2. **No Text Availability Issues**: Resolves the "[Text not available]" errors that previously occurred with verse ranges
+3. **Proper Database Connection**: Ensures database connections are properly established and maintained when needed
+
+### How the verse range handling works:
+
+1. The agent parses the verse reference to identify range notation (e.g., "James 1:5-8")
+2. It uses the ScriptureSearchAgent to retrieve all verses in the specified range
+3. The agent generates both individual verse commentaries and an integrated commentary for the entire range
+4. Resource cleanup ensures proper database connection handling
+
 ## Example Usage
 
 See `example_usage.py` for a complete example of using the CommentaryAgent. This example demonstrates:
@@ -192,7 +257,7 @@ See `example_usage.py` for a complete example of using the CommentaryAgent. This
 1. Single verse commentary generation
 2. Multi-verse commentary with verse ranges (e.g., "Genesis 1:1-3")
 3. Multi-verse commentary with comma-separated references (e.g., "John 3:16, Romans 8:28")
-4. Creating fresh agent instances for each request to prevent connection issues
+4. Creating fresh agent instances and proper resource cleanup for each request
 
 ## Integration with Orchestrator
 

@@ -4,3 +4,4 @@ Backend/dist
 coverage/
 AI/.env
 AI/.venv
+AI/local.env

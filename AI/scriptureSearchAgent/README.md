@@ -96,15 +96,19 @@ async def search_bible():
     # Initialize the agent
     agent = ScriptureSearchAgent()
     
-    # Create a search request
-    request = ScriptureSearchRequest(query="What does the Bible say about love?")
-    
-    # Execute the search
-    response = await agent.execute(request)
-    
-    # Process the results
-    for verse in response.verses:
-        print(f"{verse.reference}: {verse.text}")
+    try:
+        # Create a search request
+        request = ScriptureSearchRequest(query="What does the Bible say about love?")
+        
+        # Execute the search
+        response = await agent.execute(request)
+        
+        # Process the results
+        for verse in response.verses:
+            print(f"{verse.reference}: {verse.text}")
+    finally:
+        # Clean up resources when done
+        await agent.disconnect()
 ```
 
 For more examples, see [example_usage.py](./example_usage.py).
@@ -162,9 +166,64 @@ For semantic search, the agent uses a Qdrant collection with:
 The agent can handle various query types:
 
 - **Reference Queries**: "John 3:16", "Genesis 1:1-3"
+- **Verse Range Queries**: "James 1:5-8", "Psalm 23:1-6" (retrieves all verses in range)
+- **Multiple Reference Queries**: "John 3:16, Romans 8:28" (retrieves both references)
 - **Keyword Queries**: "love your neighbor", "faith hope love"
 - **Semantic Queries**: "What does the Bible say about forgiveness?"
 - **Mixed Queries**: "comfort in Psalms", "hope in difficult times in Romans"
+
+## Verse Range Handling
+
+The ScriptureSearchAgent provides robust Scripture reference parsing capabilities:
+
+1. **Single Verse References**: Standard format like "John 3:16"
+2. **Verse Range References**: Format like "James 1:5-8" or "Psalm 23:1-6" 
+3. **Multiple Verse References**: Comma-separated like "John 3:16, Romans 8:28"
+
+Example of using verse range queries:
+
+```python
+try:
+    # Create a request for a verse range
+    request = ScriptureSearchRequest(query="James 1:5-8")
+    
+    # Execute the search
+    response = await agent.execute(request)
+    
+    # All verses in the range will be returned
+    for verse in response.verses:
+        print(f"{verse.reference}: {verse.text}")
+finally:
+    # Clean up resources
+    await agent.disconnect()
+```
+
+## Resource Management
+
+The ScriptureSearchAgent requires proper database connection management:
+
+1. **Connection Handling**: Use the `connect()` method to establish database connections
+2. **Resource Cleanup**: Always call `await agent.disconnect()` when done with the agent
+3. **Try/Finally Pattern**: Use try/finally blocks to ensure resources are cleaned up even if errors occur
+
+Example of proper resource management:
+
+```python
+# Initialize the agent
+agent = ScriptureSearchAgent()
+
+try:
+    # Connect to databases
+    await agent.connect()
+    
+    # Execute searches
+    response = await agent.execute(request)
+    
+    # Process response...
+finally:
+    # Always disconnect when done
+    await agent.disconnect()
+```
 
 ## Integration
 

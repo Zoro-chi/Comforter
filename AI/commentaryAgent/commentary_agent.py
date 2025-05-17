@@ -17,6 +17,18 @@ from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
 import groq
 import os
 import httpx
+import sys
+
+# Try to import ScriptureSearchAgent for better verse range handling
+try:
+    from scriptureSearchAgent.scripture_agent import (
+        ScriptureSearchAgent,
+        ScriptureSearchRequest,
+    )
+
+    SCRIPTURE_AGENT_AVAILABLE = True
+except ImportError:
+    SCRIPTURE_AGENT_AVAILABLE = False
 
 # Configure logging specific to this agent
 logger = logging.getLogger("agent.commentary")
@@ -140,6 +152,17 @@ class CommentaryAgent(BaseAgent):
             "BIBLE_API_URL"
         ]  # Required environment variable
 
+        # Initialize ScriptureSearchAgent if available (for better verse range handling)
+        self.scripture_agent = None
+        if SCRIPTURE_AGENT_AVAILABLE:
+            try:
+                self.scripture_agent = ScriptureSearchAgent(config=config)
+                logger.info(
+                    "Successfully initialized ScriptureSearchAgent for verse retrieval"
+                )
+            except Exception as e:
+                logger.error(f"Failed to initialize ScriptureSearchAgent: {e}")
+
         logger.info("CommentaryAgent initialized successfully")
 
     async def close(self):
@@ -147,6 +170,10 @@ class CommentaryAgent(BaseAgent):
         Close resources used by the agent.
         """
         await self.http_client.aclose()
+
+        # Close ScriptureSearchAgent connection if it was used
+        if self.scripture_agent and self.scripture_agent.db_pool:
+            await self.scripture_agent.disconnect()
 
     def __del__(self):
         """
@@ -563,12 +590,80 @@ class CommentaryAgent(BaseAgent):
         """
         Fetch verse data from Bible API using verse reference.
 
+        If ScriptureSearchAgent is available, it will be used for better handling of verse ranges.
+        Otherwise, falls back to using the Bible API.
+
         Args:
             reference: The reference of the verse to fetch (e.g., "John 3:16", "Psalm 23", "Genesis 1:1-3")
 
         Returns:
             Dictionary with verse text and ID for single verse or list of dictionaries for multiple verses
         """
+        # Try to use ScriptureSearchAgent first for better verse range handling
+        if self.scripture_agent is not None:
+            try:
+                # Connect to database if not already connected
+                if not self.scripture_agent.db_pool:
+                    await self.scripture_agent.connect()
+
+                # Check if the reference contains commas (multiple separate verses)
+                if "," in reference:
+                    verse_references = [ref.strip() for ref in reference.split(",")]
+                    results = []
+                    for ref in verse_references:
+                        # Use ScriptureSearchAgent to fetch each reference
+                        verses = await self.scripture_agent.get_verses_by_reference(
+                            ref, "KJV"
+                        )
+                        if verses:
+                            # Format the verses to match our expected format
+                            for verse in verses:
+                                formatted_verse = {
+                                    "id": verse["id"],
+                                    "text": verse["text"],
+                                    "reference": verse["reference"],
+                                }
+                                results.append(formatted_verse)
+
+                    logger.info(
+                        f"Using ScriptureSearchAgent: Fetched {len(results)} verses for comma-separated reference"
+                    )
+                    return results
+                else:
+                    # Use ScriptureSearchAgent for a single reference (could be range or single verse)
+                    verses = await self.scripture_agent.get_verses_by_reference(
+                        reference, "KJV"
+                    )
+                    if verses:
+                        # Format the verses to match our expected format
+                        results = []
+                        for verse in verses:
+                            formatted_verse = {
+                                "id": verse["id"],
+                                "text": verse["text"],
+                                "reference": verse["reference"],
+                            }
+                            results.append(formatted_verse)
+
+                        logger.info(
+                            f"Using ScriptureSearchAgent: Fetched {len(results)} verses for reference {reference}"
+                        )
+
+                        # If it's a single verse, return just the dictionary instead of a list
+                        if len(results) == 1 and not (
+                            "-" in reference or "," in reference
+                        ):
+                            return results[0]
+                        return results
+
+            except Exception as e:
+                logger.error(
+                    f"Error using ScriptureSearchAgent for reference {reference}: {str(e)}"
+                )
+                logger.info("Falling back to Bible API for verse retrieval")
+                # Continue with the existing implementation as fallback
+
+        # Fallback to using Bible API directly
         try:
             # Check if the reference contains commas (multiple separate verses)
             if "," in reference:

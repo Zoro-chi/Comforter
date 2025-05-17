@@ -13,6 +13,7 @@ services:
       - "8888:8888"  # API port for AI service
     depends_on:
       - qdrant
+      - redis
     restart: no
     # Connect to the backend network to access PostgreSQL
     networks:
@@ -21,6 +22,7 @@ services:
     # Add extra_hosts to allow access to host.docker.internal on Linux
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # All environment variables now defined in .env file
 
   qdrant:
     image: qdrant/qdrant:latest
@@ -35,9 +37,24 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
 volumes:
   qdrant-data:
+  redis-data:
 
 networks:
   default:
