@@ -9,6 +9,8 @@ The `DevotionalCreatorAgent` generates personalized daily devotionals for the Co
 - **Flexible Formatting**: Supports different devotional lengths and content components
 - **Theological Sensitivity**: Adapts content to align with users' denominational preferences
 - **Practical Application**: Includes actionable suggestions for applying biblical principles in daily life
+- **Redis Caching**: Implements efficient caching for themes, scripture verses, and devotional content
+- **Rate Limiting**: Protects backend resources with configurable API rate limiting
 
 ## Usage
 
@@ -150,12 +152,36 @@ The `DevotionalCreatorAgent` follows these steps to create personalized devotion
 3. **Content Generation**: Uses Llama 4 Scout to generate the devotional content, including reflection, prayer, and questions
 4. **Response Formatting**: Structures all components into a standardized response format
 
+### Redis Caching and Performance
+
+The DevotionalCreatorAgent implements several Redis-based optimizations:
+
+1. **Multi-level Caching**:
+   - **Theme Cache**: Stores generated devotional themes (30-day TTL)
+   - **Scripture Cache**: Stores retrieved Bible verses (7-day TTL)
+   - **Devotional Cache**: Stores complete devotional content (14-day TTL)
+
+2. **Rate Limiting**:
+   - Protects backend LLM APIs from excessive requests
+   - Falls back to graceful degradation when limits are reached
+   - Configurable limits (default: 50 requests per minute)
+
+3. **Cache Keys**:
+   - Theme caching: Based on theological focus, denomination, and user interests
+   - Scripture caching: Based on verse references and translation
+   - Devotional caching: Based on theme, scriptures, length preferences, and user configuration
+
+4. **Resource Management**:
+   - Properly closes Redis connections during cleanup
+   - Implements proper async context management
+
 ### Dependencies
 
 - **ScriptureSearchAgent**: Used for finding relevant Bible verses and retrieving scripture text
 - **Groq API Client**: For LLM-based content generation using Llama 4 Scout
 - **PostgreSQL**: Database containing Bible verses (accessed through ScriptureSearchAgent)
 - **Vector Database (Qdrant)**: For semantic search functionality (used by ScriptureSearchAgent)
+- **Redis**: For caching and rate limiting services
 
 ### Environment Setup
 

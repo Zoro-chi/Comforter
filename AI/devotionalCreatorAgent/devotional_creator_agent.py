@@ -4,6 +4,8 @@ DevotionalCreatorAgent - Generates personalized devotionals based on user prefer
 This agent creates daily devotionals tailored to users' spiritual needs, reading preferences,
 and theological interests. It leverages Llama 4 Scout via Groq to generate devotional content
 that integrates relevant scripture, reflections, and practical applications.
+
+Features Redis caching for improved performance and reduced API costs.
 """
 
 import logging
@@ -18,6 +20,9 @@ from dotenv import load_dotenv
 
 # Add the parent directory to sys.path to import the baseAgent module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Import Redis utilities
+from utils.redis import CacheManager, RateLimiter
 
 # Import base agent classes
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
@@ -118,7 +123,30 @@ class DevotionalCreatorAgent(BaseAgent):
 
     def __init__(self, config: Dict[str, Any] = None):
         """Initialize the DevotionalCreatorAgent"""
+        # Set up default configuration
+        config = config or {}
+        if "use_caching" not in config:
+            config["use_caching"] = True
+        if "cache_ttl" not in config:
+            config["cache_ttl"] = 86400 * 14  # 14 days for devotional cache by default
+
         super().__init__(name="devotional_creator", config=config)
+
+        # Initialize Redis caching
+        self.devotional_cache = CacheManager(
+            namespace="devotional", default_ttl=86400 * 14
+        )  # 14 days
+        self.theme_cache = CacheManager(
+            namespace="devotional_themes", default_ttl=86400 * 30
+        )  # 30 days
+        self.verse_cache = CacheManager(
+            namespace="devotional_verses", default_ttl=86400 * 7
+        )  # 7 days
+
+        # Setup rate limiter for LLM API calls
+        self.llm_rate_limiter = RateLimiter(
+            namespace="devotional_llm", max_calls=50, period=60
+        )  # 50 calls per minute
 
         # Initialize LLM client
         groq_api_key = os.getenv("GROQ_API_KEY")
@@ -217,6 +245,47 @@ class DevotionalCreatorAgent(BaseAgent):
         # Generate a theme based on user preferences
         user_preferences = request.user_preferences
 
+        # Create a cache key based on request parameters
+        cache_components = []
+
+        # Add theological focus if present
+        if request.theological_focus:
+            cache_components.append(f"focus:{request.theological_focus}")
+
+        # Add denomination if present in user preferences
+        if user_preferences and user_preferences.get("denomination"):
+            cache_components.append(f"denom:{user_preferences['denomination']}")
+
+        # Add interests if present in user preferences (up to 3)
+        if user_preferences and user_preferences.get("interests"):
+            interests = sorted(user_preferences.get("interests", []))[:3]
+            if interests:
+                cache_components.append(f"int:{'-'.join(interests)}")
+
+        # If we have components for a cache key, check the cache
+        if cache_components:
+            cache_key = f"theme:{'-'.join(cache_components)}"
+            cached_theme = self.theme_cache.get(cache_key)
+            if cached_theme:
+                self.logger.info(f"Cache hit for devotional theme: {cache_key}")
+                return cached_theme
+
+        # Check API rate limits
+        user_id = (
+            user_preferences.get("user_id", "anonymous")
+            if user_preferences
+            else "anonymous"
+        )
+        if not self.llm_rate_limiter.check_rate_limit(user_id):
+            self.logger.warning(f"Rate limit exceeded for user {user_id}")
+            # Return a fallback theme instead of throwing an exception
+            return {
+                "title": "God's Daily Presence",
+                "description": "Reflecting on how God is present in our everyday lives",
+                "key_verses": ["Matthew 28:20", "Psalm 139:7-10"],
+                "theological_focus": "divine presence",
+            }
+
         # Prepare system prompt for theme generation
         system_prompt = """You are a biblical devotional theme generator. Your task is to create a meaningful, 
         spiritually nurturing theme for a daily devotional based on the user's preferences and reading history.
@@ -272,6 +341,11 @@ class DevotionalCreatorAgent(BaseAgent):
                     [theme_json["key_verses"]] if theme_json["key_verses"] else []
                 )
 
+            # Cache the theme if we have a valid cache key
+            if cache_components:
+                self.theme_cache.set(cache_key, theme_json)
+                self.logger.info(f"Cached devotional theme: {theme_json['title']}")
+
             return theme_json
 
         except Exception as e:
@@ -298,6 +372,17 @@ class DevotionalCreatorAgent(BaseAgent):
             "texts": {},
             "translation": request.preferred_translation or "KJV",
         }
+
+        # Create cache key from theme and translation
+        theme_title = theme.get("title", "").replace(" ", "_")[:20]
+        translation = request.preferred_translation or "KJV"
+        cache_key = f"verses:{theme_title}:{translation}"
+
+        # Check cache for scripture passages
+        cached_scripture = self.verse_cache.get(cache_key)
+        if cached_scripture:
+            self.logger.info(f"Cache hit for scripture passages: {theme_title}")
+            return cached_scripture
 
         # If scripture agent is available, ensure it's connected to the database
         if self.scripture_agent and not self.scripture_agent.db_pool:
@@ -348,21 +433,34 @@ class DevotionalCreatorAgent(BaseAgent):
         if missing_verses and self.scripture_agent:
             for verse_ref in missing_verses:
                 try:
-                    # Use get_verses_by_reference which properly handles verse ranges
-                    translation = request.preferred_translation or "KJV"
-                    verses = await self.scripture_agent.get_verses_by_reference(
-                        verse_ref, translation
-                    )
+                    # Check verse cache first
+                    verse_cache_key = f"verse:{verse_ref}:{translation}"
+                    cached_verse = self.verse_cache.get(verse_cache_key)
 
-                    if verses:
-                        # For verse ranges, concatenate the text with spaces
-                        verse_text = " ".join(verse["text"] for verse in verses)
-                        scripture_data["texts"][verse_ref] = verse_text
+                    if cached_verse:
+                        self.logger.info(f"Cache hit for verse: {verse_ref}")
+                        scripture_data["texts"][verse_ref] = cached_verse
+                    else:
+                        # Use get_verses_by_reference which properly handles verse ranges
+                        verses = await self.scripture_agent.get_verses_by_reference(
+                            verse_ref, translation
+                        )
+
+                        if verses:
+                            # For verse ranges, concatenate the text with spaces
+                            verse_text = " ".join(verse["text"] for verse in verses)
+                            scripture_data["texts"][verse_ref] = verse_text
+
+                            # Cache the verse text
+                            self.verse_cache.set(verse_cache_key, verse_text)
                 except Exception as e:
                     self.logger.error(f"Error fetching verse {verse_ref}: {str(e)}")
 
         # Ensure references list is populated
         scripture_data["references"] = verse_references
+
+        # Cache the scripture data
+        self.verse_cache.set(cache_key, scripture_data)
 
         return scripture_data
 
@@ -377,6 +475,60 @@ class DevotionalCreatorAgent(BaseAgent):
 
         Combines the theme and scripture passages to create a cohesive devotional.
         """
+        # Create cache key from theme title, scripture references, and length
+        theme_title = theme.get("title", "").replace(" ", "_")[:20]
+        scripture_refs = "-".join(
+            sorted(scripture_data.get("references", []))[:3]
+        ).replace(" ", "_")[:50]
+        length_choice = request.length or "medium"
+
+        cache_key_parts = [theme_title, scripture_refs, length_choice]
+
+        # Add denomination to cache key if present
+        denomination = request.user_preferences.get("denomination", "")
+        if denomination:
+            cache_key_parts.append(denomination.replace(" ", "_"))
+
+        # Add prayer and reflection flags to cache key
+        if request.include_prayer:
+            cache_key_parts.append("prayer")
+        if request.include_reflection_questions:
+            cache_key_parts.append("questions")
+
+        cache_key = f"devotional:{'_'.join(cache_key_parts)}"
+
+        # Check cache for existing devotional
+        cached_devotional = self.devotional_cache.get(cache_key)
+        if cached_devotional:
+            self.logger.info(f"Cache hit for devotional content: {theme_title}")
+            return cached_devotional
+
+        # Check API rate limits
+        user_id = (
+            request.user_preferences.get("user_id", "anonymous")
+            if request.user_preferences
+            else "anonymous"
+        )
+        if not self.llm_rate_limiter.check_rate_limit(user_id):
+            self.logger.warning(f"Rate limit exceeded for user {user_id}")
+            # Return a minimal content structure in case of rate limiting
+            return {
+                "title": theme["title"],
+                "reflection": "We're currently experiencing high demand. Please try again in a minute.",
+                "prayer": (
+                    "Lord, grant us patience in waiting and wisdom in all things."
+                    if request.include_prayer
+                    else None
+                ),
+                "reflection_questions": (
+                    ["How can I practice patience today?"]
+                    if request.include_reflection_questions
+                    else None
+                ),
+                "application": "Take a moment to reflect on God's timing in your life.",
+                "estimated_reading_time": 1,
+            }
+
         # Determine length parameters
         length_params = {
             "short": {
@@ -396,7 +548,6 @@ class DevotionalCreatorAgent(BaseAgent):
             },
         }
 
-        length_choice = request.length or "medium"
         length_guide = length_params.get(length_choice, length_params["medium"])
 
         # Prepare scripture context
@@ -420,7 +571,6 @@ class DevotionalCreatorAgent(BaseAgent):
         """
 
         # Add denominational sensitivity if specified in user preferences
-        denomination = request.user_preferences.get("denomination")
         if denomination:
             system_prompt += f"\n\nPlease ensure the devotional is sensitive to {denomination} theological perspectives."
 
@@ -464,6 +614,12 @@ Format your response as a JSON object with the following structure:
 
             # Parse the response
             devotional_json = json.loads(response.choices[0].message.content)
+
+            # Cache the devotional content
+            self.devotional_cache.set(cache_key, devotional_json)
+            self.logger.info(
+                f"Cached devotional content: {devotional_json.get('title', theme['title'])}"
+            )
 
             return devotional_json
 
@@ -528,6 +684,24 @@ Format your response as a JSON object with the following structure:
             if self.scripture_agent and self.scripture_agent.db_pool:
                 await self.scripture_agent.disconnect()
                 self.logger.info("Disconnected from scripture database")
+
+            # Close Redis connections
+            if hasattr(self, "devotional_cache"):
+                await self.devotional_cache.close()
+                self.logger.info("Closed devotional cache Redis connection")
+
+            if hasattr(self, "theme_cache"):
+                await self.theme_cache.close()
+                self.logger.info("Closed theme cache Redis connection")
+
+            if hasattr(self, "verse_cache"):
+                await self.verse_cache.close()
+                self.logger.info("Closed verse cache Redis connection")
+
+            if hasattr(self, "llm_rate_limiter"):
+                await self.llm_rate_limiter.close()
+                self.logger.info("Closed rate limiter Redis connection")
+
         except Exception as e:
             self.logger.error(f"Error closing resources: {str(e)}")
 

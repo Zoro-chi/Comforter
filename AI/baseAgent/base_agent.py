@@ -2,6 +2,10 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional
 import logging
 from pydantic import BaseModel
+import uuid
+
+# Import Redis utilities
+from utils.redis import RateLimiter, CacheManager
 
 # Configure logging
 logging.basicConfig(
@@ -50,6 +54,21 @@ class BaseAgent(ABC):
         self.config = config or {}
         self.logger = logging.getLogger(f"agent.{name}")
         self.logger.info(f"Initializing agent: {name}")
+
+        # Initialize Redis utilities if enabled in config
+        self.use_rate_limiting = self.config.get("use_rate_limiting", True)
+        self.use_caching = self.config.get("use_caching", True)
+
+        # Setup rate limiter
+        if self.use_rate_limiting:
+            self.rate_limiter = RateLimiter(namespace=f"{name.lower()}")
+
+        # Setup cache manager with agent-specific namespace
+        if self.use_caching:
+            cache_ttl = self.config.get("cache_ttl", 3600)  # Default 1 hour
+            self.cache = CacheManager(
+                namespace=f"{name.lower()}", default_ttl=cache_ttl
+            )
 
     @abstractmethod
     async def process(self, request: AgentRequest) -> AgentResponse:
@@ -112,6 +131,54 @@ class BaseAgent(ABC):
         """
         return response
 
+    def _generate_cache_key(self, request: AgentRequest) -> str:
+        """
+        Generate a cache key based on the request.
+
+        Args:
+            request: The request to generate a cache key for
+
+        Returns:
+            A string representing the cache key
+        """
+        # Start with base identifiers if available
+        components = []
+        if request.user_id:
+            components.append(f"user:{request.user_id}")
+
+        # Use request type as part of the key
+        components.append(f"type:{request.__class__.__name__}")
+
+        # Add request-specific fields (implement in subclasses if needed)
+        # Default implementation uses hash of request dict excluding user_id and request_id
+        request_dict = request.dict()
+        if "user_id" in request_dict:
+            del request_dict["user_id"]
+        if "request_id" in request_dict:
+            del request_dict["request_id"]
+
+        # Add hash of remaining fields
+        components.append(f"content:{hash(frozenset(request_dict.items()))}")
+
+        return ":".join(components)
+
+    def _check_rate_limit(self, request: AgentRequest) -> bool:
+        """
+        Check if request is within rate limits.
+
+        Args:
+            request: The request to check rate limits for
+
+        Returns:
+            True if within limits, False if exceeded
+        """
+        if not self.use_rate_limiting:
+            return True
+
+        # Use user_id if available, otherwise use an anonymous identifier
+        identifier = request.user_id or "anonymous"
+        return self.rate_limiter.check_rate_limit(identifier)
+
     async def execute(self, request: AgentRequest) -> AgentResponse:
         """
         Execute the complete request processing pipeline.
@@ -126,6 +193,28 @@ class BaseAgent(ABC):
             The final response from the agent
         """
         try:
+            # Ensure request has an ID for tracking
+            if not request.request_id:
+                request.request_id = str(uuid.uuid4())
+
+            # Check rate limits if enabled
+            if self.use_rate_limiting and not self._check_rate_limit(request):
+                return AgentResponse(
+                    success=False, error=f"Rate limit exceeded for {self.name} agent"
+                )
+
+            # Check cache if enabled
+            if self.use_caching:
+                cache_key = self._generate_cache_key(request)
+                cached_response = self.cache.get(cache_key)
+                if cached_response:
+                    self.logger.info(f"Cache hit for request {request.request_id}")
+                    # Convert cached dictionary back to appropriate response class
+                    response_class = self._get_response_class(request)
+                    if response_class:
+                        return response_class(**cached_response)
+                    return AgentResponse(**cached_response)
+
             # Validate the request
             if not await self.validate_request(request):
                 return AgentResponse(
@@ -141,6 +230,11 @@ class BaseAgent(ABC):
             # Postprocess the response
             postprocessed_response = await self.postprocess(response)
 
+            # Cache the response if enabled
+            if self.use_caching and postprocessed_response.success:
+                cache_key = self._generate_cache_key(request)
+                self.cache.set(cache_key, postprocessed_response.dict())
+
             return postprocessed_response
 
         except Exception as e:
@@ -148,3 +242,16 @@ class BaseAgent(ABC):
             return AgentResponse(
                 success=False, error=f"Error in {self.name} agent: {str(e)}"
             )
+
+    def _get_response_class(self, request: AgentRequest) -> Optional[type]:
+        """
+        Get the appropriate response class for a request type.
+        Override this in subclasses to provide specific response classes.
+
+        Args:
+            request: The request to get a response class for
+
+        Returns:
+            The response class or None to use default AgentResponse
+        """
+        return None

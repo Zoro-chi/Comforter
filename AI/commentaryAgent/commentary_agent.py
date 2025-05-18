@@ -4,6 +4,8 @@ CommentaryAgent - Provides explanations and contextual insights for Bible verses
 This agent utilizes Llama 4 Scout via Groq to generate comprehensive commentary
 on Bible verses, including historical context, theological significance,
 cross-references, and practical applications.
+
+Features Redis caching for improved performance and reduced API costs.
 """
 
 import logging
@@ -14,6 +16,7 @@ import re
 from dotenv import load_dotenv
 
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
+from utils.redis import CacheManager, RateLimiter
 import groq
 import os
 import httpx
@@ -125,7 +128,27 @@ class CommentaryAgent(BaseAgent):
         Args:
             config: Configuration options for the agent
         """
+        # Set up default configuration
+        config = config or {}
+        if "use_caching" not in config:
+            config["use_caching"] = True
+        if "cache_ttl" not in config:
+            config["cache_ttl"] = 86400 * 30  # 30 days for commentary cache by default
+
         super().__init__(name="CommentaryAgent", config=config)
+
+        # Initialize Redis caching
+        self.commentary_cache = CacheManager(
+            namespace="commentary", default_ttl=86400 * 30
+        )  # 30 days
+        self.verse_cache = CacheManager(
+            namespace="commentary_verses", default_ttl=86400 * 7
+        )  # 7 days
+
+        # Setup rate limiter for LLM API calls
+        self.llm_rate_limiter = RateLimiter(
+            namespace="llm", max_calls=100, period=60
+        )  # 100 calls per minute
 
         # Initialize LLM client
         self.groq_client = groq.Client(
@@ -599,6 +622,13 @@ class CommentaryAgent(BaseAgent):
         Returns:
             Dictionary with verse text and ID for single verse or list of dictionaries for multiple verses
         """
+        # Check verse cache first
+        cache_key = f"verse:{reference}"
+        cached_verse = self.verse_cache.get(cache_key)
+        if cached_verse:
+            logger.info(f"Cache hit for verse reference: {reference}")
+            return cached_verse
+
         # Try to use ScriptureSearchAgent first for better verse range handling
         if self.scripture_agent is not None:
             try:
@@ -628,6 +658,8 @@ class CommentaryAgent(BaseAgent):
                     logger.info(
                         f"Using ScriptureSearchAgent: Fetched {len(results)} verses for comma-separated reference"
                     )
+                    # Cache the results
+                    self.verse_cache.set(cache_key, results)
                     return results
                 else:
                     # Use ScriptureSearchAgent for a single reference (could be range or single verse)
@@ -653,7 +685,11 @@ class CommentaryAgent(BaseAgent):
                         if len(results) == 1 and not (
                             "-" in reference or "," in reference
                         ):
+                            self.verse_cache.set(cache_key, results[0])
                             return results[0]
+
+                        # Cache the results
+                        self.verse_cache.set(cache_key, results)
                         return results
 
             except Exception as e:
@@ -677,6 +713,8 @@ class CommentaryAgent(BaseAgent):
                         results.extend(verse_data)
                     else:
                         results.append(verse_data)
+                # Cache the results
+                self.verse_cache.set(cache_key, results)
                 return results
 
             # Pattern 1: Book Chapter:Verse-Verse (range of verses, e.g., "Genesis 1:1-3")
@@ -703,6 +741,8 @@ class CommentaryAgent(BaseAgent):
                 logger.info(
                     f"Fetched {len(verses)} verses for range reference: {reference}"
                 )
+                # Cache the results
+                self.verse_cache.set(cache_key, verses)
                 return verses
 
             # Pattern 2: Book Chapter:Verse (e.g., "John 3:16")
@@ -712,9 +752,12 @@ class CommentaryAgent(BaseAgent):
                 chapter_number = int(match.group(2))  # e.g., 3
                 verse_number = int(match.group(3))  # e.g., 16
 
-                return await self._fetch_specific_verse(
+                result = await self._fetch_specific_verse(
                     book_name, chapter_number, verse_number
                 )
+                # Cache the result
+                self.verse_cache.set(cache_key, result)
+                return result
 
             # Pattern 3: Book Chapter (e.g., "Psalm 23") - return first verse of the chapter
             match = re.match(r"(\d*\s*[A-Za-z]+)\s*(\d+)$", reference)
@@ -726,9 +769,12 @@ class CommentaryAgent(BaseAgent):
                 logger.info(
                     f"Reference '{reference}' interpreted as chapter; fetching verse {book_name} {chapter_number}:{verse_number}"
                 )
-                return await self._fetch_specific_verse(
+                result = await self._fetch_specific_verse(
                     book_name, chapter_number, verse_number
                 )
+                # Cache the result
+                self.verse_cache.set(cache_key, result)
+                return result
 
             # If we still couldn't parse the reference, log an error
             logger.error(f"Could not parse verse reference: {reference}")
@@ -751,6 +797,15 @@ class CommentaryAgent(BaseAgent):
         Returns:
             Dictionary with verse ID, text, and reference
         """
+        # Check verse cache first
+        cache_key = f"specific:{book_name.lower()}:{chapter_number}:{verse_number}"
+        cached_verse = self.verse_cache.get(cache_key)
+        if cached_verse:
+            logger.info(
+                f"Cache hit for specific verse: {book_name} {chapter_number}:{verse_number}"
+            )
+            return cached_verse
+
         try:
             # Construct URL for the local Bible API format
             # Format: /books/:bookName/chapters/:chapterNumber/verses/:verseNumber
@@ -766,18 +821,24 @@ class CommentaryAgent(BaseAgent):
             book_id = book_name.lower().replace(" ", "_")
             verse_id = f"{book_id}.{chapter_number}.{verse_number}"
 
-            return {
+            result = {
                 "id": verse_id,
                 "text": data.get("text", ""),
                 "reference": f"{book_name} {chapter_number}:{verse_number}",
             }
+
+            # Cache the result
+            self.verse_cache.set(cache_key, result)
+
+            return result
         except Exception as e:
             logger.error(f"Error fetching specific verse: {str(e)}")
-            return {
+            result = {
                 "id": f"{book_name.lower().replace(' ', '_')}.{chapter_number}.{verse_number}",
                 "text": None,
                 "reference": f"{book_name} {chapter_number}:{verse_number}",
             }
+            return result
 
     async def _generate_commentary(
         self,
@@ -787,17 +848,39 @@ class CommentaryAgent(BaseAgent):
         user_preferences: Dict[str, Any] = None,
     ) -> Dict[str, Any]:
         """
-        Generate commentary for a Bible verse using the LLM.
+        Generate commentary for a single Bible verse using the LLM.
 
         Args:
-            verse_text: The text of the verse
-            verse_reference: The reference of the verse
-            commentary_type: Type of commentary to generate
-            user_preferences: User preferences for commentary
+            verse_text: The text of the Bible verse
+            verse_reference: The reference of the verse (e.g., "John 3:16")
+            commentary_type: The type of commentary to generate
+            user_preferences: User preferences for commentary generation
 
         Returns:
             Dictionary with commentary components
         """
+        # Check cache first
+        cache_key = f"{verse_reference}:{commentary_type}"
+        if user_preferences and user_preferences.get("denomination"):
+            cache_key += f":{user_preferences['denomination']}"
+
+        cached_commentary = self.commentary_cache.get(cache_key)
+        if cached_commentary:
+            logger.info(f"Cache hit for commentary on {verse_reference}")
+            return cached_commentary
+
+        # Check API rate limits
+        user_id = (
+            user_preferences.get("user_id", "anonymous")
+            if user_preferences
+            else "anonymous"
+        )
+        if not self.llm_rate_limiter.check_rate_limit(user_id):
+            logger.warning(f"Rate limit exceeded for user {user_id}")
+            raise Exception(
+                "Commentary generation rate limit exceeded. Please try again shortly."
+            )
+
         # Prepare system prompt based on commentary type and user preferences
         denomination = user_preferences.get("denomination", "non-denominational")
         system_prompt = self._create_system_prompt(commentary_type, denomination)
@@ -876,6 +959,9 @@ class CommentaryAgent(BaseAgent):
 
                 result["commentary_summary"] = "\n\n".join(summary_parts)
 
+            # Cache the result before returning
+            self.commentary_cache.set(cache_key, result)
+
             return result
 
         except Exception as e:
@@ -901,6 +987,34 @@ class CommentaryAgent(BaseAgent):
         Returns:
             Dictionary with integrated commentary components
         """
+        # Create a cache key from the references and commentary type
+        if verse_references:
+            references_str = ",".join(sorted(verse_references))
+        else:
+            # Use a hash of the verse texts if no references
+            references_str = str(hash(tuple(sorted(verse_texts))))
+
+        cache_key = f"integrated:{references_str}:{commentary_type}"
+        if user_preferences and user_preferences.get("denomination"):
+            cache_key += f":{user_preferences['denomination']}"
+
+        cached_commentary = self.commentary_cache.get(cache_key)
+        if cached_commentary:
+            logger.info(f"Cache hit for integrated commentary on {references_str}")
+            return cached_commentary
+
+        # Check API rate limits
+        user_id = (
+            user_preferences.get("user_id", "anonymous")
+            if user_preferences
+            else "anonymous"
+        )
+        if not self.llm_rate_limiter.check_rate_limit(user_id):
+            logger.warning(f"Rate limit exceeded for user {user_id}")
+            raise Exception(
+                "Commentary generation rate limit exceeded. Please try again shortly."
+            )
+
         # Prepare system prompt based on commentary type and user preferences
         denomination = user_preferences.get("denomination", "non-denominational")
 
@@ -1025,6 +1139,9 @@ class CommentaryAgent(BaseAgent):
                     )
 
                 result["commentary_summary"] = "\n\n".join(summary_parts)
+
+            # Cache the result before returning
+            self.commentary_cache.set(cache_key, result)
 
             return result
 

@@ -6,6 +6,7 @@ This agent provides powerful Bible verse search capabilities via:
 1. PostgreSQL full-text search using tsvector for keyword and phrase matching
 2. Vector-based semantic search for meaning-based similarity matching
 3. Support for various search parameters including books, chapters, and topics
+4. Redis caching for improved performance on frequently accessed verses
 """
 
 import logging
@@ -13,6 +14,7 @@ import os
 import re
 import sys
 from typing import Dict, List, Any, Optional, Union
+import json
 import asyncpg
 import numpy as np
 from pydantic import Field, BaseModel
@@ -20,6 +22,9 @@ from dotenv import load_dotenv
 
 # Add the parent directory to sys.path to import the baseAgent module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Import Redis utilities
+from utils.redis import CacheManager, RateLimiter
 
 # Optional imports - will be handled gracefully if not available
 try:
@@ -140,10 +145,30 @@ class ScriptureSearchAgent(BaseAgent):
         Args:
             config: Configuration options for the agent
         """
+        # Initialize with Redis caching enabled by default
+        config = config or {}
+        if "use_caching" not in config:
+            config["use_caching"] = True
+        if "cache_ttl" not in config:
+            config["cache_ttl"] = 86400 * 7  # Default to 7 days cache for Bible verses
+
         super().__init__(name="ScriptureSearchAgent", config=config)
 
         # Set up default configuration if none provided
         self.config = config or {}
+
+        # Initialize specific caches for different types of Bible data
+        self.reference_cache = CacheManager(
+            namespace="verse_references", default_ttl=86400 * 30
+        )  # 30 days
+        self.book_info_cache = CacheManager(
+            namespace="bible_book_info", default_ttl=86400 * 60
+        )  # 60 days
+
+        # Setup rate limiter specifically for API-intensive operations
+        self.search_rate_limiter = RateLimiter(
+            namespace="bible_search", max_calls=20, period=60
+        )
 
         # Database connection configuration - first check if provided in config or get from env variables
         self.db_config = self.config.get("db_config", {}) or {
@@ -165,6 +190,11 @@ class ScriptureSearchAgent(BaseAgent):
 
         # Initialize embedding model (will be used for vector search)
         self._init_embedding_model()
+
+        # Initialize Redis cache manager with proper namespace
+        self.cache_manager = CacheManager(
+            namespace="scripture_search", default_ttl=86400 * 7
+        )  # 7 days cache
 
         logger.info(
             f"ScriptureSearchAgent initialized successfully. Vector search enabled: {self.vector_search_available}"
@@ -968,6 +998,13 @@ class ScriptureSearchAgent(BaseAgent):
         Returns:
             List of verse dictionaries with text, reference, etc.
         """
+        # Check cache first
+        cache_key = f"{translation}:{reference}"
+        cached_verses = self.reference_cache.get(cache_key)
+        if cached_verses:
+            logger.info(f"Cache hit for verse reference: {reference} [{translation}]")
+            return cached_verses
+
         # Parse the reference
         parsed = self._parse_bible_reference(reference)
 
@@ -978,22 +1015,32 @@ class ScriptureSearchAgent(BaseAgent):
 
         # If we have a verse range, use _fetch_verse_range
         if parsed["is_range"] and parsed["verse_end"]:
-            return await self._fetch_verse_range(
+            verses = await self._fetch_verse_range(
                 book=parsed["book"],
                 chapter=parsed["chapter"],
                 start_verse=parsed["verse_start"],
                 end_verse=parsed["verse_end"],
                 translation=translation,
             )
+            # Cache the results
+            if verses:
+                self.reference_cache.set(cache_key, verses)
+            return verses
+
         # If we have just a single verse
         elif parsed["verse_start"]:
-            return await self._fetch_verse_range(
+            verses = await self._fetch_verse_range(
                 book=parsed["book"],
                 chapter=parsed["chapter"],
                 start_verse=parsed["verse_start"],
                 end_verse=parsed["verse_start"],  # Same as start for single verse
                 translation=translation,
             )
+            # Cache the results
+            if verses:
+                self.reference_cache.set(cache_key, verses)
+            return verses
+
         # If we have just a chapter
         elif parsed["chapter"]:
             # For a whole chapter, we need to find the max verse
@@ -1036,13 +1083,19 @@ class ScriptureSearchAgent(BaseAgent):
                         return []
 
                     # Now fetch the whole chapter
-                    return await self._fetch_verse_range(
+                    verses = await self._fetch_verse_range(
                         book=parsed["book"],
                         chapter=parsed["chapter"],
                         start_verse=1,
                         end_verse=max_verse,
                         translation=translation,
                     )
+
+                    # Cache the results
+                    if verses:
+                        self.reference_cache.set(cache_key, verses)
+                    return verses
+
             except Exception as e:
                 logger.error(f"Error retrieving chapter: {str(e)}")
                 return []
@@ -1077,7 +1130,34 @@ class ScriptureSearchAgent(BaseAgent):
         Returns:
             The search response with matching verses
         """
+        # Apply rate limiting for intensive searches if configured
+        user_id = request.user_id or "anonymous"
+        if self.search_rate_limiter and not self.search_rate_limiter.check_rate_limit(
+            user_id
+        ):
+            logger.warning(f"Rate limit exceeded for user {user_id}")
+            return ScriptureSearchResponse(
+                success=False,
+                error="Search rate limit exceeded. Please try again shortly.",
+                original_query=request.query,
+                search_parameters={},
+                verses=[],
+                total_results=0,
+                page=1,
+                total_pages=1,
+                search_type="none",
+            )
+
+        # Use the search parameters from preprocessing
         params = request.search_params
+
+        # Check cache for the entire request if enabled
+        cache_key = f"search:{hash(frozenset(request.dict().items()))}"
+        cached_response = self.cache.get(cache_key) if hasattr(self, "cache") else None
+
+        if cached_response:
+            logger.info(f"Cache hit for search request: {request.query}")
+            return ScriptureSearchResponse(**cached_response)
 
         # Check if the user has specified a translation in their preferences
         if "translation" in request.user_preferences:
@@ -1119,6 +1199,10 @@ class ScriptureSearchAgent(BaseAgent):
                     total_pages=1,
                     search_type="direct_reference",
                 )
+
+                # Cache the response
+                if hasattr(self, "cache"):
+                    self.cache.set(cache_key, response.dict())
 
                 return response
 
@@ -1188,6 +1272,10 @@ class ScriptureSearchAgent(BaseAgent):
             total_pages=1,  # This would be calculated in a real implementation
             search_type=search_type,
         )
+
+        # Cache the response if we got results
+        if verses and hasattr(self, "cache"):
+            self.cache.set(cache_key, response.dict())
 
         return response
 

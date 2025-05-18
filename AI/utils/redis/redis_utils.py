@@ -355,6 +355,65 @@ class CacheManager:
             logger.error(f"Error invalidating namespace {self.namespace}: {str(e)}")
             return False
 
+    async def get_stats(self) -> Dict[str, Any]:
+        """
+        Get statistics about the cache for this namespace.
+
+        Returns:
+            Dict with cache statistics including key count and memory usage
+        """
+        if not self.redis:
+            return {"error": "Redis not connected"}
+
+        try:
+            pattern = f"cache:{self.namespace}:*"
+            keys = self.redis.keys(pattern)
+
+            stats = {
+                "namespace": self.namespace,
+                "key_count": len(keys),
+                "default_ttl": self.default_ttl,
+            }
+
+            # Add sample key if available
+            if keys and len(keys) > 0:
+                stats["sample_key"] = keys[0].split(":", 2)[2]  # Remove prefix
+
+            return stats
+        except Exception as e:
+            logger.error(f"Error getting cache stats for {self.namespace}: {str(e)}")
+            return {"error": str(e)}
+
+    async def get_keys(self, pattern: str = "*", limit: int = 10) -> List[str]:
+        """
+        Get keys matching a pattern in this namespace.
+
+        Args:
+            pattern: Pattern to match (within the namespace)
+            limit: Maximum number of keys to return
+
+        Returns:
+            List of matched keys (without namespace prefix)
+        """
+        if not self.redis:
+            return []
+
+        try:
+            full_pattern = f"cache:{self.namespace}:{pattern}"
+            keys = self.redis.keys(full_pattern)
+
+            # Extract just the key part (remove namespace prefix)
+            clean_keys = [k.split(":", 2)[2] for k in keys[:limit]]
+            return clean_keys
+        except Exception as e:
+            logger.error(f"Error getting cache keys for {self.namespace}: {str(e)}")
+            return []
+
+    async def close(self):
+        """Close Redis connections."""
+        # Redis connections are handled by the singleton RedisConnection
+        pass
+
 
 class RateLimiter:
     """Rate limiter using Redis."""
@@ -431,27 +490,12 @@ class RateLimiter:
             # If there's an error, allow the call
             return True
 
+    async def close(self):
+        """Close Redis connections."""
+        # Redis connections are handled by the singleton RedisConnection
+        pass
 
-# Example usage
-if __name__ == "__main__":
-    # Example conversation management
-    conv_manager = ConversationManager()
-    messages = [
-        ChatMessage(role="user", content="Hello, how are you?"),
-        ChatMessage(role="assistant", content="I'm doing well, thank you for asking!"),
-    ]
-    conv_manager.save_conversation("example-convo-1", messages)
-
-    # Example caching
-    scripture_cache = CacheManager("scripture", default_ttl=3600)
-    scripture_cache.set(
-        "john-3-16",
-        {
-            "reference": "John 3:16",
-            "text": "For God so loved the world, that he gave his only Son...",
-        },
-    )
-
-    # Example rate limiting
-    llm_limiter = RateLimiter("llm", max_calls=5, period=60)
-    can_call = llm_limiter.check_rate_limit("user-123")
+    async def close(self):
+        """Close Redis connections."""
+        # Redis connections are handled by the singleton RedisConnection
+        pass
