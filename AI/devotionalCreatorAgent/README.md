@@ -117,6 +117,73 @@ finally:
     await agent.cleanup()
 ```
 
+## Verse of the Day Feature
+
+The `DevotionalCreatorAgent` includes a robust Verse of the Day functionality that:
+
+- Selects a contextually appropriate Bible verse based on the current date
+- Detects special days and religious holidays using the `holidays` library
+- Provides commentary and spiritual insights related to the verse
+- Supports different Bible translations
+- Efficiently caches results to optimize performance
+
+### Using Verse of the Day
+
+```python
+from devotionalCreatorAgent import DevotionalCreatorAgent
+
+# Initialize the agent
+agent = DevotionalCreatorAgent()
+
+try:
+    # Get the verse of the day
+    response = await agent.get_verse_of_the_day(translation="KJV")
+    
+    # Access the response
+    if response.success:
+        print(f"Date: {response.date}")
+        if response.special_day:
+            print(f"Special Day: {response.special_day}")
+        print(f"Reference: {response.verse_reference}")
+        print(f"Verse: {response.verse_text}")
+        print(f"Translation: {response.translation}")
+        print(f"Commentary: {response.commentary}")
+finally:
+    # Always clean up resources
+    await agent.cleanup()
+```
+
+### Features of VerseOfTheDaySelector
+
+The agent uses a dedicated `VerseOfTheDaySelector` class that:
+
+- Detects over 10 different types of special days and holidays
+- Uses the `dateutil` library to accurately calculate Easter and related religious holidays
+- Maintains an extensive collection of themed Bible verses for special days
+- Selects verses that are contextually relevant to the specific occasion
+- Falls back to inspirational verses for regular days
+- Uses consistent random selection based on the date for a stable daily verse
+
+### Response Model
+
+```python
+class VerseOfTheDayResponse(AgentResponse):
+    # Core content
+    date: str = ""
+    verse_reference: str = ""
+    verse_text: str = ""
+    translation: str = ""
+    
+    # Commentary and context
+    commentary: str = ""
+    special_day: Optional[str] = None
+    
+    # Additional information
+    theme: Optional[str] = None
+    related_verses: List[str] = Field(default_factory=list)
+    application: Optional[str] = None
+```
+
 ## Response Structure
 
 The response from the `DevotionalCreatorAgent` includes the following components:

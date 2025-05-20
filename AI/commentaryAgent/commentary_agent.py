@@ -37,11 +37,20 @@ except ImportError:
 logger = logging.getLogger("agent.commentary")
 
 # Load environment variables from .env file if present
+# First check for local.env which should be used for local development
+local_env_path = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "local.env"
+)
 env_path = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"
 )
-if os.path.exists(env_path):
-    load_dotenv(dotenv_path=env_path)
+
+# Try loading local.env first, which should override any container settings in .env
+if os.path.exists(local_env_path) and "DOCKER_CONTAINER" not in os.environ:
+    load_dotenv(dotenv_path=local_env_path, override=True)
+    logger.info(f"Loaded local environment variables from: {local_env_path}")
+elif os.path.exists(env_path):
+    load_dotenv(dotenv_path=env_path, override=True)
     logger.info(f"Loaded environment variables from: {env_path}")
 else:
     load_dotenv()

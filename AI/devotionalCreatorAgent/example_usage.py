@@ -209,13 +209,128 @@ async def generate_personalized_devotional():
         print("Error generating devotional:", response.error)
 
 
-async def main():
-    """Main function to run the examples."""
+async def generate_verse_of_the_day():
+    """
+    Generate the verse of the day with commentary.
+    """
+    print("\n=== GENERATING VERSE OF THE DAY ===\n")
 
-    # Uncomment the examples you want to run
+    # Initialize the agent
+    agent = DevotionalCreatorAgent()
+
+    try:
+        # Get verse of the day with commentary
+        response = await agent.get_verse_of_the_day(translation="KJV")
+    finally:
+        # Clean up resources
+        await agent.cleanup()
+
+    if response.success:
+        print(f"Date: {response.date}")
+
+        if response.special_day:
+            print(f"Special Day: {response.special_day}")
+
+        if response.theme:
+            print(f"Theme: {response.theme}")
+
+        print(f"\nVerse: {response.verse_reference} ({response.translation})")
+        print(f'"{response.verse_text}"')
+        print(f"\nCommentary:")
+        print(response.commentary)
+    else:
+        print(f"Error: {response.error}")
+
+
+async def get_verse_of_the_day():
+    """
+    Demonstrates the Verse of the Day functionality with commentary.
+    """
+    print("\n=== VERSE OF THE DAY ===\n")
+
+    # Initialize the agent
+    agent = DevotionalCreatorAgent()
+
+    try:
+        # Get different translations to demonstrate versatility
+        translations = ["KJV", "NIV", "ESV"]
+
+        for translation in translations:
+            print(f"\n--- Verse of the Day ({translation}) ---\n")
+
+            # Get verse of the day
+            response = await agent.get_verse_of_the_day(translation=translation)
+
+            if response.success:
+                print(f"Date: {response.date}")
+                if response.special_day:
+                    print(f"Special Day: {response.special_day}")
+                if response.theme:
+                    print(f"Theme: {response.theme}")
+                print(f"Reference: {response.verse_reference}")
+                print(f"Translation: {response.translation}")
+                print("\nVerse Text:")
+                print(response.verse_text)
+                print("\nCommentary:")
+                print(response.commentary)
+            else:
+                print(f"Error: {response.error}")
+
+            # Only get one translation in real usage
+            break
+    finally:
+        # Clean up resources
+        await agent.cleanup()
+
+
+async def demonstrate_special_day_detection():
+    """
+    Demonstrates the special day detection and verse selection for various dates.
+    """
+    print("\n=== SPECIAL DAY DETECTION DEMO ===\n")
+
+    # Initialize the agent with the VerseOfTheDaySelector directly
+    agent = DevotionalCreatorAgent()
+
+    try:
+        # Test dates (Christmas, Easter 2023, New Year's Day)
+        test_dates = [
+            datetime(2023, 12, 25),  # Christmas
+            datetime(2023, 4, 9),  # Easter 2023
+            datetime(2023, 1, 1),  # New Year's Day
+            datetime(2023, 11, 23),  # Thanksgiving (approx)
+            datetime.now(),  # Today
+        ]
+
+        for date in test_dates:
+            print(f"\n--- Testing Date: {date.strftime('%Y-%m-%d')} ---")
+
+            # Use the verse selector directly
+            special_day_info = agent.verse_selector._detect_special_day(date)
+
+            if special_day_info:
+                print(f"Detected: {special_day_info['name']}")
+                verse_info = agent.verse_selector.select_verse(date=date)
+                print(f"Selected verse: {verse_info['verse_reference']}")
+                print(f"Theme: {verse_info.get('theme', 'N/A')}")
+            else:
+                print("No special day detected")
+                verse_info = agent.verse_selector.select_verse(date=date)
+                print(f"Regular verse: {verse_info['verse_reference']}")
+    finally:
+        # Clean up resources
+        await agent.cleanup()
+
+
+async def main():
+    """
+    Run the example functions.
+    """
+    # Uncomment functions to run them
     await generate_simple_devotional()
     await generate_themed_devotional()
-    await generate_personalized_devotional()
+    await get_verse_of_the_day()
+    await demonstrate_special_day_detection()
 
 
 if __name__ == "__main__":

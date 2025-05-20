@@ -13,6 +13,9 @@ from datetime import datetime, timedelta
 import redis
 from pydantic import BaseModel
 
+# Import custom JSON utils
+from ..json_utils import dump_json, load_json
+
 # Configure logging
 logger = logging.getLogger("utils.redis")
 
@@ -282,7 +285,7 @@ class CacheManager:
             full_key = self._make_key(key)
             ttl = ttl if ttl is not None else self.default_ttl
 
-            self.redis.setex(full_key, ttl, json.dumps(value))
+            self.redis.setex(full_key, ttl, dump_json(value))
             return True
         except Exception as e:
             logger.error(f"Error setting cache for {key}: {str(e)}")
@@ -308,7 +311,7 @@ class CacheManager:
             if data is None:
                 return None
 
-            return json.loads(data)
+            return load_json(data)
         except Exception as e:
             logger.error(f"Error getting cache for {key}: {str(e)}")
             return None

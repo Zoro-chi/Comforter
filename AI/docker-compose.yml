@@ -8,7 +8,8 @@ services:
       - .:/app
     env_file:
       - .env
-    # All environment variables are now defined in .env file
+    environment:
+      - DOCKER_CONTAINER=true
     ports:
       - "8888:8888"  # API port for AI service
     depends_on:
@@ -22,7 +23,6 @@ services:
     # Add extra_hosts to allow access to host.docker.internal on Linux
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # All environment variables now defined in .env file
 
   qdrant:
     image: qdrant/qdrant:latest

@@ -150,15 +150,31 @@ class BaseAgent(ABC):
         components.append(f"type:{request.__class__.__name__}")
 
         # Add request-specific fields (implement in subclasses if needed)
-        # Default implementation uses hash of request dict excluding user_id and request_id
+        # Default implementation uses json string of request dict excluding user_id and request_id
         request_dict = request.dict()
         if "user_id" in request_dict:
             del request_dict["user_id"]
         if "request_id" in request_dict:
             del request_dict["request_id"]
 
-        # Add hash of remaining fields
-        components.append(f"content:{hash(frozenset(request_dict.items()))}")
+        # Use JSON string representation for hashing instead of direct frozenset
+        # This handles nested dictionaries and lists properly
+        import json
+        import hashlib
+
+        # Use our custom encoder for proper handling of Decimal and other types
+        try:
+            from utils.json_utils import json_dumps
+
+            # Convert to a stable JSON string and hash it
+            json_str = json_dumps(request_dict)
+        except ImportError:
+            # Fallback to standard json
+            json_str = json.dumps(request_dict, sort_keys=True, default=str)
+
+        hash_val = hashlib.md5(json_str.encode()).hexdigest()
+
+        components.append(f"content:{hash_val}")
 
         return ":".join(components)
 

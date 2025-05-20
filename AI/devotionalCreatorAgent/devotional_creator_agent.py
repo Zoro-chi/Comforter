@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 import os
 import sys
 from dotenv import load_dotenv
+import random
+import calendar
 
 # Add the parent directory to sys.path to import the baseAgent module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,6 +28,17 @@ from utils.redis import CacheManager, RateLimiter
 
 # Import base agent classes
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
+
+# Import verse of the day selector
+from .verse_of_day import VerseOfTheDaySelector
+
+# Import commentary agent if available
+try:
+    from commentaryAgent.commentary_agent import CommentaryAgent, CommentaryRequest
+
+    COMMENTARY_AGENT_AVAILABLE = True
+except ImportError:
+    COMMENTARY_AGENT_AVAILABLE = False
 
 # Import scripture agent for verse retrieval
 try:
@@ -47,11 +60,20 @@ import httpx
 logger = logging.getLogger("agent.devotional_creator")
 
 # Load environment variables from .env file if present
+# First check for local.env which should be used for local development
+local_env_path = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "local.env"
+)
 env_path = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"
 )
-if os.path.exists(env_path):
-    load_dotenv(dotenv_path=env_path)
+
+# Try loading local.env first, which should override any container settings in .env
+if os.path.exists(local_env_path) and "DOCKER_CONTAINER" not in os.environ:
+    load_dotenv(dotenv_path=local_env_path, override=True)
+    logger.info(f"Loaded local environment variables from: {local_env_path}")
+elif os.path.exists(env_path):
+    load_dotenv(dotenv_path=env_path, override=True)
     logger.info(f"Loaded environment variables from: {env_path}")
 else:
     load_dotenv()
@@ -113,6 +135,25 @@ class DevotionalResponse(AgentResponse):
     theological_focus: Optional[str] = None
 
 
+class VerseOfTheDayResponse(AgentResponse):
+    """Response model for the Verse of the Day feature"""
+
+    # Core content
+    date: str = ""
+    verse_reference: str = ""
+    verse_text: str = ""
+    translation: str = ""
+
+    # Commentary and context
+    commentary: str = ""
+    special_day: Optional[str] = None
+
+    # Additional information
+    theme: Optional[str] = None
+    related_verses: List[str] = Field(default_factory=list)
+    application: Optional[str] = None
+
+
 class DevotionalCreatorAgent(BaseAgent):
     """
     Agent for creating personalized daily devotionals.
@@ -142,6 +183,9 @@ class DevotionalCreatorAgent(BaseAgent):
         self.verse_cache = CacheManager(
             namespace="devotional_verses", default_ttl=86400 * 7
         )  # 7 days
+        self.votd_cache = CacheManager(
+            namespace="verse_of_the_day", default_ttl=86400
+        )  # 1 day
 
         # Setup rate limiter for LLM API calls
         self.llm_rate_limiter = RateLimiter(
@@ -159,6 +203,10 @@ class DevotionalCreatorAgent(BaseAgent):
             "model_name", "meta-llama/llama-4-scout-17b-16e-instruct"
         )
 
+        # Initialize verse of the day selector
+        self.verse_selector = VerseOfTheDaySelector()
+        self.logger.info("Initialized VerseOfTheDaySelector")
+
         # Initialize scripture search agent if available
         self.scripture_agent = None
         if SCRIPTURE_AGENT_AVAILABLE:
@@ -167,6 +215,15 @@ class DevotionalCreatorAgent(BaseAgent):
                 self.logger.info("Successfully initialized ScriptureSearchAgent")
             except Exception as e:
                 self.logger.error(f"Failed to initialize ScriptureSearchAgent: {e}")
+
+        # Initialize commentary agent if available
+        self.commentary_agent = None
+        if COMMENTARY_AGENT_AVAILABLE:
+            try:
+                self.commentary_agent = CommentaryAgent(config=self.config)
+                self.logger.info("Successfully initialized CommentaryAgent")
+            except Exception as e:
+                self.logger.error(f"Failed to initialize CommentaryAgent: {e}")
 
     async def process(self, request: AgentRequest) -> AgentResponse:
         """
@@ -224,6 +281,252 @@ class DevotionalCreatorAgent(BaseAgent):
             response.error = f"Failed to generate devotional: {str(e)}"
 
         return response
+
+    async def get_verse_of_the_day(
+        self, translation: str = "KJV"
+    ) -> VerseOfTheDayResponse:
+        """
+        Get the verse of the day with commentary.
+
+        Args:
+            translation: Preferred Bible translation
+
+        Returns:
+            VerseOfTheDayResponse containing the verse and commentary
+        """
+        response = VerseOfTheDayResponse()
+        today = datetime.now()
+
+        try:
+            # Get today's date as string
+            response.date = today.strftime("%Y-%m-%d")
+
+            # Check cache first
+            cache_key = f"votd:{response.date}:{translation}"
+            cached_response_dict = self.votd_cache.get(cache_key)
+            if cached_response_dict:
+                self.logger.info(f"Using cached verse of the day for {response.date}")
+                # Convert the cached dictionary back to a VerseOfTheDayResponse object
+                return VerseOfTheDayResponse(**cached_response_dict)
+
+            # 1. Select verse of the day using the new selector
+            verse_info = self.verse_selector.select_verse(
+                date=today, translation=translation
+            )
+            verse_reference = verse_info["verse_reference"]
+            response.verse_reference = verse_reference
+            response.special_day = verse_info.get("special_day")
+            response.theme = verse_info.get("theme")
+
+            # 2. Fetch verse text
+            verse_text = await self._fetch_verse_text(verse_reference, translation)
+            response.verse_text = verse_text
+            response.translation = translation
+
+            # 3. Generate commentary
+            commentary = await self._generate_verse_commentary(
+                verse_reference,
+                verse_text,
+                special_day=verse_info.get("special_day"),
+                theme=verse_info.get("theme"),
+            )
+            response.commentary = commentary  # 4. Set success flag
+            response.success = True
+
+            # Cache the response as a dictionary (JSON serializable)
+            try:
+                response_dict = response.dict()
+                self.votd_cache.set(
+                    f"votd:{response.date}:{translation}", response_dict
+                )
+                self.logger.info(f"Cached verse of the day for {response.date}")
+            except Exception as e:
+                self.logger.error(f"Error caching verse of the day: {str(e)}")
+
+        except Exception as e:
+            self.logger.error(f"Error generating verse of the day: {str(e)}")
+            response.success = False
+            response.error = f"Failed to generate verse of the day: {str(e)}"
+
+        return response
+
+    async def _fetch_verse_text(
+        self, verse_reference: str, translation: str = "KJV"
+    ) -> str:
+        """
+        Fetch the text for a specific verse reference.
+
+        Args:
+            verse_reference: The verse reference (e.g., "John 3:16")
+            translation: Bible translation to use
+
+        Returns:
+            The verse text
+        """
+        # Check cache first
+        cache_key = f"verse:{verse_reference}:{translation}"
+        cached_verse = self.verse_cache.get(cache_key)
+        if cached_verse:
+            self.logger.info(f"Using cached verse text for {verse_reference}")
+            return cached_verse
+
+        # Try to use ScriptureSearchAgent if available
+        if self.scripture_agent and hasattr(self.scripture_agent, "connect"):
+            try:
+                # Ensure DB connection
+                await self.scripture_agent.connect()
+
+                # Search for the verse
+                search_request = ScriptureSearchRequest(
+                    reference=verse_reference,
+                    user_preferences={"preferred_translation": translation},
+                )
+
+                response = await self.scripture_agent.execute(search_request)
+
+                if response.success and response.verses:
+                    verse_text = response.verses[0].text
+                    # Cache the result
+                    self.verse_cache.set(cache_key, verse_text)
+                    return verse_text
+            except Exception as e:
+                self.logger.error(
+                    f"Error fetching verse with ScriptureSearchAgent: {e}"
+                )
+
+        # Fallback to LLM for verse fetching
+        system_prompt = """You are a Bible verse retrieval assistant. 
+        When given a verse reference, provide ONLY the text of the verse in the requested translation.
+        Do not include any commentary, explanation, or additional text."""
+
+        user_prompt = f"Please provide the text for {verse_reference} in the {translation} translation."
+
+        try:
+            # Check rate limit before making API call
+            if not self.llm_rate_limiter.check_rate_limit("verse_lookup"):
+                self.logger.warning("Rate limit exceeded for verse lookup")
+                return f"[Rate limit exceeded - Unable to retrieve {verse_reference}]"
+
+            completion = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.1,  # Low temperature for factual accuracy
+                max_tokens=300,
+            )
+
+            verse_text = completion.choices[0].message.content.strip()
+
+            # Cache the result
+            self.verse_cache.set(cache_key, verse_text)
+            return verse_text
+
+        except Exception as e:
+            self.logger.error(f"Error fetching verse text via LLM: {str(e)}")
+            return f"[Error retrieving {verse_reference}]"
+
+    async def _generate_verse_commentary(
+        self,
+        verse_reference: str,
+        verse_text: str,
+        special_day: Optional[str] = None,
+        theme: Optional[str] = None,
+    ) -> str:
+        """
+        Generate commentary for the verse of the day.
+
+        Args:
+            verse_reference: The verse reference
+            verse_text: The text of the verse
+            special_day: Optional special day context
+            theme: Optional theme context
+
+        Returns:
+            Commentary text
+        """
+        # Check if we can use CommentaryAgent
+        if self.commentary_agent:
+            try:
+                self.logger.info(f"Using CommentaryAgent for verse commentary")
+
+                # Create commentary request
+                commentary_request = CommentaryRequest(
+                    verse_reference=verse_reference,
+                    commentary_type="complete",  # Use "complete" which is a valid type
+                    user_preferences={},  # Could customize here if needed
+                )
+
+                # Get commentary from agent
+                commentary_response = await self.commentary_agent.execute(
+                    commentary_request
+                )
+
+                if commentary_response.success:
+                    # Use commentary_summary instead of commentary attribute
+                    return commentary_response.commentary_summary
+
+            except Exception as e:
+                self.logger.error(
+                    f"Error generating commentary with CommentaryAgent: {e}"
+                )
+
+        # Fallback to LLM for commentary generation
+        cache_key = f"commentary:{verse_reference}:{special_day or 'regular'}"
+        cached_commentary = self.devotional_cache.get(cache_key)
+        if cached_commentary:
+            self.logger.info(f"Using cached commentary for {verse_reference}")
+            return cached_commentary
+
+        # Check rate limit before making API call
+        if not self.llm_rate_limiter.check_rate_limit("commentary_generation"):
+            self.logger.warning("Rate limit exceeded for commentary generation")
+            return f"[Rate limit exceeded - Unable to generate commentary for {verse_reference}]"
+
+        # Build appropriate prompts based on context
+        system_prompt = """You are a helpful and insightful Bible commentary assistant.
+        Provide a brief, meaningful commentary on the given verse that includes:
+        1. The core message or teaching of the verse
+        2. Historical or biblical context when relevant
+        3. How the verse might be applied in daily life
+        Be concise but profound, aiming for around 150-250 words."""
+
+        user_prompt = f"Please provide commentary on this verse: {verse_reference}\n\n{verse_text}"
+
+        # Add special day context if available
+        if special_day:
+            user_prompt += f"\n\nToday is {special_day}, so please include how this verse relates to this special day."
+
+        if theme:
+            user_prompt += (
+                f"\n\nPlease focus on the theme of '{theme}' in your commentary."
+            )
+
+        try:
+            completion = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.7,
+                max_tokens=500,
+            )
+
+            commentary = completion.choices[0].message.content.strip()
+
+            # Cache the commentary
+            self.devotional_cache.set(cache_key, commentary, ttl=86400 * 30)  # 30 days
+
+            return commentary
+
+        except Exception as e:
+            self.logger.error(f"Error generating verse commentary via LLM: {str(e)}")
+            return f"[Error generating commentary for {verse_reference}]"
+
+    # Legacy methods _detect_special_day and _select_verse_of_the_day were removed
+    # Now using VerseOfTheDaySelector class instead
 
     async def _determine_theme(self, request: DevotionalRequest) -> Dict[str, Any]:
         """
@@ -697,6 +1000,19 @@ Format your response as a JSON object with the following structure:
             if hasattr(self, "verse_cache"):
                 await self.verse_cache.close()
                 self.logger.info("Closed verse cache Redis connection")
+
+            if hasattr(self, "votd_cache"):
+                await self.votd_cache.close()
+                self.logger.info("Closed verse of the day cache Redis connection")
+
+            if hasattr(self, "llm_rate_limiter"):
+                await self.llm_rate_limiter.close()
+                self.logger.info("Closed rate limiter Redis connection")
+
+            # Close commentary agent if initialized
+            if self.commentary_agent:
+                await self.commentary_agent.cleanup()
+                self.logger.info("Cleaned up commentary agent")
 
             if hasattr(self, "llm_rate_limiter"):
                 await self.llm_rate_limiter.close()
