@@ -1,0 +1,72 @@
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  AI git:(main) ✗ docker-compose exec ai-service python studyGuideAgent/example_usage.py 
+2025-05-20 21:47:15,744 - agent.scripture_search - INFO - Loaded environment variables from: /app/.env
+2025-05-20 21:47:15,754 - __main__ - INFO - Initializing StudyGuideAgent for example usage...
+2025-05-20 21:47:15,755 - __main__ - INFO - Loaded environment variables from /app/.env
+2025-05-20 21:47:15,755 - agent.study_guide_agent - INFO - Initializing agent: study_guide_agent
+2025-05-20 21:47:15,782 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent caches and rate limiter initialized.
+2025-05-20 21:47:15,782 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-20 21:47:15,814 - httpx - INFO - HTTP Request: GET http://qdrant:6333 "HTTP/1.1 200 OK"
+2025-05-20 21:47:15,817 - httpx - INFO - HTTP Request: GET http://qdrant:6333/collections "HTTP/1.1 200 OK"
+2025-05-20 21:47:15,817 - agent.scripture_search - INFO - Connected to vector database at http://qdrant:6333
+2025-05-20 21:47:15,818 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: cpu
+2025-05-20 21:47:15,818 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-20 21:47:18,364 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-20 21:47:18,364 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-20 21:47:18,364 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent initialized.
+2025-05-20 21:47:18,364 - __main__ - INFO - --- Example 1: Study Guide for John 3:16-18 (Beginner, Short) ---
+2025-05-20 21:47:18,365 - studyGuideAgent.study_guide_agent - INFO - Processing study guide request_id: N/A - Topic: None
+2025-05-20 21:47:18,368 - agent.scripture_search - INFO - Detected verse range: 16-18
+2025-05-20 21:47:18,523 - agent.scripture_search - INFO - Connected to PostgreSQL database
+2025-05-20 21:47:18,536 - studyGuideAgent.study_guide_agent - INFO - Sending request to LLM for study guide content. Request ID: 0963250a-1bb5-4077-8fbd-859d165768b4
+2025-05-20 21:47:20,894 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-20 21:47:20,901 - studyGuideAgent.study_guide_agent - INFO - LLM response received for request ID: 0963250a-1bb5-4077-8fbd-859d165768b4. Length: 3758
+2025-05-20 21:47:20,904 - studyGuideAgent.study_guide_agent - INFO - Study guide processing complete for request_id: 0963250a-1bb5-4077-8fbd-859d165768b4. Error: None
+2025-05-20 21:47:20,904 - __main__ - INFO - Successfully generated study guide: God's Love and Salvation: Exploring John 3:16-18
+2025-05-20 21:47:21,909 - __main__ - INFO - --- Example 2: Study Guide on 'Love' (Intermediate, Medium) ---
+2025-05-20 21:47:21,912 - studyGuideAgent.study_guide_agent - INFO - Processing study guide request_id: N/A - Topic: The Nature of God's Love
+2025-05-20 21:47:21,914 - studyGuideAgent.study_guide_agent - INFO - Sending request to LLM for study guide content. Request ID: 623a0edc-316a-47f5-ad24-e88af479586c
+2025-05-20 21:47:24,097 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-20 21:47:24,100 - studyGuideAgent.study_guide_agent - INFO - LLM response received for request ID: 623a0edc-316a-47f5-ad24-e88af479586c. Length: 3383
+2025-05-20 21:47:24,100 - studyGuideAgent.study_guide_agent - WARNING - LLM did not provide 'scripture_references' for topic-based request: The Nature of God's Love
+2025-05-20 21:47:24,102 - studyGuideAgent.study_guide_agent - INFO - Study guide processing complete for request_id: 623a0edc-316a-47f5-ad24-e88af479586c. Error: None
+2025-05-20 21:47:24,102 - __main__ - INFO - Successfully generated study guide: The Nature of God's Love: A Study of Divine Agape
+  Title: The Nature of God's Love: A Study of Divine Agape
+  Introduction: God's love is a profound and multifaceted concept that is central to Christian theology. This study ...
+  Key Themes: God's love, Agape, Sacrificial love, Covenantal love
+--------------------
+2025-05-20 21:47:25,106 - __main__ - INFO - --- Example 3: Study Guide for the Book of Philippians (Advanced, Long) ---
+2025-05-20 21:47:25,108 - studyGuideAgent.study_guide_agent - INFO - Processing study guide request_id: N/A - Topic: None
+2025-05-20 21:47:25,110 - studyGuideAgent.study_guide_agent - INFO - Handling book-level reference: 'Philippians'
+2025-05-20 21:47:25,110 - studyGuideAgent.study_guide_agent - INFO - Using strategic sample from Philippians 1:1-5 for book overview
+2025-05-20 21:47:25,112 - agent.scripture_search - INFO - Detected verse range: 1-5
+2025-05-20 21:47:25,132 - studyGuideAgent.study_guide_agent - INFO - Sending request to LLM for study guide content. Request ID: f2142ed0-86da-4f9a-a549-8e65a8dc4582
+2025-05-20 21:47:28,675 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-20 21:47:28,678 - studyGuideAgent.study_guide_agent - INFO - LLM response received for request ID: f2142ed0-86da-4f9a-a549-8e65a8dc4582. Length: 4286
+2025-05-20 21:47:28,680 - studyGuideAgent.study_guide_agent - INFO - Study guide processing complete for request_id: f2142ed0-86da-4f9a-a549-8e65a8dc4582. Error: None
+2025-05-20 21:47:28,680 - __main__ - INFO - Successfully generated study guide: Finding Joy in Christ: A Study of Philippians
+  Title: Finding Joy in Christ: A Study of Philippians
+  Introduction: The book of Philippians, written by the Apostle Paul, is a rich source of encouragement and instruct...
+  Scriptures: Philippians 1:1-5, Philippians 2:1-18, Philippians 3:1-21, Philippians 4:1-23
+  Key Themes: Joy in Christ, Partnership in the Gospel, Suffering and Maturity, Humility and Service
+--------------------
+2025-05-20 21:47:28,680 - __main__ - INFO - --- Example 4: Natural Language Input ---
+2025-05-20 21:47:28,680 - studyGuideAgent.study_guide_agent - INFO - Received natural language request string: 'Create a study guide about forgiveness, focusing on the parable of the Prodigal Son, for a youth group.' for user_id: example_user_004
+2025-05-20 21:47:28,681 - studyGuideAgent.study_guide_agent - INFO - Parsing natural language request for user example_user_004: 'Create a study guide about forgiveness, focusing on the parable of the Prodigal Son, for a youth group.'
+2025-05-20 21:47:29,163 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-20 21:47:29,166 - studyGuideAgent.study_guide_agent - INFO - Processing study guide request_id: N/A - Topic: forgiveness
+2025-05-20 21:47:29,167 - agent.scripture_search - INFO - Detected verse range: 11-32
+2025-05-20 21:47:29,186 - studyGuideAgent.study_guide_agent - INFO - Sending request to LLM for study guide content. Request ID: 0e3a80d5-53c2-4bb0-a948-0186c50f2efc
+2025-05-20 21:47:31,644 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-20 21:47:31,647 - studyGuideAgent.study_guide_agent - INFO - LLM response received for request ID: 0e3a80d5-53c2-4bb0-a948-0186c50f2efc. Length: 4275
+2025-05-20 21:47:31,648 - studyGuideAgent.study_guide_agent - INFO - Study guide processing complete for request_id: 0e3a80d5-53c2-4bb0-a948-0186c50f2efc. Error: None
+2025-05-20 21:47:31,648 - __main__ - INFO - Successfully generated study guide from NL: The Prodigal Son: A Story of God's Love and Forgiveness
+  Title: The Prodigal Son: A Story of God's Love and Forgiveness
+  Introduction: In Luke 15:11-32, Jesus tells a parable about a father and his two sons, illustrating God's love and...
+  Scriptures: Luke 15:11-32
+  Key Themes: God's love, forgiveness, repentance, reconciliation
+--------------------
+2025-05-20 21:47:31,648 - studyGuideAgent.study_guide_agent - INFO - Cleaning up StudyGuideAgent resources...
+2025-05-20 21:47:31,649 - studyGuideAgent.study_guide_agent - INFO - Study guide cache closed.
+2025-05-20 21:47:31,649 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent cleanup complete.
+2025-05-20 21:47:31,649 - __main__ - INFO - StudyGuideAgent example usage finished.
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  AI git:(main) ✗ 
