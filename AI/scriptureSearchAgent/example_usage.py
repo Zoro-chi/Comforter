@@ -5,13 +5,16 @@ This script demonstrates how to use the ScriptureSearchAgent to perform:
 - Basic text searches using PostgreSQL full-text search
 - Vector-based semantic searches
 - Hybrid searches combining both approaches
+- User profile integration for personalization
 """
 
 import asyncio
 import json
 import os
 import sys
+import uuid
 from dotenv import load_dotenv
+from datetime import datetime
 
 # Add the parent directory to the path to correctly import modules
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -21,6 +24,22 @@ from scriptureSearchAgent.scripture_agent import (
     ScriptureSearchAgent,
     ScriptureSearchRequest,
 )
+
+# Import user profile agent if available
+try:
+    from userProfileAgent.user_profile_agent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        ProfileOperationType,
+        UserPreferences,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
+    print(
+        "UserProfileAgent not available. Will run search examples without personalization."
+    )
 
 # Load environment variables
 load_dotenv()
@@ -67,6 +86,8 @@ async def run_examples():
         },
         # Specify which Bible translation to use (KJV, ASV, or BSB)
         "preferred_version": os.environ.get("BIBLE_VERSION", "KJV"),
+        # Disable rate limiting for our tests
+        "disable_rate_limiting": True,
     }
 
     try:
@@ -130,6 +151,62 @@ async def run_examples():
             request8 = ScriptureSearchRequest(query="comfort in difficult times")
             response8 = await agent.execute(request8)
             print_response(response8)
+
+            # Examples with UserProfileAgent integration (if available)
+            if USER_PROFILE_AGENT_AVAILABLE:
+                print("\n\nEXAMPLES WITH USER PROFILE INTEGRATION")
+
+                # Create a test user ID
+                test_user_id = f"test-user-{uuid.uuid4()}"
+                print(f"Creating test user profile with ID: {test_user_id}")
+
+                # Initialize the UserProfileAgent
+                user_profile_agent = UserProfileAgent()
+
+                # Set up user preferences
+                preferences = UserPreferences(
+                    preferred_translation="NIV",
+                    favorite_books=["Psalms", "John", "Romans"],
+                    reading_level="intermediate",
+                    theme_preferences=["comfort", "faith", "hope"],
+                )
+
+                # Create and execute the profile setup request
+                setup_request = UserProfileRequest(
+                    operation=ProfileOperationType.UPDATE_PREFERENCES,
+                    user_id=test_user_id,
+                    preferences=preferences,
+                )
+
+                setup_response = await user_profile_agent.execute(setup_request)
+                if setup_response.success:
+                    print("Successfully created test user profile")
+                else:
+                    print(f"Failed to create user profile: {setup_response.error}")
+
+                # Example 9: Search with personalized preferences
+                print("\n\nEXAMPLE 9: Search with personalized preferences")
+                request9 = ScriptureSearchRequest(query="faith", user_id=test_user_id)
+                response9 = await agent.execute(request9)
+                print_response(response9)
+
+                # Example 10: Check if reading was recorded
+                print("\n\nEXAMPLE 10: Check reading history after search")
+                history_request = UserProfileRequest(
+                    operation=ProfileOperationType.GET_READING_HISTORY,
+                    user_id=test_user_id,
+                )
+                history_response = await user_profile_agent.execute(history_request)
+
+                if history_response.success and history_response.reading_history:
+                    print("Reading history recorded:")
+                    for entry in history_response.reading_history.entries:
+                        print(f"- {entry.reference} (read at: {entry.timestamp})")
+                else:
+                    print("No reading history found or error retrieving it")
+
+                # Clean up the user profile agent
+                await user_profile_agent.cleanup()
 
     except Exception as e:
         print(f"Error running examples: {str(e)}")

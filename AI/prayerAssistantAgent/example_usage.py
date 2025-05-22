@@ -18,6 +18,21 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Import the agent
 from prayerAssistantAgent import PrayerAssistantAgent, PrayerRequest, PrayerPreferences
 
+# Import user profile agent if available
+try:
+    from userProfileAgent.user_profile_agent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        UserPreferences,
+        ProfileOperationType,
+        ReadingLevel,
+        TopicInterest,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
+
 # Load environment variables
 load_dotenv()
 
@@ -257,6 +272,252 @@ async def generate_direct_from_string():
         await agent.cleanup()
 
 
+async def generate_personalized_prayer():
+    """
+    Generate a prayer using a user profile for personalization.
+
+    This demonstrates how user preferences from the UserProfileAgent
+    can be used to personalize prayer generation.
+    """
+    print("\n=== GENERATING PERSONALIZED PRAYER USING USER PROFILE ===\n")
+
+    # Initialize the agent
+    agent = PrayerAssistantAgent()
+
+    try:
+        # First, set up a test user profile if UserProfileAgent is available
+        test_user_id = "prayer_test_user_001"
+
+        if agent.user_profile_agent:
+            try:
+                from userProfileAgent.user_profile_agent import (
+                    UserProfileRequest,
+                    UserPreferences,
+                    ProfileOperationType,
+                )
+
+                print(f"Creating test user profile with ID: {test_user_id}")
+
+                # Create sample user preferences
+                preferences = UserPreferences(
+                    preferred_translation="KJV",
+                    language="english",
+                    content_length_preference="long",
+                )
+
+                # Create and execute the request to update preferences
+                profile_request = UserProfileRequest(
+                    operation=ProfileOperationType.UPDATE_PREFERENCES,
+                    user_id=test_user_id,
+                    preferences=preferences,
+                )
+
+                profile_response = await agent.user_profile_agent.execute(
+                    profile_request
+                )
+
+                if profile_response.success:
+                    print("Successfully created test user profile")
+                else:
+                    print(
+                        f"Failed to create test user profile: {profile_response.error}"
+                    )
+
+                # Now generate a prayer using the user's preferences
+                print("\nGenerating prayer with user preferences...")
+                request = PrayerRequest(
+                    user_id=test_user_id,  # Use the test user ID
+                    type="gratitude",
+                    topics=["faith journey", "spiritual growth"],
+                    context="I've been growing in my faith and want to express gratitude.",
+                    # Note: We're not specifying preferences here,
+                    # so the agent will use the user's preferences
+                )
+
+                # Execute the request
+                response = await agent.execute(request)
+
+                if response.success:
+                    if response.title:
+                        print(f"Title: {response.title}\n")
+                    print(response.prayer_text)
+                    print("\nScripture References:")
+                    for ref in response.scripture_references:
+                        print(f"- {ref}")
+
+                    # Now check if the prayer was recorded in the user's history
+                    print("\nChecking reading history...\n")
+                    await asyncio.sleep(2)  # Wait for history to be recorded
+
+                    history_request = UserProfileRequest(
+                        operation=ProfileOperationType.GET_READING_HISTORY,
+                        user_id=test_user_id,
+                        time_range="all",
+                        limit=5,
+                    )
+
+                    history_response = await agent.user_profile_agent.execute(
+                        history_request
+                    )
+
+                    if history_response.success and history_response.reading_history:
+                        entries = history_response.reading_history.entries
+                        if entries:
+                            print(f"Reading history for {test_user_id}:")
+                            for i, entry in enumerate(entries):
+                                print(
+                                    f"  {i+1}. {entry.reference} - Read on {entry.timestamp[:10]}"
+                                )
+
+                            print(
+                                "\n✅ Prayer usage successfully recorded in user profile!"
+                            )
+                        else:
+                            print("No reading history entries found for the user.")
+                    else:
+                        error = (
+                            history_response.error
+                            if history_response
+                            else "Unknown error"
+                        )
+                        print(f"Failed to retrieve reading history: {error}")
+                else:
+                    print(f"Error: {response.error}")
+            except Exception as e:
+                print(f"Error setting up test user profile: {e}")
+        else:
+            print("UserProfileAgent not available - skipping user profile demo")
+
+    finally:
+        # Clean up resources
+        await agent.cleanup()
+
+
+async def generate_personalized_prayer_with_user_profile():
+    """
+    Generate a personalized prayer based on user profile preferences.
+
+    This demonstrates the integration of UserProfileAgent with PrayerAssistantAgent
+    to deliver personalized prayer content based on user preferences.
+    """
+    if not USER_PROFILE_AGENT_AVAILABLE:
+        print("\n=== USER PROFILE AGENT NOT AVAILABLE ===")
+        print("Skipping personalized prayer example.")
+        return
+
+    print("\n=== GENERATING PERSONALIZED PRAYER WITH USER PROFILE ===\n")
+
+    # Create a test user ID
+    test_user_id = "prayer_test_user_001"
+
+    # Initialize the agent
+    agent = PrayerAssistantAgent()
+
+    try:
+        # First, set up the user profile with preferences
+        print("Setting up user profile with preferences...")
+
+        # Create user preferences
+        preferences = UserPreferences(
+            preferred_translation="NIV",
+            favorite_books=["Psalms", "John", "Romans"],
+            topics_of_interest=[
+                TopicInterest.FAITH,
+                TopicInterest.HOPE,
+                TopicInterest.PEACE,
+            ],
+            reading_level=ReadingLevel.INTERMEDIATE,
+            content_length_preference="short",  # This will affect the prayer length
+            theological_leaning="evangelical",
+        )
+
+        # Create and execute the request to update preferences
+        profile_request = UserProfileRequest(
+            operation=ProfileOperationType.UPDATE_PREFERENCES,
+            user_id=test_user_id,
+            preferences=preferences,
+        )
+
+        profile_response = await agent.user_profile_agent.execute(profile_request)
+
+        if profile_response.success:
+            print("Successfully created test user profile")
+        else:
+            print(f"Failed to create test user profile: {profile_response.error}")
+            return
+
+        print("\nGenerating personalized prayer for user...")
+
+        # Create prayer request with the user ID, but minimal preferences
+        # (we'll let the system use the user's stored preferences)
+        request = PrayerRequest(
+            type="guidance",
+            topics=["career decision", "God's will"],
+            context="I'm considering a job offer that would require moving to another state.",
+            user_id=test_user_id,
+            # Note: We're not setting preferences here, so the agent will use the user's stored preferences
+        )
+
+        # Execute the prayer request
+        response = await agent.execute(request)
+
+        if response.success:
+            print(f"Prayer Type: {response.prayer_type}")
+            if response.title:
+                print(f"Title: {response.title}\n")
+            print(response.prayer_text)
+            print("\nScripture References:")
+            for ref in response.scripture_references:
+                print(f"- {ref}")
+
+            # Now check if the prayer usage was recorded in the reading history
+            print("\nChecking user reading history for prayer usage record...")
+
+            # Wait a moment for the reading history to be recorded
+            await asyncio.sleep(1)
+
+            # Get the user's reading history
+            history_request = UserProfileRequest(
+                operation=ProfileOperationType.GET_READING_HISTORY,
+                user_id=test_user_id,
+                time_range="all",
+                limit=5,
+            )
+
+            history_response = await agent.user_profile_agent.execute(history_request)
+
+            if history_response.success and history_response.reading_history:
+                entries = history_response.reading_history.entries
+                if entries:
+                    print("Reading history entries found:")
+                    for i, entry in enumerate(entries):
+                        print(
+                            f"  {i+1}. {entry.reference} - Read on {entry.timestamp[:10]}"
+                        )
+
+                    # Check if our prayer is in the reading history
+                    found = any(
+                        "Prayer: Guidance" in entry.reference for entry in entries
+                    )
+                    if found:
+                        print(
+                            "\n✅ Prayer usage successfully recorded in user profile!"
+                        )
+                    else:
+                        print("\n⚠️ Prayer usage not found in reading history.")
+                else:
+                    print("No reading history entries found.")
+            else:
+                print(
+                    f"Failed to retrieve reading history: {history_response.error if history_response else 'Unknown error'}"
+                )
+        else:
+            print(f"Error: {response.error}")
+    finally:
+        # Clean up resources
+        await agent.cleanup()
+
+
 async def main():
     """Run all examples."""
     # Uncomment the examples you want to run
@@ -265,7 +526,9 @@ async def main():
     await generate_guidance_prayer()
     await generate_confession_prayer()
     await generate_from_natural_language()
-    await generate_direct_from_string()  # Added new example
+    await generate_direct_from_string()
+    await generate_personalized_prayer()  # Added new example with user profile integration
+    await generate_personalized_prayer_with_user_profile()  # Added new example with user profile integration
 
 
 if __name__ == "__main__":

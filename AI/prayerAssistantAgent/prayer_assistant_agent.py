@@ -41,6 +41,20 @@ try:
 except ImportError:
     SCRIPTURE_AGENT_AVAILABLE = False
 
+# Import user profile agent for personalization
+try:
+    from userProfileAgent.user_profile_agent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        UserProfileResponse,
+        ProfileOperationType,
+        ReadingEntry,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
+
 # Import LLM client
 import groq
 import httpx
@@ -261,6 +275,15 @@ class PrayerAssistantAgent(BaseAgent):
             self.scripture_agent = scripture_agent
             logger.info("Using provided ScriptureSearchAgent")
 
+        # Initialize UserProfileAgent if available
+        self.user_profile_agent = None
+        if USER_PROFILE_AGENT_AVAILABLE:
+            try:
+                self.user_profile_agent = UserProfileAgent(config=None)
+                logger.info("Successfully initialized UserProfileAgent")
+            except Exception as e:
+                logger.error(f"Failed to initialize UserProfileAgent: {e}")
+
         # Initialize cache managers
         self._init_caches()
 
@@ -437,6 +460,46 @@ class PrayerAssistantAgent(BaseAgent):
                     f"Parsed natural language request into prayer type: {request.type}"
                 )
 
+            # Ensure user_id is consistent
+            if user_id and not getattr(request, "user_id", None):
+                request.user_id = user_id
+
+            # Fetch user preferences if available
+            if request.user_id and self.user_profile_agent:
+                user_profile_data = await self._fetch_user_profile_data(request.user_id)
+                if user_profile_data and "preferences" in user_profile_data:
+                    preferences = user_profile_data["preferences"]
+
+                    # If request doesn't have preferences, initialize them
+                    if not request.preferences:
+                        request.preferences = PrayerPreferences()
+
+                    # Apply user preferences if not explicitly specified in the request
+                    if preferences.get("language") and not request.preferences.language:
+                        request.preferences.language = preferences.get("language")
+                        logger.info(
+                            f"Using user's preferred language: {request.preferences.language}"
+                        )
+
+                    if (
+                        preferences.get("content_length_preference")
+                        and not request.preferences.length
+                    ):
+                        # Map content_length_preference to length
+                        length_map = {
+                            "short": "short",
+                            "medium": "medium",
+                            "long": "long",
+                        }
+                        preferred_length = preferences.get(
+                            "content_length_preference"
+                        ).lower()
+                        if preferred_length in length_map:
+                            request.preferences.length = length_map[preferred_length]
+                            logger.info(
+                                f"Using user's preferred length: {request.preferences.length}"
+                            )
+
             # Generate a request ID if not provided
             if not request.request_id:
                 request.request_id = (
@@ -518,6 +581,12 @@ class PrayerAssistantAgent(BaseAgent):
 
         # Cache the response
         await self._cache_prayer(cache_key, response)
+
+        # Record prayer usage in user profile if user_id is provided
+        if hasattr(request, "user_id") and request.user_id:
+            await self._record_prayer_usage(
+                user_id=request.user_id, prayer_type=prayer_type, topics=request.topics
+            )
 
         return response
 
@@ -622,10 +691,10 @@ class PrayerAssistantAgent(BaseAgent):
 
             response = await self.scripture_agent.execute(scripture_request)
 
-            if response and response.success and response.results:
+            if response and response.success and response.verses:
                 # Cache the results (no await since set is not async)
-                self.scripture_cache.set(cache_key, json.dumps(response.results))
-                return response.results
+                self.scripture_cache.set(cache_key, json.dumps(response.verses))
+                return response.verses
 
         except Exception as e:
             logger.error(f"Error finding relevant scripture: {e}")
@@ -761,3 +830,115 @@ SCRIPTURE REFERENCES: [List the scripture references used, if any]"""
             if hasattr(self.scripture_agent, "cleanup"):
                 await self.scripture_agent.cleanup()
                 logger.info("Cleaned up scripture search agent")
+
+        # Clean up user profile agent if we initialized it
+        if hasattr(self, "user_profile_agent") and self.user_profile_agent:
+            if hasattr(self.user_profile_agent, "cleanup"):
+                await self.user_profile_agent.cleanup()
+                logger.info("Cleaned up user profile agent")
+
+    async def _fetch_user_profile_data(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetches user preferences and related data from UserProfileAgent.
+
+        Args:
+            user_id: The ID of the user
+
+        Returns:
+            Dictionary containing user preferences data, or None if not available
+        """
+        if not self.user_profile_agent or not user_id:
+            return None
+
+        try:
+            # Create a request to get the user's profile
+            profile_request = UserProfileRequest(
+                operation=ProfileOperationType.GET_PROFILE, user_id=user_id
+            )
+
+            # Execute the request
+            profile_response = await self.user_profile_agent.execute(profile_request)
+
+            if not profile_response.success:
+                logger.warning(
+                    f"Failed to fetch user profile: {profile_response.error}"
+                )
+                return None
+
+            # Extract relevant data
+            result = {}
+
+            # Add user preferences if available
+            if profile_response.preferences:
+                result["preferences"] = profile_response.preferences.model_dump()
+
+            # Add reading history if available
+            if profile_response.reading_history:
+                result["reading_history"] = (
+                    profile_response.reading_history.model_dump()
+                )
+
+            return result
+        except Exception as e:
+            logger.error(f"Error fetching user profile data: {e}", exc_info=True)
+            return None
+
+    async def _record_prayer_usage(
+        self, user_id: str, prayer_type: str, topics: List[str]
+    ) -> bool:
+        """
+        Records prayer usage in the user's profile as a reading entry.
+
+        Args:
+            user_id: The ID of the user
+            prayer_type: The type of prayer generated
+            topics: The topics included in the prayer
+
+        Returns:
+            True if successfully recorded, False otherwise
+        """
+        if not self.user_profile_agent or not user_id:
+            logger.warning(
+                "Cannot record prayer usage: UserProfileAgent not available or no user_id provided"
+            )
+            return False
+
+        try:
+            # Create a reading entry for this prayer
+            topics_str = ", ".join(topics) if topics else "general"
+            reference = f"Prayer: {prayer_type.title()} ({topics_str})"
+
+            reading_entry = ReadingEntry(
+                timestamp=datetime.now().isoformat(),
+                reference=reference,
+                duration_seconds=300,  # Assume 5 minutes for prayer engagement
+                completed=True,
+                engagement_level=5,  # High engagement for prayer content
+            )
+
+            # Create a request to record the reading
+            reading_request = UserProfileRequest(
+                operation=ProfileOperationType.RECORD_READING,
+                user_id=user_id,
+                reading_entry=reading_entry,
+            )
+
+            # Execute the request
+            reading_response = await self.user_profile_agent.execute(reading_request)
+
+            if not reading_response.success:
+                logger.warning(
+                    f"Failed to record prayer usage: {reading_response.error}"
+                )
+                return False
+
+            logger.info(
+                f"Recorded prayer usage for user {user_id}: {prayer_type} ({topics_str})"
+            )
+            # Small delay to ensure Redis operations complete
+            await asyncio.sleep(0.5)
+            return True
+
+        except Exception as e:
+            logger.error(f"Error recording prayer usage: {e}", exc_info=True)
+            return False

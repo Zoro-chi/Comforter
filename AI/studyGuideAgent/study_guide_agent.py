@@ -22,6 +22,20 @@ from scriptureSearchAgent.scripture_agent import (
     ScriptureSearchRequest,
 )
 
+# Import user profile agent if available
+try:
+    from userProfileAgent.user_profile_agent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        UserProfileResponse,
+        ProfileOperationType,
+        ReadingEntry,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
+
 # Configure logging
 import logging
 
@@ -167,6 +181,16 @@ class StudyGuideAgent(BaseAgent):
 
         self._init_caches_and_limiter()
         self.scripture_agent = ScriptureSearchAgent()
+
+        # Initialize UserProfileAgent if available
+        self.user_profile_agent = None
+        if USER_PROFILE_AGENT_AVAILABLE:
+            try:
+                self.user_profile_agent = UserProfileAgent(config=self.config)
+                logger.info("Successfully initialized UserProfileAgent")
+            except Exception as e:
+                logger.error(f"Failed to initialize UserProfileAgent: {e}")
+
         logger.info("StudyGuideAgent initialized.")
 
     def _init_caches_and_limiter(self):
@@ -334,6 +358,56 @@ If the query is about a topic like "love", the JSON might be:
         elif not request.user_id and user_id:
             request.user_id = user_id
 
+        # Fetch user preferences if available
+        user_profile_data = None
+        if request.user_id and self.user_profile_agent:
+            user_profile_data = await self._fetch_user_profile_data(request.user_id)
+            if user_profile_data and "preferences" in user_profile_data:
+                # Add user preferences to the request
+                preferences = user_profile_data["preferences"]
+
+                # Apply user preferences to the request if not explicitly specified
+                if (
+                    preferences.get("preferred_translation")
+                    and not request.preferred_translation
+                ):
+                    request.preferred_translation = preferences.get(
+                        "preferred_translation"
+                    )
+                    logger.info(
+                        f"Using user's preferred translation: {request.preferred_translation}"
+                    )
+
+                if (
+                    preferences.get("reading_level")
+                    and request.audience_level == "beginner"
+                ):
+                    # Map reading_level to audience_level
+                    reading_level = preferences.get("reading_level")
+                    if reading_level in ["beginner", "intermediate", "advanced"]:
+                        request.audience_level = reading_level
+                        logger.info(
+                            f"Using user's preferred reading level: {request.audience_level}"
+                        )
+
+                if (
+                    preferences.get("content_length_preference")
+                    and request.guide_length == "medium"
+                ):
+                    request.guide_length = preferences.get("content_length_preference")
+                    logger.info(
+                        f"Using user's preferred content length: {request.guide_length}"
+                    )
+
+                # Store preferences in user_preferences for the LLM prompt
+                request.user_preferences.update(
+                    {
+                        "favorite_books": preferences.get("favorite_books", []),
+                        "topics_of_interest": preferences.get("topics_of_interest", []),
+                        "theological_leaning": preferences.get("theological_leaning"),
+                    }
+                )
+
         cached_response_json = self.guide_cache.get(cache_key)  # Removed await
         if cached_response_json:
             try:
@@ -469,6 +543,15 @@ If the query is about a topic like "love", the JSON might be:
         logger.info(
             f"Study guide processing complete for request_id: {response.request_id}. Error: {response.error_message or 'None'}"
         )
+
+        # Record study guide usage in user profile
+        if user_id:
+            await self._record_study_guide_usage(
+                user_id=user_id,
+                references=response.scripture_references,
+                topic=request.topic,
+            )
+
         return response
 
     def _determine_scripture_focus(
@@ -778,9 +861,35 @@ If the query is about a topic like "love", the JSON might be:
         )
 
         if request.user_preferences:
-            prompt += (
-                f"\\nConsider these user preferences: {request.user_preferences}\\n"
-            )
+            prompt += "\\nConsider these user preferences for personalization:\\n"
+
+            # Add favorite books if available
+            if (
+                "favorite_books" in request.user_preferences
+                and request.user_preferences["favorite_books"]
+            ):
+                prompt += f"- Favorite books: {', '.join(request.user_preferences['favorite_books'])}\\n"
+                prompt += (
+                    "  (Consider drawing connections to these books where relevant)\\n"
+                )
+
+            # Add topics of interest if available
+            if (
+                "topics_of_interest" in request.user_preferences
+                and request.user_preferences["topics_of_interest"]
+            ):
+                prompt += f"- Topics of interest: {', '.join(request.user_preferences['topics_of_interest'])}\\n"
+                prompt += (
+                    "  (Connect study material to these topics where appropriate)\\n"
+                )
+
+            # Add theological leaning if available
+            if (
+                "theological_leaning" in request.user_preferences
+                and request.user_preferences["theological_leaning"]
+            ):
+                prompt += f"- Theological perspective: {request.user_preferences['theological_leaning']}\\n"
+                prompt += "  (Be respectful of this perspective in your analysis)\\n"
 
         prompt += """\\nPlease format your response as a single JSON object with the following keys and structure:
 - "title": (string) - The main title for the study guide. REQUIRED.
@@ -882,13 +991,26 @@ If the query is about a topic like "love", the JSON might be:
             # Populate scripture_references from LLM if it's provided, otherwise keep what was determined earlier
             # This allows LLM to suggest scriptures for topic-based requests.
             llm_scripture_refs = parsed_data.get("scripture_references")
-            if (
-                llm_scripture_refs is not None
-            ):  # Check for None explicitly, as empty list is valid
-                response.scripture_references = llm_scripture_refs
-            elif (
-                not response.scripture_references and request.topic
-            ):  # If no initial refs and it was a topic request
+
+            # First, collect any references from the top-level scripture_references field
+            collected_refs = set()
+            if llm_scripture_refs is not None and isinstance(llm_scripture_refs, list):
+                for ref in llm_scripture_refs:
+                    if ref and isinstance(ref, str) and ref.strip():
+                        collected_refs.add(ref.strip())
+
+            # Also collect references from sections that might have been missed
+            for section in transformed_sections:
+                if section.scripture_references:
+                    for ref in section.scripture_references:
+                        if ref and isinstance(ref, str) and ref.strip():
+                            collected_refs.add(ref.strip())
+
+            # If we have references from the LLM response, use those
+            if collected_refs:
+                response.scripture_references = list(collected_refs)
+            elif not response.scripture_references and request.topic:
+                # If no initial refs and it was a topic request
                 logger.warning(
                     f"LLM did not provide 'scripture_references' for topic-based request: {request.topic}"
                 )
@@ -974,11 +1096,177 @@ If the query is about a topic like "love", the JSON might be:
         ]
         return "studyguide:" + ":".join(key_parts)
 
+    async def _fetch_user_profile_data(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetches user preferences and reading history from UserProfileAgent.
+
+        Args:
+            user_id: The ID of the user
+
+        Returns:
+            Dictionary containing user preferences and history data, or None if not available
+        """
+        if not self.user_profile_agent or not user_id:
+            return None
+
+        try:
+            # Create a request to get the user's profile
+            profile_request = UserProfileRequest(
+                operation=ProfileOperationType.GET_PROFILE, user_id=user_id
+            )
+
+            # Execute the request
+            profile_response = await self.user_profile_agent.execute(profile_request)
+
+            if not profile_response.success:
+                logger.warning(
+                    f"Failed to fetch user profile: {profile_response.error}"
+                )
+                return None
+
+            # Extract relevant data
+            result = {}
+
+            # Add user preferences if available
+            if profile_response.preferences:
+                result["preferences"] = profile_response.preferences.model_dump()
+
+            # Add reading history if available
+            if profile_response.reading_history:
+                result["reading_history"] = (
+                    profile_response.reading_history.model_dump()
+                )
+
+            return result
+        except Exception as e:
+            logger.error(f"Error fetching user profile data: {e}", exc_info=True)
+            return None
+
+    async def _record_study_guide_usage(
+        self, user_id: str, references: List[str], topic: Optional[str] = None
+    ) -> bool:
+        """
+        Records study guide usage in the user's profile.
+
+        Args:
+            user_id: The ID of the user
+            references: List of scripture references used in the study guide
+            topic: Optional topic of the study guide
+
+        Returns:
+            True if successfully recorded, False otherwise
+        """
+        if not self.user_profile_agent or not user_id:
+            logger.warning(
+                "Cannot record study guide usage: UserProfileAgent not available or no user_id provided"
+            )
+            return False
+
+        logger.debug(
+            f"Recording study guide usage for user {user_id}. References: {references}, Topic: {topic}"
+        )
+
+        try:
+            # If references list is empty and we have a topic, create a generic entry for the topic
+            if not references and topic:
+                logger.info(
+                    f"No specific scripture references found for topic '{topic}'. Creating a generic entry."
+                )
+                reading_entry = ReadingEntry(
+                    timestamp=datetime.now().isoformat(),
+                    reference=f"Study Guide: {topic}",
+                    duration_seconds=900,  # 15 minutes for a topical study
+                    completed=True,
+                    engagement_level=4,  # Higher engagement level for study guide content
+                )
+
+                reading_request = UserProfileRequest(
+                    operation=ProfileOperationType.RECORD_READING,
+                    user_id=user_id,
+                    reading_entry=reading_entry,
+                )
+
+                reading_response = await self.user_profile_agent.execute(
+                    reading_request
+                )
+
+                if not reading_response.success:
+                    logger.warning(
+                        f"Failed to record topic-based reading: {reading_response.error}"
+                    )
+                else:
+                    logger.info(
+                        f"Recorded topic-based study guide usage for user {user_id}: {topic}"
+                    )
+                    return True
+
+            # Record each reference as a reading entry
+            references_recorded = 0
+            for reference in references:
+                if not reference or len(reference.strip()) == 0:
+                    logger.warning("Skipping empty reference")
+                    continue
+
+                # Create a reading entry for this reference
+                reading_entry = ReadingEntry(
+                    timestamp=datetime.now().isoformat(),
+                    reference=reference,
+                    # Study guides typically represent longer engagement
+                    duration_seconds=600,  # Assume 10 minutes per reference as a default
+                    completed=True,
+                    engagement_level=4,  # Higher engagement level for study guide content
+                )
+
+                # Create a request to record the reading
+                reading_request = UserProfileRequest(
+                    operation=ProfileOperationType.RECORD_READING,
+                    user_id=user_id,
+                    reading_entry=reading_entry,
+                )
+
+                # Execute the request
+                reading_response = await self.user_profile_agent.execute(
+                    reading_request
+                )
+
+                if not reading_response.success:
+                    logger.warning(
+                        f"Failed to record reading for {reference}: {reading_response.error}"
+                    )
+                else:
+                    references_recorded += 1
+
+            if references_recorded > 0:
+                logger.info(
+                    f"Recorded study guide usage for user {user_id}: {references_recorded} references"
+                )
+                # Small delay to ensure Redis operations complete
+                await asyncio.sleep(0.5)
+                return True
+            elif not references:
+                logger.warning(f"No references to record for user {user_id}")
+                return False
+            else:
+                logger.warning(f"Failed to record any references for user {user_id}")
+                return False
+        except Exception as e:
+            logger.error(f"Error recording study guide usage: {e}", exc_info=True)
+            return False
+
     async def cleanup(self):
         """Clean up resources, like closing cache connections."""
         logger.info("Cleaning up StudyGuideAgent resources...")
         if self.guide_cache:
             await self.guide_cache.close()  # This await is correct as CacheManager.close is async
             logger.info("Study guide cache closed.")
-        # No cleanup for scripture_agent as it doesn't have an explicit close/cleanup
+
+        # Clean up UserProfileAgent if initialized
+        if self.user_profile_agent:
+            try:
+                await self.user_profile_agent.cleanup()
+                logger.info("UserProfileAgent cleaned up")
+            except Exception as e:
+                logger.error(f"Error cleaning up UserProfileAgent: {e}")
+
+        # No cleanup for scripture_agent as it should handle its own cleanup
         logger.info("StudyGuideAgent cleanup complete.")

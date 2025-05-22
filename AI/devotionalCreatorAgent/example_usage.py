@@ -132,81 +132,152 @@ async def generate_themed_devotional():
 
 async def generate_personalized_devotional():
     """
-    Generate a devotional personalized for a specific user.
+    Generate a personalized devotional using a user's profile.
+
+    This demonstrates the integration with UserProfileAgent.
     """
     print("\n=== GENERATING PERSONALIZED DEVOTIONAL ===\n")
 
-    # Initialize the agent
-    agent = DevotionalCreatorAgent()
+    # Import UserProfileAgent components (will be ignored if not available)
+    try:
+        from userProfileAgent import (
+            UserProfileAgent,
+            UserProfileRequest,
+            UserPreferences,
+            ReadingEntry,
+            ProfileOperationType,
+            TopicInterest,
+        )
+
+        user_profile_available = True
+    except ImportError:
+        user_profile_available = False
+        print("UserProfileAgent not available, will demonstrate with mock data")
+
+    # Initialize the devotional agent
+    devotional_agent = DevotionalCreatorAgent()
 
     try:
-        # Create user preferences
-        user_preferences = {
-            "denomination": "Anglican",
-            "interests": ["success", "family", "spiritual growth"],
-            "favorite_books": ["Matthew", "Revelations", "Psalms", "Proverbs"],
-            "reading_level": "expert",
-            "devotional_style": "practical",
-        }
+        # Test user ID
+        user_id = "example_user_123"
 
-        # Recent reading history to avoid repetition
-        reading_history = [
-            {
-                "date": (datetime.now().date() - timedelta(days=1)).isoformat(),
-                "title": "God's Faithfulness",
-                "verses": ["Lamentations 3:22-23"],
-            },
-            {
-                "date": (datetime.now().date() - timedelta(days=2)).isoformat(),
-                "title": "The Fruit of the Spirit",
-                "verses": ["Galatians 5:22-23"],
-            },
-        ]
+        # If UserProfileAgent is available, create example profile first
+        if user_profile_available:
+            print("Setting up user profile...")
+            profile_agent = UserProfileAgent()
 
-        # Create a personalized request
+            try:
+                # Create user preferences
+                preferences = UserPreferences(
+                    preferred_translation="ESV",
+                    favorite_books=["Psalms", "Romans", "John"],
+                    topics_of_interest=[
+                        TopicInterest.FAITH,
+                        TopicInterest.PEACE,
+                        TopicInterest.GRACE,
+                    ],
+                    reading_level="intermediate",
+                    content_length_preference="medium",
+                    theological_leaning="reformed",
+                )
+
+                # Update preferences
+                pref_request = UserProfileRequest(
+                    operation=ProfileOperationType.UPDATE_PREFERENCES,
+                    user_id=user_id,
+                    preferences=preferences,
+                )
+
+                pref_response = await profile_agent.execute(pref_request)
+
+                if pref_response.success:
+                    print(f"Created profile with preferences for {user_id}")
+
+                # Add some reading history
+                from datetime import datetime
+
+                entries = [
+                    {
+                        "timestamp": datetime.now().isoformat(),
+                        "reference": "Psalms 23:1-6",
+                        "duration_seconds": 180,
+                        "completed": True,
+                        "engagement_level": 5,
+                    },
+                    {
+                        "timestamp": datetime.now().isoformat(),
+                        "reference": "Romans 8:28-39",
+                        "duration_seconds": 240,
+                        "completed": True,
+                        "engagement_level": 4,
+                    },
+                    {
+                        "timestamp": datetime.now().isoformat(),
+                        "reference": "John 3:16-21",
+                        "duration_seconds": 150,
+                        "completed": True,
+                        "engagement_level": 5,
+                    },
+                ]
+
+                for entry_data in entries:
+                    # Create reading entry and ensure it's properly formatted
+                    entry = ReadingEntry(**entry_data)
+                    history_request = UserProfileRequest(
+                        operation=ProfileOperationType.RECORD_READING,
+                        user_id=user_id,
+                        reading_entry=entry,
+                    )
+
+                    await profile_agent.execute(history_request)
+
+                print(f"Added reading history for {user_id}")
+
+            finally:
+                # Clean up profile agent
+                await profile_agent.cleanup()
+
+        # Create devotional request with user ID
         request = DevotionalRequest(
-            user_preferences=user_preferences,
-            reading_history=reading_history,
-            preferred_translation="KJV",
-            length="long",
-            include_prayer=True,
-            include_reflection_questions=True,
+            user_id=user_id,  # The key integration point - passing the user ID
+            # Note: not setting other parameters so they can be derived from user profile
         )
 
         # Execute the request and print the response
-        response = await agent.execute(request)
+        print("\nGenerating personalized devotional based on user profile...")
+        response = await devotional_agent.execute(request)
+
+        if response.success:
+            print(f"Title: {response.title}")
+            print(f"Date: {response.date}")
+            print("\nScripture References:")
+            for ref in response.scripture_references:
+                print(
+                    f"- {ref}: {response.scripture_text.get(ref, '[Text not available]')}"
+                )
+
+            print("\nReflection:")
+            print(response.reflection)
+
+            if response.prayer:
+                print("\nPrayer:")
+                print(response.prayer)
+
+            if response.reflection_questions:
+                print("\nReflection Questions:")
+                for question in response.reflection_questions:
+                    print(f"- {question}")
+
+            print(
+                "\nEstimated Reading Time:",
+                f"{response.estimated_reading_time} minutes",
+            )
+        else:
+            print("Error generating personalized devotional:", response.error)
+
     finally:
         # Clean up resources
-        await agent.cleanup()
-
-    if response.success:
-        print(f"Title: {response.title}")
-        print(f"Date: {response.date}")
-
-        print("\nScripture References:")
-        for ref in response.scripture_references:
-            print(
-                f"- {ref}: {response.scripture_text.get(ref, '[Text not available]')}"
-            )
-
-        print("\nReflection:")
-        print(response.reflection)
-
-        if response.prayer:
-            print("\nPrayer:")
-            print(response.prayer)
-
-        if response.reflection_questions:
-            print("\nReflection Questions:")
-            for question in response.reflection_questions:
-                print(f"- {question}")
-
-        print("\nApplication:")
-        print(response.application)
-
-        print("\nEstimated Reading Time:", f"{response.estimated_reading_time} minutes")
-    else:
-        print("Error generating devotional:", response.error)
+        await devotional_agent.cleanup()
 
 
 async def generate_verse_of_the_day():
@@ -326,11 +397,12 @@ async def main():
     """
     Run the example functions.
     """
-    # Uncomment functions to run them
+    # Run all examples including the new personalized one
     await generate_simple_devotional()
     await generate_themed_devotional()
+    await generate_personalized_devotional()
     await get_verse_of_the_day()
-    await demonstrate_special_day_detection()
+    await demonstrate_special_day_detection()  # Comment out for brevity
 
 
 if __name__ == "__main__":

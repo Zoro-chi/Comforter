@@ -19,6 +19,8 @@ import asyncpg
 import numpy as np
 from pydantic import Field, BaseModel
 from dotenv import load_dotenv
+from datetime import datetime
+from datetime import datetime
 
 # Add the parent directory to sys.path to import the baseAgent module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -37,6 +39,21 @@ except ImportError:
 
 # Import base agent classes
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
+
+# Import user profile agent for personalization if available
+try:
+    from userProfileAgent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        UserProfileResponse,
+        ProfileOperationType,
+        UserPreferences,
+        ReadingEntry,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
 
 # Configure logging specific to this agent
 logger = logging.getLogger("agent.scripture_search")
@@ -85,6 +102,9 @@ class ScriptureSearchRequest(AgentRequest):
 
     # Search parameters (to be populated during preprocessing)
     search_params: Optional[SearchParameters] = None
+
+    # User identification for personalization
+    user_id: Optional[str] = None  # User ID for fetching profile data
 
     # User preferences that might affect search results
     user_preferences: Dict[str, Any] = Field(
@@ -200,6 +220,15 @@ class ScriptureSearchAgent(BaseAgent):
         # Initialize embedding model (will be used for vector search)
         self._init_embedding_model()
 
+        # Initialize user profile agent if available
+        self.user_profile_agent = None
+        if USER_PROFILE_AGENT_AVAILABLE:
+            try:
+                self.user_profile_agent = UserProfileAgent(config=self.config)
+                self.logger.info("Successfully initialized UserProfileAgent")
+            except Exception as e:
+                self.logger.error(f"Failed to initialize UserProfileAgent: {e}")
+
         # Initialize Redis cache manager with proper namespace
         self.cache_manager = CacheManager(
             namespace="scripture_search", default_ttl=86400 * 7
@@ -285,6 +314,26 @@ class ScriptureSearchAgent(BaseAgent):
             await self.db_pool.close()
             logger.info("Disconnected from PostgreSQL database")
 
+    async def cleanup(self):
+        """Clean up resources, including database connections and agents."""
+        logger.info("Cleaning up ScriptureSearchAgent resources...")
+
+        # Clean up database connection
+        if self.db_pool:
+            await self.db_pool.close()
+            logger.info("Database pool closed")
+
+        # Clean up user profile agent if it exists
+        if self.user_profile_agent:
+            try:
+                await self.user_profile_agent.cleanup()
+                logger.info("UserProfileAgent cleaned up")
+            except Exception as e:
+                logger.error(f"Error cleaning up UserProfileAgent: {e}")
+
+        # Clean up any other resources
+        logger.info("ScriptureSearchAgent cleanup complete")
+
     async def __aenter__(self):
         """Support for async context manager."""
         await self.connect()
@@ -292,7 +341,7 @@ class ScriptureSearchAgent(BaseAgent):
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         """Cleanup resources when exiting async context manager."""
-        await self.disconnect()
+        await self.cleanup()
 
     async def validate_request(self, request: ScriptureSearchRequest) -> bool:
         """
@@ -1139,10 +1188,14 @@ class ScriptureSearchAgent(BaseAgent):
         Returns:
             The search response with matching verses
         """
-        # Apply rate limiting for intensive searches if configured
+        # Apply rate limiting for intensive searches if configured (unless disabled)
+        disable_rate_limiting = self.config.get("disable_rate_limiting", False)
         user_id = request.user_id or "anonymous"
-        if self.search_rate_limiter and not self.search_rate_limiter.check_rate_limit(
-            user_id
+
+        if (
+            not disable_rate_limiting
+            and self.search_rate_limiter
+            and not self.search_rate_limiter.check_rate_limit(user_id)
         ):
             logger.warning(f"Rate limit exceeded for user {user_id}")
             return ScriptureSearchResponse(
@@ -1159,6 +1212,37 @@ class ScriptureSearchAgent(BaseAgent):
 
         # Use the search parameters from preprocessing
         params = request.search_params
+
+        # Get user profile data for personalization if user_id is provided
+        user_profile_data = None
+        if (
+            request.user_id
+            and request.user_id != "anonymous"
+            and self.user_profile_agent
+        ):
+            user_profile_data = await self._fetch_user_profile_data(request.user_id)
+
+            # Apply personalization based on user preferences
+            if user_profile_data and user_profile_data.get("preferences"):
+                preferences = user_profile_data["preferences"]
+
+                # Use preferred translation if user has one and hasn't explicitly specified one
+                if not params.translation and preferences.get("preferred_translation"):
+                    params.translation = preferences["preferred_translation"]
+                    logger.info(
+                        f"Using user's preferred translation: {params.translation}"
+                    )
+
+                # If this is a general search, consider boosting results from favorite books
+                if (
+                    preferences.get("favorite_books")
+                    and not params.book
+                    and params.keywords
+                ):
+                    logger.info("User has favorite books, will boost relevant results")
+                    request.user_preferences["favorite_books"] = preferences.get(
+                        "favorite_books"
+                    )
 
         # Check cache for the entire request if enabled
         # Use JSON string representation for hashing instead of direct frozenset
@@ -1296,6 +1380,21 @@ class ScriptureSearchAgent(BaseAgent):
         if verses and hasattr(self, "cache"):
             self.cache.set(cache_key, response.dict())
 
+        # Record the search and viewing of scripture in the user profile
+        if (
+            request.user_id
+            and request.user_id != "anonymous"
+            and self.user_profile_agent
+            and verses
+        ):
+            # Record only the top result to avoid overwhelming the history
+            top_verse = verses[0]
+            await self._record_scripture_reading(
+                user_id=request.user_id,
+                verse_reference=top_verse["reference"],
+                translation=top_verse["translation"],
+            )
+
         return response
 
     async def postprocess(
@@ -1319,3 +1418,102 @@ class ScriptureSearchAgent(BaseAgent):
         # - Add explanatory content for search results
 
         return response
+
+    async def _fetch_user_profile_data(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetch user profile data for search personalization.
+
+        Args:
+            user_id: The ID of the user to fetch profile data for
+
+        Returns:
+            Dictionary containing user preferences and reading history, or None if unavailable
+        """
+        if not self.user_profile_agent or not USER_PROFILE_AGENT_AVAILABLE:
+            self.logger.warning("UserProfileAgent not available for personalization")
+            return None
+
+        try:
+            # Create request to get user profile
+            profile_request = UserProfileRequest(
+                operation=ProfileOperationType.GET_PROFILE, user_id=user_id
+            )
+
+            # Execute the request
+            profile_response = await self.user_profile_agent.execute(profile_request)
+
+            if not profile_response.success:
+                self.logger.warning(
+                    f"Failed to get user profile: {profile_response.error}"
+                )
+                return None
+
+            # Return combined profile data
+            return {
+                "preferences": (
+                    profile_response.preferences.model_dump()
+                    if profile_response.preferences
+                    else {}
+                ),
+                "reading_history": (
+                    profile_response.reading_history.model_dump()
+                    if profile_response.reading_history
+                    else {}
+                ),
+                "stats": profile_response.stats if profile_response.stats else {},
+            }
+        except Exception as e:
+            self.logger.error(f"Error fetching user profile data: {e}")
+            return None
+
+    async def _record_scripture_reading(
+        self, user_id: str, verse_reference: str, translation: str = "KJV"
+    ) -> bool:
+        """
+        Record a scripture reading in the user's profile.
+
+        Args:
+            user_id: The ID of the user
+            verse_reference: The reference that was read (e.g., "John 3:16")
+            translation: The translation that was used
+
+        Returns:
+            True if recording was successful, False otherwise
+        """
+        if not self.user_profile_agent or not USER_PROFILE_AGENT_AVAILABLE:
+            self.logger.warning("UserProfileAgent not available for recording reading")
+            return False
+
+        try:
+            # Create reading entry
+            now = datetime.now().isoformat()
+            reading_entry = ReadingEntry(
+                timestamp=now,
+                reference=verse_reference,
+                duration_seconds=None,  # We don't track duration for search
+                completed=True,
+            )
+
+            # Create request to record reading
+            reading_request = UserProfileRequest(
+                operation=ProfileOperationType.RECORD_READING,
+                user_id=user_id,
+                reading_entry=reading_entry,
+            )
+
+            # Execute the request
+            reading_response = await self.user_profile_agent.execute(reading_request)
+
+            if not reading_response.success:
+                self.logger.warning(
+                    f"Failed to record reading: {reading_response.error}"
+                )
+                return False
+
+            self.logger.info(
+                f"Recorded scripture reading for user {user_id}: {verse_reference}"
+            )
+            return True
+        except Exception as e:
+            self.logger.error(f"Error recording scripture reading: {e}")
+            return False

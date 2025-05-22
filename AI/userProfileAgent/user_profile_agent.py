@@ -526,10 +526,16 @@ class UserProfileAgent(BaseAgent):
         """
         # Get reading history from Redis
         history_key = f"user:{user_id}:reading_history"
+        logger.info(f"Fetching reading history with key: {history_key}")
         history_data = self.history_cache.get(history_key)
 
         if not history_data:
+            logger.warning(f"No reading history found for user {user_id}")
             return ReadingHistory()
+
+        logger.info(
+            f"Found reading history data with {len(history_data.get('entries', []))} entries"
+        )
 
         # Convert Redis data to ReadingHistory model
         reading_history = ReadingHistory(**history_data)

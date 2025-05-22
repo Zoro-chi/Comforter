@@ -46,11 +46,26 @@ try:
         ScriptureSearchAgent,
         ScriptureSearchRequest,
         ScriptureSearchResponse,
+        SearchParameters,
     )
 
     SCRIPTURE_AGENT_AVAILABLE = True
 except ImportError:
     SCRIPTURE_AGENT_AVAILABLE = False
+
+# Import user profile agent for personalization
+try:
+    from userProfileAgent import (
+        UserProfileAgent,
+        UserProfileRequest,
+        UserProfileResponse,
+        ProfileOperationType,
+        UserPreferences,
+    )
+
+    USER_PROFILE_AGENT_AVAILABLE = True
+except ImportError:
+    USER_PROFILE_AGENT_AVAILABLE = False
 
 # Import LLM client
 import groq
@@ -92,7 +107,8 @@ class DevotionalTheme(BaseModel):
 class DevotionalRequest(AgentRequest):
     """Request model for the DevotionalCreatorAgent"""
 
-    # User preferences and context
+    # User identification and preferences
+    user_id: Optional[str] = None  # User ID for fetching profile data
     user_preferences: Dict[str, Any] = Field(
         default_factory=dict, description="User preferences for personalization"
     )
@@ -225,6 +241,15 @@ class DevotionalCreatorAgent(BaseAgent):
             except Exception as e:
                 self.logger.error(f"Failed to initialize CommentaryAgent: {e}")
 
+        # Initialize user profile agent if available
+        self.user_profile_agent = None
+        if USER_PROFILE_AGENT_AVAILABLE:
+            try:
+                self.user_profile_agent = UserProfileAgent(config=self.config)
+                self.logger.info("Successfully initialized UserProfileAgent")
+            except Exception as e:
+                self.logger.error(f"Failed to initialize UserProfileAgent: {e}")
+
     async def process(self, request: AgentRequest) -> AgentResponse:
         """
         Process a devotional creation request and generate response.
@@ -259,6 +284,83 @@ class DevotionalCreatorAgent(BaseAgent):
         response = DevotionalResponse()
 
         try:
+            # Check if we have a user_id in the request and can fetch profile data
+            user_id = request.user_id or request.user_preferences.get("user_id", None)
+
+            # Enhance request with user profile data if available
+            if user_id and USER_PROFILE_AGENT_AVAILABLE and self.user_profile_agent:
+                self.logger.info(f"Fetching user profile data for user_id: {user_id}")
+                profile_data = await self._fetch_user_profile_data(user_id)
+
+                # Enhance request with user preferences
+                if profile_data["preferences"]:
+                    # Get preferred translation
+                    if (
+                        not request.preferred_translation
+                        and profile_data["preferences"].preferred_translation
+                    ):
+                        request.preferred_translation = profile_data[
+                            "preferences"
+                        ].preferred_translation
+                        self.logger.info(
+                            f"Using user's preferred translation: {request.preferred_translation}"
+                        )
+
+                    # Add topics of interest to user preferences for theme generation
+                    if profile_data["topics_of_interest"]:
+                        interests = [
+                            topic for topic in profile_data["topics_of_interest"]
+                        ]
+                        request.user_preferences["interests"] = interests
+                        self.logger.info(f"Added user topics of interest: {interests}")
+
+                    # Add theological leaning if available
+                    if profile_data["preferences"].theological_leaning:
+                        request.user_preferences["denomination"] = profile_data[
+                            "preferences"
+                        ].theological_leaning
+                        self.logger.info(
+                            f"Added user theological leaning: {profile_data['preferences'].theological_leaning}"
+                        )
+
+                    # Add content length preference if available
+                    if profile_data["preferences"].content_length_preference:
+                        if not request.length:  # Only override if not explicitly set
+                            request.length = profile_data[
+                                "preferences"
+                            ].content_length_preference
+                            self.logger.info(
+                                f"Using user's content length preference: {request.length}"
+                            )
+
+                # Add reading history for theme diversity
+                if (
+                    profile_data["reading_history"]
+                    and profile_data["reading_history"].entries
+                ):
+                    recent_references = []
+                    for entry in profile_data["reading_history"].entries[
+                        :10
+                    ]:  # Last 10 readings
+                        recent_references.append(entry.reference)
+
+                    # Add to request
+                    if not request.reading_history:
+                        request.reading_history = []
+                    request.reading_history.extend(recent_references)
+                    self.logger.info(
+                        f"Added {len(recent_references)} recent readings to avoid repetition"
+                    )
+
+                # Add favorite books to potentially tailor devotional
+                if profile_data["most_read_books"]:
+                    request.user_preferences["favorite_books"] = profile_data[
+                        "most_read_books"
+                    ][:5]
+                    self.logger.info(
+                        f"Added user's favorite books: {request.user_preferences['favorite_books']}"
+                    )
+
             # 1. Determine devotional theme based on request or generate one
             theme = await self._determine_theme(request)
 
@@ -274,6 +376,10 @@ class DevotionalCreatorAgent(BaseAgent):
             response = self._format_response(
                 devotional_content, scripture_data, request
             )
+
+            # Record this devotional in user's reading history if user_id is available
+            if user_id and USER_PROFILE_AGENT_AVAILABLE and self.user_profile_agent:
+                await self._record_devotional_reading(user_id, response)
 
         except Exception as e:
             self.logger.error(f"Error generating devotional: {str(e)}")
@@ -376,9 +482,22 @@ class DevotionalCreatorAgent(BaseAgent):
                 # Ensure DB connection
                 await self.scripture_agent.connect()
 
-                # Search for the verse
+                # Instead of creating a ScriptureSearchRequest, use get_verses_by_reference directly
+                # This is more reliable for specific verse references
+                verses = await self.scripture_agent.get_verses_by_reference(
+                    verse_reference, translation
+                )
+
+                if verses and len(verses) > 0:
+                    verse_text = verses[0]["text"]
+                    # Cache the result
+                    self.verse_cache.set(cache_key, verse_text)
+                    return verse_text
+
+                # If direct method fails, try the standard search approach
                 search_request = ScriptureSearchRequest(
-                    reference=verse_reference,
+                    query=verse_reference,  # Use the reference as the query
+                    search_params=SearchParameters(translation=translation),
                     user_preferences={"preferred_translation": translation},
                 )
 
@@ -451,9 +570,11 @@ class DevotionalCreatorAgent(BaseAgent):
             try:
                 self.logger.info(f"Using CommentaryAgent for verse commentary")
 
+                # Include the actual verse text to avoid ScriptureSearchAgent issues
                 # Create commentary request
                 commentary_request = CommentaryRequest(
                     verse_reference=verse_reference,
+                    verse_text=verse_text,  # Include the verse text we already fetched
                     commentary_type="complete",  # Use "complete" which is a valid type
                     user_preferences={},  # Could customize here if needed
                 )
@@ -980,6 +1101,125 @@ Format your response as a JSON object with the following structure:
 
         return response
 
+    async def _fetch_user_profile_data(self, user_id: str) -> Dict[str, Any]:
+        """
+        Fetch user profile data from UserProfileAgent for personalization.
+
+        Args:
+            user_id: The user's ID
+
+        Returns:
+            Dictionary containing user preferences and reading history
+        """
+        profile_data = {
+            "preferences": None,
+            "reading_history": None,
+            "most_read_books": [],
+            "topics_of_interest": [],
+        }
+
+        if not self.user_profile_agent or not USER_PROFILE_AGENT_AVAILABLE:
+            self.logger.info("UserProfileAgent not available, using default profile")
+            return profile_data
+
+        try:
+            # Request complete user profile
+            profile_request = UserProfileRequest(
+                operation=ProfileOperationType.GET_PROFILE, user_id=user_id
+            )
+
+            profile_response = await self.user_profile_agent.execute(profile_request)
+
+            if profile_response.success:
+                # Store preferences
+                profile_data["preferences"] = profile_response.preferences
+
+                # Extract reading history
+                if profile_response.reading_history:
+                    profile_data["reading_history"] = profile_response.reading_history
+
+                # Get most read books from stats
+                if (
+                    profile_response.stats
+                    and "most_read_books" in profile_response.stats
+                ):
+                    profile_data["most_read_books"] = list(
+                        profile_response.stats["most_read_books"].keys()
+                    )
+
+                # Extract topics of interest from preferences
+                if (
+                    profile_response.preferences
+                    and profile_response.preferences.topics_of_interest
+                ):
+                    profile_data["topics_of_interest"] = (
+                        profile_response.preferences.topics_of_interest
+                    )
+
+                self.logger.info(f"Successfully fetched user profile for {user_id}")
+            else:
+                self.logger.warning(
+                    f"Failed to fetch user profile: {profile_response.error}"
+                )
+
+        except Exception as e:
+            self.logger.error(f"Error fetching user profile: {str(e)}")
+
+        return profile_data
+
+    async def _record_devotional_reading(
+        self, user_id: str, devotional: DevotionalResponse
+    ) -> None:
+        """
+        Record a devotional reading in the user's history.
+
+        Args:
+            user_id: The user's ID
+            devotional: The devotional that was read
+        """
+        if not self.user_profile_agent or not USER_PROFILE_AGENT_AVAILABLE:
+            return
+
+        try:
+            # Create a reading entry for each scripture reference in the devotional
+            for reference in devotional.scripture_references:
+                # Basic duration estimate: 1 minute per verse + time for reflection
+                estimated_duration = (
+                    60 * len(devotional.scripture_references) + 120
+                )  # seconds
+
+                # Create reading entry
+                from datetime import datetime
+
+                reading_entry = {
+                    "timestamp": datetime.now().isoformat(),
+                    "reference": reference,
+                    "duration_seconds": estimated_duration,
+                    "completed": True,
+                    "engagement_level": 4,  # Assume good engagement (4 out of 5)
+                }
+
+                # Create request to record reading
+                request = UserProfileRequest(
+                    operation=ProfileOperationType.RECORD_READING,
+                    user_id=user_id,
+                    reading_entry=reading_entry,
+                )
+
+                # Execute request
+                response = await self.user_profile_agent.execute(request)
+
+                if response.success:
+                    self.logger.info(
+                        f"Recorded devotional reading of {reference} for user {user_id}"
+                    )
+                else:
+                    self.logger.warning(f"Failed to record reading: {response.error}")
+
+        except Exception as e:
+            self.logger.error(f"Error recording devotional reading: {str(e)}")
+            # Don't raise exception - this is a non-critical operation
+
     async def cleanup(self):
         """Close all resources used by the agent."""
         try:
@@ -1013,6 +1253,11 @@ Format your response as a JSON object with the following structure:
             if self.commentary_agent:
                 await self.commentary_agent.cleanup()
                 self.logger.info("Cleaned up commentary agent")
+
+            # Close user profile agent if initialized
+            if self.user_profile_agent:
+                await self.user_profile_agent.cleanup()
+                self.logger.info("Cleaned up user profile agent")
 
             if hasattr(self, "llm_rate_limiter"):
                 await self.llm_rate_limiter.close()
