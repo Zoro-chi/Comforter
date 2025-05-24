@@ -87,7 +87,7 @@ async def create_and_update_profile():
 
         # Now update some preferences
         updated_preferences = UserPreferences(
-            preferred_translation="ESV",  # Change translation preference
+            preferred_translation="KJV",  # Change translation preference
             topics_of_interest=[
                 TopicInterest.FAITH,
                 TopicInterest.HOPE,

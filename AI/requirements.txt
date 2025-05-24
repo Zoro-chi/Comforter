@@ -25,10 +25,12 @@ python-dotenv>=1.1.0  # Environment variable management
 httpx>=0.28.0  # Modern HTTP client
 httpcore>=1.0.0  # Required by httpx
 anyio>=4.9.0  # Asynchronous I/O library (critical for async compatibility)
+aiohttp>=3.8.0  # Async HTTP client for WebSearchAgent
 tenacity>=9.0.0  # Retry logic for API calls
 loguru>=0.7.0  # Enhanced logging
 holidays 
 python-dateutil
+duckduckgo-search
 
 # Testing
 pytest>=8.3.0

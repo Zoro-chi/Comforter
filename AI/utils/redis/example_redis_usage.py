@@ -103,9 +103,9 @@ async def example_caching():
     scripture_data = {
         "reference": "John 3:16",
         "text": "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.",
-        "translation": "ESV",
+        "translation": "KJV",
     }
-    success = scripture_cache.set("john-3-16-esv", scripture_data)
+    success = scripture_cache.set("john-3-16-kjv", scripture_data)
     logger.info(f"Cached scripture: {success}")
 
     # Cache search results
@@ -118,7 +118,7 @@ async def example_caching():
     logger.info(f"Cached search results: {success}")
 
     # Retrieve from cache
-    cached_scripture = scripture_cache.get("john-3-16-esv")
+    cached_scripture = scripture_cache.get("john-3-16-kjv")
     logger.info(f"Retrieved cached scripture: {cached_scripture is not None}")
 
     if cached_scripture:

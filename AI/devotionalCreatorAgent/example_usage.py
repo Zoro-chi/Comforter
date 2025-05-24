@@ -169,7 +169,7 @@ async def generate_personalized_devotional():
             try:
                 # Create user preferences
                 preferences = UserPreferences(
-                    preferred_translation="ESV",
+                    preferred_translation="KJV",
                     favorite_books=["Psalms", "Romans", "John"],
                     topics_of_interest=[
                         TopicInterest.FAITH,

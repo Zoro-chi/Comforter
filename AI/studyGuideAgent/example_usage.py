@@ -55,7 +55,7 @@ async def run_example():
 
             # Create sample user preferences
             preferences = UserPreferences(
-                preferred_translation="ESV",
+                preferred_translation="KJV",
                 favorite_books=["Psalms", "Romans", "John"],
                 topics_of_interest=[
                     TopicInterest.FAITH,
@@ -120,7 +120,7 @@ async def run_example():
     request2 = StudyGuideRequest(
         user_id=test_user_id,
         topic="The Nature of God's Love",
-        preferred_translation="ESV",
+        preferred_translation="KJV",
         audience_level="intermediate",
         guide_length="medium",
         include_historical_context=True,
