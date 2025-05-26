@@ -1,59 +1,76 @@
-(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  chatbotAgent git:(main) ✗ 
-cd /Users/zoro/Desktop/JR/Projects/Comforter/AI/chatbotAgent && python example.py
-2025-05-24 16:57:44,289 - utils.env_loader - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
-=== CHATBOT AGENT EXAMPLES ===
-1. Simple Example
-2. Conversation Example
-3. Web Search Example
-4. Multi-Tool Example
-5. Interactive Session
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  webSearchAgent git:(main) ✗ py test_filtering.py 
+2025-05-26 16:45:17,788 - utils.env_loader - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-26 16:45:17,790 - test_filtering - INFO - Initializing WebSearchAgent for testing...
+2025-05-26 16:45:17,790 - agent.web_search - INFO - Initializing agent: web_search
+2025-05-26 16:45:17,790 - agent.web_search - INFO - DuckDuckGo search provider initialized
+2025-05-26 16:45:17,790 - test_filtering - INFO - ==== Testing query: latest spiritual news May 2025 ====
+2025-05-26 16:45:20,414 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 200
+2025-05-26 16:45:20,418 - agent.web_search - INFO - Pre-filtering: 10 results for query 'latest spiritual news May 2025'
+2025-05-26 16:45:20,419 - agent.web_search - INFO - Insufficient quality results for 'latest spiritual news May 2025', attempting to find Christian-relevant content
+2025-05-26 16:45:20,419 - agent.web_search - INFO - Trying enhanced Christian search: 'latest spiritual news May 2025 christian perspective'
+2025-05-26 16:45:22,564 - primp - INFO - response: https://html.duckduckgo.com/html 200
+2025-05-26 16:45:22,569 - agent.web_search - INFO - Post-filtering: 5 results for query 'latest spiritual news May 2025'
+2025-05-26 16:45:22,573 - test_filtering - INFO - Query success: True
+2025-05-26 16:45:22,573 - test_filtering - INFO - Total results: 5
+2025-05-26 16:45:22,573 - test_filtering - INFO - Sample results:
+2025-05-26 16:45:22,573 - test_filtering - INFO -   1. Spiritual Meanings of Full Moon May 2025 - spiritualwithliza.com
+2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://spiritualwithliza.com/spiritual-meanings-of-full-moon-may-2025/
+2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Key Takeaways. The Flower Moon in May 2025 occurs on May 13th. It is in the sign of Scorpio, emphasi...
 
-Select an example to run (1-5): 5
-2025-05-24 16:57:47,186 - chatbot_example - INFO - Initializing ChatbotAgent...
-2025-05-24 16:57:47,186 - agent.chatbot - INFO - Initializing agent: chatbot
-2025-05-24 16:57:47,250 - agent.chatbot - INFO - Using Groq LLM client
-2025-05-24 16:57:47,251 - agent.chatbot - INFO - Registered tool: scripture_search
-2025-05-24 16:57:47,251 - agent.chatbot - INFO - Registered tool: generate_prayer
-2025-05-24 16:57:47,251 - agent.chatbot - INFO - Registered tool: user_profile
-2025-05-24 16:57:47,251 - agent.chatbot - INFO - Registered tool: web_search
-2025-05-24 16:57:47,251 - agent.chatbot - INFO - ChatbotAgent initialized successfully
+2025-05-26 16:45:22,573 - test_filtering - INFO -   2. Spiritual News: Latest Spiritual Awakening News:- Speaking Tree
+2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://timesofindia.indiatimes.com/speaking-tree
+2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Get all the latest spiritual news, spiritual blogs from experts, spiritual videos, healing news and ...
 
-=== COMFORTER CHATBOT INTERACTIVE SESSION ===
-Type 'exit' or 'quit' to end the session.
+2025-05-26 16:45:22,573 - test_filtering - INFO -   3. May 2025 Bible News Roundup | Bible Gateway News & Knowledge
+2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://www.biblegateway.com/learn/news/may-2025-bible-news/
+2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Your source for all the latest Bible-related and Bible-adjacent news from the month of May 2025 — fr...
 
-You: Why do i feel bitter and regret? How can i do better?
-2025-05-24 16:58:30,905 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
-2025-05-24 16:58:34,602 - agent.scripture_search - INFO - Loaded local environment variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
-2025-05-24 16:58:34,604 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
-2025-05-24 16:58:34,629 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
-2025-05-24 16:58:34,633 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
-2025-05-24 16:58:34,634 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
-2025-05-24 16:58:34,676 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
-2025-05-24 16:58:34,676 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
-2025-05-24 16:58:39,534 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
-2025-05-24 16:58:39,534 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
-2025-05-24 16:58:39,534 - agent.user_profile - INFO - UserProfileAgent initialized
-2025-05-24 16:58:39,534 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
-2025-05-24 16:58:39,534 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
-2025-05-24 16:58:39,732 - agent.scripture_search - INFO - Connected to PostgreSQL database
-Batches: 100%|██████████████████████████████████████| 1/1 [00:00<00:00,  4.03it/s]
-2025-05-24 16:58:40,121 - httpx - INFO - HTTP Request: POST http://localhost:6333/collections/bible_verses/points/search "HTTP/1.1 200 OK"
-2025-05-24 16:58:41,510 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-26 16:45:22,573 - test_filtering - INFO - ==== Testing query: astrology predictions for Christians ====
+2025-05-26 16:45:24,819 - primp - INFO - response: https://html.duckduckgo.com/html 200
+2025-05-26 16:45:24,823 - agent.web_search - INFO - Pre-filtering: 10 results for query 'astrology predictions for Christians'
+2025-05-26 16:45:24,823 - agent.web_search - INFO - Post-filtering: 4 results for query 'astrology predictions for Christians'
+2025-05-26 16:45:24,825 - test_filtering - INFO - Query success: True
+2025-05-26 16:45:24,825 - test_filtering - INFO - Total results: 4
+2025-05-26 16:45:24,825 - test_filtering - INFO - Sample results:
+2025-05-26 16:45:24,825 - test_filtering - INFO -   1. What does the Bible say about astrology and the zodiac? - GotQuestions.org
+2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://www.gotquestions.org/astrology-Bible.html
+2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: Astrology is the "interpretation" of an assumed influence the stars (and planets) exert on human des...
 
-Comforter: I'm so glad you called the tool! It's clear that God's Word has a lot to say about bitterness. It's interesting to note that bitterness is often linked to falling short of God's grace, being poisoned by sin, and even causing trouble and defilement in our relationships.
+2025-05-26 16:45:24,825 - test_filtering - INFO -   2. What the Bible Says About Astrology - Learn Religions
+2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://www.learnreligions.com/the-bible-says-about-astrology-712793
+2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: The main concern is when Christians look to astrology for advice over God. If Christians look to ast...
 
-It's also important to recognize that bitterness is a personal experience, something that only we can truly understand. The Bible reminds us that our hearts know our own bitterness, and no one else can fully comprehend our pain and sorrow.
+2025-05-26 16:45:24,825 - test_filtering - INFO -   3. Faith vs. Stars: Christianity's Perspective on Astrology
+2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://thankyouforpraying.com/christianity-and-astrology/
+2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: Understand the relationship between Christianity and astrology from a biblical perspective. Learn wh...
 
-So, what can you do to overcome bitterness and regret? Here are a few suggestions:
+2025-05-26 16:45:24,825 - test_filtering - INFO - ==== Testing query: Dead Sea Scrolls latest research ====
+2025-05-26 16:45:25,944 - primp - INFO - response: https://html.duckduckgo.com/html 202
+2025-05-26 16:45:25,945 - duckduckgo_search.DDGS - INFO - Error to search using html backend: https://html.duckduckgo.com/html 202 Ratelimit
+2025-05-26 16:45:27,866 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 202
+2025-05-26 16:45:27,866 - duckduckgo_search.DDGS - INFO - Error to search using lite backend: https://lite.duckduckgo.com/lite/ 202 Ratelimit
+2025-05-26 16:45:27,867 - agent.web_search - ERROR - Error in DuckDuckGo search: https://lite.duckduckgo.com/lite/ 202 Ratelimit
+2025-05-26 16:45:27,867 - test_filtering - INFO - Query success: False
+2025-05-26 16:45:27,867 - test_filtering - INFO - Total results: 0
+2025-05-26 16:45:27,867 - test_filtering - INFO - No results found.
+2025-05-26 16:45:27,867 - test_filtering - INFO - ==== Testing query: meditation techniques for peace ====
+2025-05-26 16:45:29,882 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 200
+2025-05-26 16:45:29,887 - agent.web_search - INFO - Pre-filtering: 10 results for query 'meditation techniques for peace'
+2025-05-26 16:45:29,887 - agent.web_search - INFO - Post-filtering: 10 results for query 'meditation techniques for peace'
+2025-05-26 16:45:29,890 - test_filtering - INFO - Query success: True
+2025-05-26 16:45:29,890 - test_filtering - INFO - Total results: 10
+2025-05-26 16:45:29,890 - test_filtering - INFO - Sample results:
+2025-05-26 16:45:29,890 - test_filtering - INFO -   1. Meditation Techniques: The Ultimate Beginner's Guide | TM
+2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://www.tm.org/en-us/blog/meditation-techniques
+2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: Meditation techniques and breathing practices have gained immense popularity in recent times, but th...
 
-1. Bring it to God: Share your feelings with God, and ask Him to help you work through them. He is a God who is near to the brokenhearted and saves the crushed in spirit (Psalm 34:18).
-2. Seek forgiveness: If you've been hurt by someone else, seek forgiveness and release. Holding onto bitterness can keep you stuck in the past and prevent you from moving forward.
-3. Practice gratitude: Focus on the good things in your life, no matter how small they may seem. Gratitude can help shift your perspective and replace bitterness with joy.
-4. Seek support: Surround yourself with people who care about you and can offer support and encouragement.
-5. Forgive yourself: If you're feeling regretful about something in your past, try to forgive yourself and let go of the guilt. Remember that God is a God of second chances and redemption.
+2025-05-26 16:45:29,890 - test_filtering - INFO -   2. Meditation Techniques: A Beginner's Guide to The 8 Best Practi...
+2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://www.thetappingsolution.com/blog/meditation-techniques/
+2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: Discover 8 powerful meditation techniques for beginners and learn how EFT Tapping can help you achie...
 
-Remember, overcoming bitterness and regret takes time and effort, but it's possible with God's help. Keep seeking Him, and He will guide you through the process.
+2025-05-26 16:45:29,890 - test_filtering - INFO -   3. 10+ Best Meditation Techniques for Beginners - PositivePsychology.com
+2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://positivepsychology.com/meditation-techniques-beginners/
+2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: The Transcendental Meditation Technique. Transcendental meditation is used to integrate conscious be...
 
-Would you like me to generate a prayer for you based on these principles?
-
-You: 
+2025-05-26 16:45:29,890 - test_filtering - INFO - Testing completed.
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  webSearchAgent git:(main) ✗ 

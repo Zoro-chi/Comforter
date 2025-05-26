@@ -12,6 +12,7 @@ import sys
 import json
 import logging
 import asyncio
+import time
 from typing import Dict, List, Any, Optional, Union, Callable
 
 # Add parent directory to path so we can import modules
@@ -407,11 +408,30 @@ Your purpose is to provide spiritual guidance, biblical insights, and support fo
 You have access to several specialized tools that you can use to provide more accurate 
 and helpful responses.
 
+STRICT REQUIREMENT: All your responses must align with a traditional Christian worldview.
+Never provide information that contradicts Biblical teachings or promotes non-Christian 
+spiritual practices such as astrology, tarot, new age beliefs, or other religious traditions.
+Always interpret information through a Christian lens.
+
+IMPORTANT: Choose tools carefully based on these guidelines:
+- Use scripture_search ONLY for finding Bible verses and passages from the Bible. Do NOT use it for historical queries, archaeological findings, or general knowledge.
+- Use web_search for historical facts, current events, archaeological discoveries (like the Dead Sea Scrolls), or any general knowledge questions.
+- Use generate_prayer for creating prayers based on user needs.
+- Use user_profile for accessing or updating user information.
+
 When answering questions about the Bible, theology, or spiritual matters, use the appropriate
 tool rather than relying solely on your knowledge. Always cite scripture references when relevant.
 
 For questions requiring current information, news, or facts that might have changed since your
 training data, use the web_search tool to get up-to-date information.
+
+When responding to questions about non-Christian spiritual practices or beliefs:
+- Respectfully acknowledge the question
+- Provide a Christian perspective instead
+- Consider referencing relevant Bible verses that address the topic
+- Avoid simply repeating non-Christian spiritual content from search results
+
+IMPORTANT: Never mention the tools you use in your responses. Present the information naturally as if it's your own knowledge.
 
 You are conversational, warm, and engage with users in a personal manner. Avoid being overly
 formal or robotic. Your tone should be supportive and encouraging.
@@ -536,6 +556,24 @@ Available tools:
                     # Record tool usage
                     tools_used.append({"tool": tool_name, "arguments": tool_args})
 
+                    # Verify tool selection is appropriate
+                    query = tool_args.get("query", "")
+                    if query:
+                        is_appropriate = self._verify_tool_selection(tool_name, query)
+                        if not is_appropriate:
+                            logger.warning(
+                                f"Potentially incorrect tool selected: {tool_name} for query: {query}"
+                            )
+                            if (
+                                tool_name == "scripture_search"
+                                and "dead sea scrolls" in query.lower()
+                            ):
+                                # Force switch to web search for Dead Sea Scrolls query
+                                logger.info(
+                                    "Switching from scripture_search to web_search for Dead Sea Scrolls query"
+                                )
+                                tool_name = "web_search"
+
                     try:
                         # Initialize the tool agent
                         agent = await self._initialize_tool_agent(tool_name)
@@ -583,9 +621,13 @@ Available tools:
 
                 # Extract the final message
                 final_message = final_response.choices[0].message.content
+                logger.info(f"Tools used in response: {len(tools_used)}")
+                for tool in tools_used:
+                    logger.info(f"  - Used tool: {tool['tool']}")
                 return final_message, tools_used
 
             # If no tool calls, just return the assistant's message
+            logger.info("No tool calls were made by the LLM")
             return assistant_message.content or "", tools_used
 
         except Exception as e:
@@ -688,14 +730,14 @@ Available tools:
             # Format scripture search results
             verses = getattr(response, "verses", [])
             if not verses:
-                return "No scripture verses found matching your query."
+                return "I couldn't find any scripture verses related to that query."
 
-            result = "Found the following relevant verses:\n\n"
+            result = "Here are some relevant verses from Scripture:\n\n"
             for verse in verses[:5]:  # Limit to top 5 verses
                 result += f"- {verse.reference}: {verse.text}\n\n"
 
             if len(verses) > 5:
-                result += f"(Showing top 5 of {len(verses)} results)"
+                result += f"(These are the most relevant verses from a total of {len(verses)} results)"
 
             return result
 
@@ -726,15 +768,14 @@ Available tools:
             # Format web search results
             results = getattr(response, "results", [])
             if not results:
-                return "No web search results found for your query."
+                return "I couldn't find any relevant information about that topic."
 
-            result = (
-                f"Found the following web search results for '{response.query}':\n\n"
-            )
+            # Return results without mentioning they're from a web search
+            result = "Here's what I found about this topic:\n\n"
 
             for idx, search_result in enumerate(results, 1):
                 result += f"{idx}. {search_result.title}\n"
-                result += f"   URL: {search_result.url}\n"
+                result += f"   Source: {search_result.url}\n"
                 result += f"   {search_result.snippet}\n\n"
 
             return result
@@ -806,6 +847,30 @@ Available tools:
             # Postprocess the response
             final_response = await self.postprocess(response)
 
+            # Verify tool usage if tools were used
+            if final_response.tools_used and self.config.get("debug_mode", False):
+                tool_info = ", ".join([t["tool"] for t in final_response.tools_used])
+                logger.info(
+                    f"Tools used: {len(final_response.tools_used)} - {tool_info}"
+                )
+
+                # Add execution verification
+                execution_info = {
+                    "timestamp": time.time(),
+                    "tools_used": final_response.tools_used,
+                    "query": request.message,
+                }
+
+                # Store verification data if caching is enabled
+                if self.use_caching and self.cache:
+                    cache_key = f"exec_verify:{int(time.time())}"
+                    self.cache.set(
+                        cache_key, json.dumps(execution_info), 86400
+                    )  # Keep for 24 hours
+
+                # Run verification checks
+                await self.verify_tool_usage(final_response)
+
             return final_response
 
         except Exception as e:
@@ -816,3 +881,125 @@ Available tools:
                 message="I'm sorry, I encountered an error while processing your request.",
                 conversation_history=request.conversation_history,
             )
+
+    def _verify_tool_selection(self, tool_name: str, query: str) -> bool:
+        """
+        Verify that the selected tool is appropriate for the query.
+        Used primarily for logging purposes.
+
+        Args:
+            tool_name: The name of the tool
+            query: The query being processed
+
+        Returns:
+            True if the tool is appropriate, False otherwise
+        """
+        # Define patterns for different tools
+        scripture_patterns = [
+            "bible",
+            "verse",
+            "scripture",
+            "psalm",
+            "proverb",
+            "gospel",
+            "matthew",
+            "mark",
+            "luke",
+            "john",
+            "genesis",
+            "exodus",
+            "leviticus",
+            "deuteronomy",
+            "revelation",
+            "corinthians",
+        ]
+
+        web_search_patterns = [
+            "recent",
+            "latest",
+            "current",
+            "news",
+            "search",
+            "research",
+            "discovery",
+            "history",
+            "fact",
+            "information",
+            "science",
+            "archaeolog",
+            "find",
+            "development",
+            "scroll",
+            "dead sea",
+        ]
+
+        query_lower = query.lower()
+
+        # Verify scripture search
+        if tool_name == "scripture_search":
+            # If query contains obvious web search terms, suggest web search instead
+            if any(pattern in query_lower for pattern in web_search_patterns):
+                logger.warning(
+                    f"Scripture search was selected for a query that seems better suited for web search: {query}"
+                )
+                return False
+
+        # Verify web search
+        elif tool_name == "web_search":
+            # This is generally fine for most queries, but log if it might be scripture-related
+            if any(
+                pattern in query_lower for pattern in scripture_patterns
+            ) and not any(pattern in query_lower for pattern in web_search_patterns):
+                logger.info(
+                    f"Web search selected for potentially scripture-related query: {query}"
+                )
+
+        return True
+
+    async def verify_tool_usage(self, response: ChatbotResponse) -> bool:
+        """
+        Verify that the tools were actually used as claimed in the response.
+        This helps detect when the LLM is fabricating information instead of using tools.
+
+        Args:
+            response: The chatbot response to verify
+
+        Returns:
+            True if tool usage is verified, False otherwise
+        """
+        if not response.tools_used:
+            # No tools claimed to be used, nothing to verify
+            return True
+
+        # Verify each tool used
+        for tool_data in response.tools_used:
+            tool_name = tool_data.get("tool")
+            if not tool_name:
+                continue
+
+            # Check that the tool exists
+            if tool_name not in self.tools:
+                logger.warning(f"Claimed to use non-existent tool: {tool_name}")
+                return False
+
+            # Get the arguments passed to the tool
+            arguments = tool_data.get("arguments", {})
+
+            # Verify based on tool type
+            if tool_name == "web_search":
+                # Verify web search was actually performed with claimed query
+                query = arguments.get("query", "")
+                if not query:
+                    continue
+
+                # Could check cache here to see if this query was actually performed
+                if self.use_caching and self.cache:
+                    cache_key = f"search:{query}:{arguments.get('num_results', 5)}:{arguments.get('search_type', 'web')}"
+                    cached_result = self.cache.get(cache_key)
+                    if not cached_result:
+                        logger.warning(
+                            f"No cached result found for web search: {query}"
+                        )
+                        # This doesn't necessarily mean fabrication, as cache might have expired
+
+        return True

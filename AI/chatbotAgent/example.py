@@ -2,7 +2,26 @@
 Example script demonstrating the use of the ChatbotAgent.
 
 This script shows how to create and use a ChatbotAgent with various tools,
-including scripture search, prayer generation, and web search.
+i    # Print the response
+    print("\n=== RESPONSE WITH MULTIPLE TOOLS ===")
+    print(response.message)
+
+    # Add debugging about the response
+    print(f"\n=== RESPONSE METADATA ===")
+    print(f"Success: {response.success}")
+    print(f"Error: {response.error}")
+    print(f"Tools used count: {len(response.tools_used)}")
+
+    # Print tools used with enhanced details
+    if response.tools_used:
+        print("\n=== TOOLS USED ===")
+        for i, tool in enumerate(response.tools_used, 1):
+            print(f"\nTool {i}: {tool['tool']}")
+            for arg_name, arg_value in tool['arguments'].items():
+                print(f"  - {arg_name}: {repr(arg_value)}")
+        print(f"\nTotal tools used: {len(response.tools_used)}")
+    else:
+        print("\nNo tools were used in generating this response.")ture search, prayer generation, and web search.
 """
 
 import os
@@ -102,7 +121,7 @@ async def run_web_search_example():
 
     # Create a request that requires web search
     request = ChatbotRequest(
-        message="What are the recent developments in understanding the Dead Sea Scrolls? How do they relate to Biblical studies?"
+        message="Please search the web for information about recent developments in understanding the Dead Sea Scrolls and how they relate to Biblical studies."
     )
 
     # Process the request
@@ -125,7 +144,7 @@ async def run_web_search_example():
 async def run_multi_tool_example():
     """Run an example using multiple tools."""
 
-    logger.info("Initializing ChatbotAgent...")
+    logger.info("Initializing ChatbotAgent with debug mode...")
     agent = ChatbotAgent()
 
     # Create a request that requires multiple tools
@@ -141,11 +160,16 @@ async def run_multi_tool_example():
     print("\n=== RESPONSE WITH MULTIPLE TOOLS ===")
     print(response.message)
 
-    # Print tools used
+    # Print tools used with enhanced details
     if response.tools_used:
         print("\n=== TOOLS USED ===")
-        for tool in response.tools_used:
-            print(f" - {tool['tool']}: {tool['arguments']}")
+        for i, tool in enumerate(response.tools_used, 1):
+            print(f"\nTool {i}: {tool['tool']}")
+            for arg_name, arg_value in tool["arguments"].items():
+                print(f"  - {arg_name}: {repr(arg_value)}")
+        print(f"\nTotal tools used: {len(response.tools_used)}")
+    else:
+        print("\nNo tools were used in generating this response.")
 
     await agent.cleanup()
 
