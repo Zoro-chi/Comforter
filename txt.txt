@@ -1,76 +1,508 @@
-(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  webSearchAgent git:(main) ✗ py test_filtering.py 
-2025-05-26 16:45:17,788 - utils.env_loader - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
-2025-05-26 16:45:17,790 - test_filtering - INFO - Initializing WebSearchAgent for testing...
-2025-05-26 16:45:17,790 - agent.web_search - INFO - Initializing agent: web_search
-2025-05-26 16:45:17,790 - agent.web_search - INFO - DuckDuckGo search provider initialized
-2025-05-26 16:45:17,790 - test_filtering - INFO - ==== Testing query: latest spiritual news May 2025 ====
-2025-05-26 16:45:20,414 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 200
-2025-05-26 16:45:20,418 - agent.web_search - INFO - Pre-filtering: 10 results for query 'latest spiritual news May 2025'
-2025-05-26 16:45:20,419 - agent.web_search - INFO - Insufficient quality results for 'latest spiritual news May 2025', attempting to find Christian-relevant content
-2025-05-26 16:45:20,419 - agent.web_search - INFO - Trying enhanced Christian search: 'latest spiritual news May 2025 christian perspective'
-2025-05-26 16:45:22,564 - primp - INFO - response: https://html.duckduckgo.com/html 200
-2025-05-26 16:45:22,569 - agent.web_search - INFO - Post-filtering: 5 results for query 'latest spiritual news May 2025'
-2025-05-26 16:45:22,573 - test_filtering - INFO - Query success: True
-2025-05-26 16:45:22,573 - test_filtering - INFO - Total results: 5
-2025-05-26 16:45:22,573 - test_filtering - INFO - Sample results:
-2025-05-26 16:45:22,573 - test_filtering - INFO -   1. Spiritual Meanings of Full Moon May 2025 - spiritualwithliza.com
-2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://spiritualwithliza.com/spiritual-meanings-of-full-moon-may-2025/
-2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Key Takeaways. The Flower Moon in May 2025 occurs on May 13th. It is in the sign of Scorpio, emphasi...
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  AI git:(main) ✗ cd /Users/zoro/Des
+ktop/JR/Projects/Comforter/AI/orchestratorAgent && python example.py
+2025-05-28 19:52:04,416 - agent.orchestrator - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+🚀 OrchestratorAgent Example and Testing
+==================================================
+🤖 Initializing OrchestratorAgent...
+2025-05-28 19:52:04,420 - agent.orchestrator - INFO - Initializing agent: orchestrator
+2025-05-28 19:52:04,421 - agent.orchestrator - INFO - Registered 8 agents
+2025-05-28 19:52:04,421 - agent.orchestrator - INFO - OrchestratorAgent initialized successfully
 
-2025-05-26 16:45:22,573 - test_filtering - INFO -   2. Spiritual News: Latest Spiritual Awakening News:- Speaking Tree
-2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://timesofindia.indiatimes.com/speaking-tree
-2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Get all the latest spiritual news, spiritual blogs from experts, spiritual videos, healing news and ...
+============================================================
+🧪 Testing: Scripture Search
+📝 Query: Find verses about peace and comfort
+============================================================
+2025-05-28 19:52:04,421 - agent.orchestrator - INFO - Classified request as RequestType.SCRIPTURE_SEARCH with confidence 0.93
+2025-05-28 19:52:04,421 - agent.orchestrator - INFO - Determined agents to use: ['scripture_search', 'user_profile']
+2025-05-28 19:52:08,996 - agent.scripture_search - INFO - Loaded local environment variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:08,998 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:09,064 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:09,067 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:09,067 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:09,082 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:09,082 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:12,108 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:12,109 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:12,109 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:12,109 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:12,109 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:12,112 - agent.orchestrator - INFO - Executing agent: scripture_search
+2025-05-28 19:52:12,118 - agent.user_profile - INFO - No preferences found for user test_user_1, creating defaults
+2025-05-28 19:52:12,118 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:12,118 - agent.user_profile - WARNING - No reading history found for user test_user_1
+2025-05-28 19:52:12,118 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:12,119 - agent.user_profile - WARNING - No reading history found for user test_user_1
+2025-05-28 19:52:12,119 - agent.scripture_search - INFO - Using user's preferred translation: KJV
+2025-05-28 19:52:12,288 - agent.scripture_search - INFO - Connected to PostgreSQL database
+Batches: 100%|██████████████████████████████████████████████| 1/1 [00:02<00:00,  2.18s/it]
+2025-05-28 19:52:14,567 - httpx - INFO - HTTP Request: POST http://localhost:6333/collections/bible_verses/points/search "HTTP/1.1 200 OK"
+2025-05-28 19:52:14,569 - agent.ScriptureSearchAgent - INFO - Recorded scripture reading for user test_user_1: Psalms 122:8
+2025-05-28 19:52:14,570 - agent.orchestrator - INFO - Agent scripture_search executed successfully
+2025-05-28 19:52:14,570 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:14,570 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:14,570 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:14,570 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:14,570 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:14,571 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:14,571 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:14,571 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:14,571 - agent.orchestrator - INFO - Agent user_profile executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.SCRIPTURE_SEARCH
+📊 Confidence: 0.93
+🤖 Agents Used: ['scripture_search', 'user_profile']
+⏱️  Execution Time: 10.15s
 
-2025-05-26 16:45:22,573 - test_filtering - INFO -   3. May 2025 Bible News Roundup | Bible Gateway News & Knowledge
-2025-05-26 16:45:22,573 - test_filtering - INFO -      URL: https://www.biblegateway.com/learn/news/may-2025-bible-news/
-2025-05-26 16:45:22,573 - test_filtering - INFO -      Snippet: Your source for all the latest Bible-related and Bible-adjacent news from the month of May 2025 — fr...
+📋 Response Preview:
+I found 10 relevant verses:
+**Psalms 122:8**: "For my brethren and companions’ sakes, I will now say, Peace be within thee."
+**Psalms 35:20**: "For they speak not peace: but they devise deceitful matters against them that are quiet in the land."
+**Psalms 120:6**: "My soul hath long dwelt with him th...
 
-2025-05-26 16:45:22,573 - test_filtering - INFO - ==== Testing query: astrology predictions for Christians ====
-2025-05-26 16:45:24,819 - primp - INFO - response: https://html.duckduckgo.com/html 200
-2025-05-26 16:45:24,823 - agent.web_search - INFO - Pre-filtering: 10 results for query 'astrology predictions for Christians'
-2025-05-26 16:45:24,823 - agent.web_search - INFO - Post-filtering: 4 results for query 'astrology predictions for Christians'
-2025-05-26 16:45:24,825 - test_filtering - INFO - Query success: True
-2025-05-26 16:45:24,825 - test_filtering - INFO - Total results: 4
-2025-05-26 16:45:24,825 - test_filtering - INFO - Sample results:
-2025-05-26 16:45:24,825 - test_filtering - INFO -   1. What does the Bible say about astrology and the zodiac? - GotQuestions.org
-2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://www.gotquestions.org/astrology-Bible.html
-2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: Astrology is the "interpretation" of an assumed influence the stars (and planets) exert on human des...
+📖 Scripture References: Psalms 120:6, Psalms 122:8, Psalms 35:20
 
-2025-05-26 16:45:24,825 - test_filtering - INFO -   2. What the Bible Says About Astrology - Learn Religions
-2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://www.learnreligions.com/the-bible-says-about-astrology-712793
-2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: The main concern is when Christians look to astrology for advice over God. If Christians look to ast...
+💡 Follow-up Suggestions:
+   1. Would you like commentary on any of these verses?
+   2. Can I create a devotional based on these passages?
 
-2025-05-26 16:45:24,825 - test_filtering - INFO -   3. Faith vs. Stars: Christianity's Perspective on Astrology
-2025-05-26 16:45:24,825 - test_filtering - INFO -      URL: https://thankyouforpraying.com/christianity-and-astrology/
-2025-05-26 16:45:24,825 - test_filtering - INFO -      Snippet: Understand the relationship between Christianity and astrology from a biblical perspective. Learn wh...
+============================================================
+🧪 Testing: Devotional Creation
+📝 Query: Create a devotional about faith during difficult times
+============================================================
+2025-05-28 19:52:15,575 - agent.orchestrator - INFO - Classified request as RequestType.DEVOTIONAL_CREATION with confidence 0.30
+2025-05-28 19:52:15,576 - agent.orchestrator - INFO - Determined agents to use: ['user_profile', 'devotional_creator']
+2025-05-28 19:52:15,576 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:15,578 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:15,578 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:15,579 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:15,579 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:15,580 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:15,581 - agent.orchestrator - INFO - Agent user_profile executed successfully
+2025-05-28 19:52:15,654 - agent.commentary - INFO - Loaded local environment variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:15,658 - agent.devotional_creator - INFO - Loaded local environment variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:15,661 - agent.devotional_creator - INFO - Initializing agent: devotional_creator
+2025-05-28 19:52:15,714 - agent.devotional_creator - INFO - Initialized VerseOfTheDaySelector
+2025-05-28 19:52:15,714 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:15,732 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:15,735 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:15,735 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:15,736 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:15,736 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:18,278 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:18,278 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:18,278 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:18,278 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:18,278 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:18,278 - agent.devotional_creator - INFO - Successfully initialized ScriptureSearchAgent
+2025-05-28 19:52:18,278 - agent.CommentaryAgent - INFO - Initializing agent: CommentaryAgent
+2025-05-28 19:52:18,285 - agent.commentary - INFO - Using model from environment variable: meta-llama/llama-4-scout-17b-16e-instruct
+2025-05-28 19:52:18,291 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:18,310 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:18,313 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:18,313 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:18,314 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:18,314 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:20,770 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:20,770 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:20,770 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:20,770 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:20,770 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:20,770 - agent.commentary - INFO - Successfully initialized ScriptureSearchAgent for verse retrieval
+2025-05-28 19:52:20,770 - agent.commentary - INFO - CommentaryAgent initialized successfully
+2025-05-28 19:52:20,770 - agent.devotional_creator - INFO - Successfully initialized CommentaryAgent
+2025-05-28 19:52:20,770 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:20,770 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:20,770 - agent.devotional_creator - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:20,770 - agent.orchestrator - INFO - Executing agent: devotional_creator
+2025-05-28 19:52:20,770 - agent.devotional_creator - INFO - Fetching user profile data for user_id: test_user_1
+2025-05-28 19:52:20,772 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:20,772 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:20,773 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:20,773 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:20,773 - agent.user_profile - INFO - Found reading history data with 1 entries
+2025-05-28 19:52:20,774 - agent.devotional_creator - INFO - Successfully fetched user profile for test_user_1
+2025-05-28 19:52:20,774 - agent.devotional_creator - INFO - Added 1 recent readings to avoid repetition
+2025-05-28 19:52:20,774 - agent.devotional_creator - INFO - Added user's favorite books: ['Psalms']
+2025-05-28 19:52:20,931 - agent.scripture_search - INFO - Connected to PostgreSQL database
+2025-05-28 19:52:20,932 - agent.devotional_creator - INFO - Connected to scripture database
+Batches: 100%|██████████████████████████████████████████████| 1/1 [00:00<00:00,  1.59it/s]
+2025-05-28 19:52:21,667 - httpx - INFO - HTTP Request: POST http://localhost:6333/collections/bible_verses/points/search "HTTP/1.1 200 OK"
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+        - Avoid using `tokenizers` before the fork if possible
+        - Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+huggingface/tokenizers: The current process just got forked, after parallelism has already been used. Disabling parallelism to avoid deadlocks...
+To disable this warning, you can either:
+        - Avoid using `tokenizers` before the fork if possible
+        - Explicitly set the environment variable TOKENIZERS_PARALLELISM=(true | false)
+2025-05-28 19:52:23,629 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:23,644 - agent.devotional_creator - INFO - Cached devotional content: The Power of Faith: Hearing, Believing, and Living
+2025-05-28 19:52:23,647 - agent.devotional_creator - INFO - Recorded devotional reading of Hebrews 11:1 for user test_user_1
+2025-05-28 19:52:23,649 - agent.devotional_creator - INFO - Recorded devotional reading of Romans 10:17 for user test_user_1
+2025-05-28 19:52:23,651 - agent.devotional_creator - INFO - Recorded devotional reading of Hebrews 11:1 for user test_user_1
+2025-05-28 19:52:23,654 - agent.devotional_creator - INFO - Recorded devotional reading of Matthew 17:20 for user test_user_1
+2025-05-28 19:52:23,655 - agent.devotional_creator - INFO - Recorded devotional reading of Hebrews 11:1 for user test_user_1
+2025-05-28 19:52:23,657 - agent.devotional_creator - INFO - Recorded devotional reading of Romans 1:17 for user test_user_1
+2025-05-28 19:52:23,659 - agent.devotional_creator - INFO - Recorded devotional reading of Romans 10:17 for user test_user_1
+2025-05-28 19:52:23,661 - agent.devotional_creator - INFO - Recorded devotional reading of James 1:6 for user test_user_1
+2025-05-28 19:52:23,662 - agent.devotional_creator - INFO - Recorded devotional reading of Mark 11:22 for user test_user_1
+2025-05-28 19:52:23,664 - agent.devotional_creator - INFO - Recorded devotional reading of Romans 1:17 for user test_user_1
+2025-05-28 19:52:23,664 - agent.orchestrator - INFO - Agent devotional_creator executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.DEVOTIONAL_CREATION
+📊 Confidence: 0.30
+🤖 Agents Used: ['user_profile', 'devotional_creator']
+⏱️  Execution Time: 8.09s
 
-2025-05-26 16:45:24,825 - test_filtering - INFO - ==== Testing query: Dead Sea Scrolls latest research ====
-2025-05-26 16:45:25,944 - primp - INFO - response: https://html.duckduckgo.com/html 202
-2025-05-26 16:45:25,945 - duckduckgo_search.DDGS - INFO - Error to search using html backend: https://html.duckduckgo.com/html 202 Ratelimit
-2025-05-26 16:45:27,866 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 202
-2025-05-26 16:45:27,866 - duckduckgo_search.DDGS - INFO - Error to search using lite backend: https://lite.duckduckgo.com/lite/ 202 Ratelimit
-2025-05-26 16:45:27,867 - agent.web_search - ERROR - Error in DuckDuckGo search: https://lite.duckduckgo.com/lite/ 202 Ratelimit
-2025-05-26 16:45:27,867 - test_filtering - INFO - Query success: False
-2025-05-26 16:45:27,867 - test_filtering - INFO - Total results: 0
-2025-05-26 16:45:27,867 - test_filtering - INFO - No results found.
-2025-05-26 16:45:27,867 - test_filtering - INFO - ==== Testing query: meditation techniques for peace ====
-2025-05-26 16:45:29,882 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 200
-2025-05-26 16:45:29,887 - agent.web_search - INFO - Pre-filtering: 10 results for query 'meditation techniques for peace'
-2025-05-26 16:45:29,887 - agent.web_search - INFO - Post-filtering: 10 results for query 'meditation techniques for peace'
-2025-05-26 16:45:29,890 - test_filtering - INFO - Query success: True
-2025-05-26 16:45:29,890 - test_filtering - INFO - Total results: 10
-2025-05-26 16:45:29,890 - test_filtering - INFO - Sample results:
-2025-05-26 16:45:29,890 - test_filtering - INFO -   1. Meditation Techniques: The Ultimate Beginner's Guide | TM
-2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://www.tm.org/en-us/blog/meditation-techniques
-2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: Meditation techniques and breathing practices have gained immense popularity in recent times, but th...
+📋 Response Preview:
 
-2025-05-26 16:45:29,890 - test_filtering - INFO -   2. Meditation Techniques: A Beginner's Guide to The 8 Best Practi...
-2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://www.thetappingsolution.com/blog/meditation-techniques/
-2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: Discover 8 powerful meditation techniques for beginners and learn how EFT Tapping can help you achie...
+## The Power of Faith: Hearing, Believing, and Living
+Faith is a fundamental aspect of the Christian life. It is the assurance of things hoped for, the conviction of things not seen (Hebrews 11:1). But where does faith come from? According to Romans 10:17, faith comes by hearing, and hearing by the...
 
-2025-05-26 16:45:29,890 - test_filtering - INFO -   3. 10+ Best Meditation Techniques for Beginners - PositivePsychology.com
-2025-05-26 16:45:29,890 - test_filtering - INFO -      URL: https://positivepsychology.com/meditation-techniques-beginners/
-2025-05-26 16:45:29,890 - test_filtering - INFO -      Snippet: The Transcendental Meditation Technique. Transcendental meditation is used to integrate conscious be...
+📖 Scripture References: James 1:6, Matthew 17:20, Hebrews 11:1
 
-2025-05-26 16:45:29,890 - test_filtering - INFO - Testing completed.
-(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  webSearchAgent git:(main) ✗ 
+💡 Follow-up Suggestions:
+   1. Would you like a prayer related to this devotional theme?
+   2. Can I find more verses on this topic?
+
+============================================================
+🧪 Testing: Prayer Request
+📝 Query: Help me pray for healing for my family member
+============================================================
+2025-05-28 19:52:24,669 - agent.orchestrator - INFO - Classified request as RequestType.PRAYER_GENERATION with confidence 1.00
+2025-05-28 19:52:24,669 - agent.orchestrator - INFO - Determined agents to use: ['user_profile', 'prayer_assistant']
+2025-05-28 19:52:24,669 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:24,673 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:24,673 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:24,673 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:24,673 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:24,674 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:24,675 - agent.orchestrator - INFO - Agent user_profile executed successfully
+2025-05-28 19:52:24,682 - agent.prayer_assistant - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:24,687 - agent.PrayerAssistantAgent - INFO - Initializing agent: PrayerAssistantAgent
+2025-05-28 19:52:24,693 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:24,714 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:24,717 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:24,718 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:24,718 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:24,718 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:27,231 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:27,232 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:27,232 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:27,232 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:27,232 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:27,232 - agent.prayer_assistant - INFO - Successfully initialized ScriptureSearchAgent
+2025-05-28 19:52:27,232 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:27,232 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:27,232 - agent.prayer_assistant - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:27,232 - agent.orchestrator - INFO - Executing agent: prayer_assistant
+2025-05-28 19:52:27,233 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:27,233 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:27,233 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:27,233 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:27,234 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:27,234 - agent.prayer_assistant - INFO - Using user's preferred length: medium
+2025-05-28 19:52:27,241 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:27,241 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:27,243 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:27,243 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:27,243 - agent.user_profile - INFO - Found reading history data with 11 entries
+2025-05-28 19:52:27,244 - agent.scripture_search - INFO - Using user's preferred translation: KJV
+2025-05-28 19:52:27,415 - agent.scripture_search - INFO - Connected to PostgreSQL database
+Batches: 100%|██████████████████████████████████████████████| 1/1 [00:00<00:00,  5.54it/s]
+2025-05-28 19:52:27,662 - httpx - INFO - HTTP Request: POST http://localhost:6333/collections/bible_verses/points/search "HTTP/1.1 200 OK"
+2025-05-28 19:52:27,663 - agent.ScriptureSearchAgent - INFO - Recorded scripture reading for user test_user_1: Romans 11:35
+2025-05-28 19:52:27,664 - agent.prayer_assistant - ERROR - Error finding relevant scripture: Object of type ScriptureVerse is not JSON serializable
+2025-05-28 19:52:29,354 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:29,371 - agent.prayer_assistant - INFO - Recorded prayer usage for user test_user_1: guidance (family, health)
+2025-05-28 19:52:29,872 - agent.orchestrator - INFO - Agent prayer_assistant executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.PRAYER_GENERATION
+📊 Confidence: 1.00
+🤖 Agents Used: ['user_profile', 'prayer_assistant']
+⏱️  Execution Time: 5.20s
+
+📋 Response Preview:
+
+## None
+**A Prayer for Healing and Family**
+
+Dear Heavenly Father, 
+
+I come before you with a heavy heart, lifting up my beloved family member who is struggling with health issues. Lord, I know that you are the Great Physician, and that your touch can bring healing and restoration to every area of ...
+
+📖 Scripture References: Psalm 103:3-5, Philippians 4:7, Romans 8:28
+
+💡 Follow-up Suggestions:
+   1. Would you like some Bible verses that relate to this prayer?
+   2. Can I create a devotional on this theme?
+
+============================================================
+🧪 Testing: Commentary Request
+📝 Query: Explain the meaning of John 3:16
+============================================================
+2025-05-28 19:52:30,877 - agent.orchestrator - INFO - Classified request as RequestType.COMMENTARY with confidence 0.73
+2025-05-28 19:52:30,877 - agent.orchestrator - INFO - Determined agents to use: ['commentary', 'user_profile']
+2025-05-28 19:52:30,878 - agent.CommentaryAgent - INFO - Initializing agent: CommentaryAgent
+2025-05-28 19:52:30,895 - agent.commentary - INFO - Using model from environment variable: meta-llama/llama-4-scout-17b-16e-instruct
+2025-05-28 19:52:30,907 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:30,935 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:30,937 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:30,937 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:30,938 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:30,938 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:33,437 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:33,437 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:33,437 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:33,437 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:33,437 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:33,437 - agent.commentary - INFO - Successfully initialized ScriptureSearchAgent for verse retrieval
+2025-05-28 19:52:33,437 - agent.commentary - INFO - CommentaryAgent initialized successfully
+2025-05-28 19:52:33,437 - agent.orchestrator - INFO - Executing agent: commentary
+2025-05-28 19:52:33,640 - agent.scripture_search - INFO - Connected to PostgreSQL database
+2025-05-28 19:52:33,659 - agent.commentary - INFO - Using ScriptureSearchAgent: Fetched 1 verses for reference  John 3:16
+2025-05-28 19:52:33,660 - agent.commentary - INFO - Making API call using model: meta-llama/llama-4-scout-17b-16e-instruct
+2025-05-28 19:52:35,261 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:35,306 - agent.orchestrator - INFO - Agent commentary executed successfully
+2025-05-28 19:52:35,306 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:35,307 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:35,308 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:35,309 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:35,309 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:35,311 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:35,313 - agent.orchestrator - INFO - Agent user_profile executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.COMMENTARY
+📊 Confidence: 0.73
+🤖 Agents Used: ['commentary', 'user_profile']
+⏱️  Execution Time: 4.44s
+
+📋 Response Preview:
+
+## Commentary
+John 3:16 encapsulates the Christian gospel by revealing God's immense love for the world, demonstrated through the gift of His only Son, Jesus Christ. The verse promises that belief in Jesus leads to salvation from perishing and grants the believer everlasting life. This verse is fou...
+
+💡 Follow-up Suggestions:
+   1. Would you like to see related verses?
+   2. Can I create a study guide on this passage?
+
+============================================================
+🧪 Testing: Study Guide
+📝 Query: Create a study guide on forgiveness
+============================================================
+2025-05-28 19:52:36,315 - agent.orchestrator - INFO - Classified request as RequestType.STUDY_GUIDE with confidence 1.00
+2025-05-28 19:52:36,315 - agent.orchestrator - INFO - Determined agents to use: ['user_profile', 'study_guide']
+2025-05-28 19:52:36,316 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:36,317 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:36,318 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:36,319 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:36,319 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:36,321 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:36,322 - agent.orchestrator - INFO - Agent user_profile executed successfully
+2025-05-28 19:52:36,337 - agent.study_guide_agent - INFO - Initializing agent: study_guide_agent
+2025-05-28 19:52:36,344 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent caches and rate limiter initialized.
+2025-05-28 19:52:36,344 - agent.ScriptureSearchAgent - INFO - Initializing agent: ScriptureSearchAgent
+2025-05-28 19:52:36,363 - httpx - INFO - HTTP Request: GET http://localhost:6333 "HTTP/1.1 200 OK"
+2025-05-28 19:52:36,366 - httpx - INFO - HTTP Request: GET http://localhost:6333/collections "HTTP/1.1 200 OK"
+2025-05-28 19:52:36,366 - agent.scripture_search - INFO - Connected to vector database at http://localhost:6333
+2025-05-28 19:52:36,366 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2025-05-28 19:52:36,367 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2025-05-28 19:52:38,919 - agent.scripture_search - INFO - Embedding model 'all-MiniLM-L6-v2' initialized
+2025-05-28 19:52:38,919 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:38,919 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:38,919 - agent.ScriptureSearchAgent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:38,919 - agent.scripture_search - INFO - ScriptureSearchAgent initialized successfully. Vector search enabled: True
+2025-05-28 19:52:38,919 - agent.user_profile_agent - INFO - Initializing agent: user_profile_agent
+2025-05-28 19:52:38,919 - agent.user_profile - INFO - UserProfileAgent initialized
+2025-05-28 19:52:38,919 - studyGuideAgent.study_guide_agent - INFO - Successfully initialized UserProfileAgent
+2025-05-28 19:52:38,919 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent initialized.
+2025-05-28 19:52:38,920 - agent.orchestrator - INFO - Executing agent: study_guide
+2025-05-28 19:52:38,924 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:38,924 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:38,924 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:38,924 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:38,925 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:38,925 - studyGuideAgent.study_guide_agent - INFO - Using user's preferred reading level: ReadingLevel.INTERMEDIATE
+2025-05-28 19:52:38,925 - studyGuideAgent.study_guide_agent - INFO - Using user's preferred content length: medium
+2025-05-28 19:52:38,926 - studyGuideAgent.study_guide_agent - INFO - Processing study guide request_id: N/A - Topic: forgiveness
+2025-05-28 19:52:38,929 - studyGuideAgent.study_guide_agent - INFO - Sending request to LLM for study guide content. Request ID: f665667b-52be-4339-b2a9-242ac5cc0d9a
+2025-05-28 19:52:41,802 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:41,806 - studyGuideAgent.study_guide_agent - INFO - LLM response received for request ID: f665667b-52be-4339-b2a9-242ac5cc0d9a. Length: 4571
+2025-05-28 19:52:41,811 - studyGuideAgent.study_guide_agent - INFO - Study guide processing complete for request_id: f665667b-52be-4339-b2a9-242ac5cc0d9a. Error: None
+2025-05-28 19:52:41,812 - agent.orchestrator - INFO - Agent study_guide executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.STUDY_GUIDE
+📊 Confidence: 1.00
+🤖 Agents Used: ['user_profile', 'study_guide']
+⏱️  Execution Time: 5.50s
+
+📋 Response Preview:
+
+## The Power of Forgiveness: A Biblical Study
+
+
+💡 Follow-up Suggestions:
+   1. Would you like additional verses for this study?
+   2. Can I create discussion questions for your group?
+
+============================================================
+🧪 Testing: Web Search
+📝 Query: What are current Christian perspectives on mental health?
+============================================================
+2025-05-28 19:52:42,815 - agent.orchestrator - INFO - Classified request as RequestType.WEB_SEARCH with confidence 0.30
+2025-05-28 19:52:42,815 - agent.orchestrator - INFO - Determined agents to use: ['web_search', 'user_profile']
+2025-05-28 19:52:42,906 - utils.env_loader - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:42,909 - agent.web_search - INFO - Initializing agent: web_search
+2025-05-28 19:52:42,909 - agent.web_search - INFO - DuckDuckGo search provider initialized
+2025-05-28 19:52:42,909 - agent.orchestrator - INFO - Executing agent: web_search
+2025-05-28 19:52:44,196 - primp - INFO - response: https://lite.duckduckgo.com/lite/ 200
+2025-05-28 19:52:44,212 - agent.web_search - INFO - Pre-filtering: 5 results for query 'What are current Christian perspectives on mental health?'
+2025-05-28 19:52:44,212 - agent.web_search - INFO - Post-filtering: 5 results for query 'What are current Christian perspectives on mental health?'
+2025-05-28 19:52:44,215 - agent.orchestrator - INFO - Agent web_search executed successfully
+2025-05-28 19:52:44,216 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:44,220 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:44,220 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:44,222 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:44,222 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:44,223 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:44,226 - agent.orchestrator - INFO - Agent user_profile executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.WEB_SEARCH
+📊 Confidence: 0.30
+🤖 Agents Used: ['web_search', 'user_profile']
+⏱️  Execution Time: 1.41s
+
+📋 Response Preview:
+
+## Current Information
+**Christian Approach to Mental Health: Integrating Faith and Psychology ...**: Mental health is an important topic in today's world, and many individuals seek guidance on how to approach it through their faith. A Christian perspective on mental health combines spiritual belie...
+
+============================================================
+🧪 Testing: Conversational
+📝 Query: Hello! What can you help me with today?
+============================================================
+2025-05-28 19:52:45,228 - agent.orchestrator - INFO - Classified request as RequestType.CONVERSATION with confidence 0.63
+2025-05-28 19:52:45,228 - agent.orchestrator - INFO - Determined agents to use: ['chatbot', 'user_profile']
+2025-05-28 19:52:45,374 - utils.env_loader - INFO - Local environment detected, loaded variables from: /Users/zoro/Desktop/JR/Projects/Comforter/AI/local.env
+2025-05-28 19:52:45,376 - agent.chatbot - INFO - Initializing agent: chatbot
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - Using Groq LLM client
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - Registered tool: scripture_search
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - Registered tool: generate_prayer
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - Registered tool: user_profile
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - Registered tool: web_search
+2025-05-28 19:52:45,382 - agent.chatbot - INFO - ChatbotAgent initialized successfully
+2025-05-28 19:52:45,382 - agent.orchestrator - INFO - Executing agent: chatbot
+2025-05-28 19:52:46,367 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:46,370 - agent.chatbot - INFO - No tool calls were made by the LLM
+2025-05-28 19:52:46,371 - agent.orchestrator - INFO - Agent chatbot executed successfully
+2025-05-28 19:52:46,371 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:46,373 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:46,375 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:46,377 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:46,377 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:46,378 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:46,379 - agent.orchestrator - INFO - Agent user_profile executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.CONVERSATION
+📊 Confidence: 0.63
+🤖 Agents Used: ['chatbot', 'user_profile']
+⏱️  Execution Time: 1.15s
+
+📋 Response Preview:
+Hello there! I'm so glad you reached out. I'm here to provide spiritual guidance, biblical insights, and support. What's been on your mind lately? Do you have any specific questions, concerns, or struggles you'd like to talk about? I'm all ears and here to listen.
+
+============================================================
+🧪 Testing: Multi-Agent Request
+📝 Query: I need verses about hope, a prayer for strength, and a devotional about perseverance
+============================================================
+2025-05-28 19:52:47,381 - agent.orchestrator - INFO - Classified request as RequestType.PRAYER_GENERATION with confidence 1.00
+2025-05-28 19:52:47,382 - agent.orchestrator - INFO - Determined agents to use: ['user_profile', 'prayer_assistant']
+2025-05-28 19:52:47,382 - agent.orchestrator - INFO - Executing agent: user_profile
+2025-05-28 19:52:47,383 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:47,384 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,385 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,385 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,386 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,388 - agent.orchestrator - INFO - Agent user_profile executed successfully
+2025-05-28 19:52:47,388 - agent.orchestrator - INFO - Executing agent: prayer_assistant
+2025-05-28 19:52:47,389 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:47,389 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,390 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,390 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,390 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,391 - agent.prayer_assistant - INFO - Using user's preferred length: medium
+2025-05-28 19:52:47,398 - agent.user_profile - INFO - Found preferences for user test_user_1
+2025-05-28 19:52:47,398 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,399 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,400 - agent.user_profile - INFO - Fetching reading history with key: user:test_user_1:reading_history
+2025-05-28 19:52:47,401 - agent.user_profile - INFO - Found reading history data with 13 entries
+2025-05-28 19:52:47,402 - agent.scripture_search - INFO - Using user's preferred translation: KJV
+Batches: 100%|██████████████████████████████████████████████| 1/1 [00:00<00:00,  6.10it/s]
+2025-05-28 19:52:47,639 - httpx - INFO - HTTP Request: POST http://localhost:6333/collections/bible_verses/points/search "HTTP/1.1 200 OK"
+2025-05-28 19:52:47,641 - agent.ScriptureSearchAgent - INFO - Recorded scripture reading for user test_user_1: Genesis 1:1
+2025-05-28 19:52:47,642 - agent.prayer_assistant - ERROR - Error finding relevant scripture: Object of type ScriptureVerse is not JSON serializable
+2025-05-28 19:52:49,384 - httpx - INFO - HTTP Request: POST https://api.groq.com/openai/v1/chat/completions "HTTP/1.1 200 OK"
+2025-05-28 19:52:49,390 - agent.prayer_assistant - INFO - Recorded prayer usage for user test_user_1: general (spiritual)
+2025-05-28 19:52:49,893 - agent.orchestrator - INFO - Agent prayer_assistant executed successfully
+✅ Success: True
+🎯 Detected Type: RequestType.PRAYER_GENERATION
+📊 Confidence: 1.00
+🤖 Agents Used: ['user_profile', 'prayer_assistant']
+⏱️  Execution Time: 2.51s
+
+📋 Response Preview:
+
+## ** A Prayer for Spiritual Strength and Perseverance
+**
+Dear Heavenly Father,
+
+As I come before you, I am reminded of the words of Psalm 31:24, which says, "Be strong and take heart, all you who hope in the Lord." I confess that there are times when I feel weak and weary, when the challenges of l...
+
+📖 Scripture References: Romans 5:3-4, Jeremiah 29:11, Psalm 31:24
+
+💡 Follow-up Suggestions:
+   1. Would you like some Bible verses that relate to this prayer?
+   2. Can I create a devotional on this theme?
+2025-05-28 19:52:50,896 - agent.scripture_search - INFO - Cleaning up ScriptureSearchAgent resources...
+2025-05-28 19:52:50,951 - agent.scripture_search - INFO - Database pool closed
+2025-05-28 19:52:50,951 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,951 - agent.scripture_search - INFO - UserProfileAgent cleaned up
+2025-05-28 19:52:50,951 - agent.scripture_search - INFO - ScriptureSearchAgent cleanup complete
+2025-05-28 19:52:50,951 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,961 - agent.scripture_search - INFO - Disconnected from PostgreSQL database
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Disconnected from scripture database
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed devotional cache Redis connection
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed theme cache Redis connection
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed verse cache Redis connection
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed verse of the day cache Redis connection
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed rate limiter Redis connection
+2025-05-28 19:52:50,961 - agent.commentary - INFO - CommentaryAgent resources cleaned up
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Cleaned up commentary agent
+2025-05-28 19:52:50,961 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Cleaned up user profile agent
+2025-05-28 19:52:50,961 - agent.devotional_creator - INFO - Closed rate limiter Redis connection
+2025-05-28 19:52:50,961 - agent.prayer_assistant - INFO - Cleaning up prayer assistant agent resources
+2025-05-28 19:52:50,961 - agent.prayer_assistant - INFO - Closed prayer cache Redis connection
+2025-05-28 19:52:50,961 - agent.prayer_assistant - INFO - Closed scripture cache Redis connection
+2025-05-28 19:52:50,961 - agent.prayer_assistant - INFO - Closed rate limiter Redis connection
+2025-05-28 19:52:50,961 - agent.scripture_search - INFO - Cleaning up ScriptureSearchAgent resources...
+2025-05-28 19:52:50,968 - agent.scripture_search - INFO - Database pool closed
+2025-05-28 19:52:50,968 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,968 - agent.scripture_search - INFO - UserProfileAgent cleaned up
+2025-05-28 19:52:50,968 - agent.scripture_search - INFO - ScriptureSearchAgent cleanup complete
+2025-05-28 19:52:50,969 - agent.prayer_assistant - INFO - Cleaned up scripture search agent
+2025-05-28 19:52:50,969 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,969 - agent.prayer_assistant - INFO - Cleaned up user profile agent
+2025-05-28 19:52:50,969 - agent.commentary - INFO - CommentaryAgent resources cleaned up
+2025-05-28 19:52:50,969 - studyGuideAgent.study_guide_agent - INFO - Cleaning up StudyGuideAgent resources...
+2025-05-28 19:52:50,969 - studyGuideAgent.study_guide_agent - INFO - Study guide cache closed.
+2025-05-28 19:52:50,969 - agent.user_profile - INFO - Cleaning up UserProfileAgent resources
+2025-05-28 19:52:50,969 - studyGuideAgent.study_guide_agent - INFO - UserProfileAgent cleaned up
+2025-05-28 19:52:50,969 - studyGuideAgent.study_guide_agent - INFO - StudyGuideAgent cleanup complete.
+2025-05-28 19:52:50,969 - agent.chatbot - INFO - Closed cache connection
+2025-05-28 19:52:50,969 - agent.chatbot - INFO - Closed rate limiter connection
+2025-05-28 19:52:50,969 - agent.chatbot - INFO - ChatbotAgent cleaned up successfully
+2025-05-28 19:52:50,983 - agent.orchestrator - INFO - OrchestratorAgent cleanup completed
+
+🎉 Testing completed!
+(/Users/zoro/Desktop/JR/Projects/Comforter/AI/.venv) ➜  orchestratorAgent git:(main) ✗ 

@@ -1,0 +1,579 @@
+"""
+Comforter AI API Service
+
+Main FastAPI application for the Comforter AI system.
+Provides endpoints for all AI agents through the orchestrator.
+"""
+
+import os
+import sys
+import json
+import asyncio
+import logging
+import time
+from typing import Dict, List, Any, Optional
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Depends,
+    WebSocket,
+    WebSocketDisconnect,
+    Response,
+)
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer
+from fastapi.responses import JSONResponse
+import uvicorn
+
+# Add parent directory to path for imports
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# Import orchestrator and utilities
+from orchestratorAgent.orchestrator_agent import OrchestratorAgent, RequestType
+from utils.auth import verify_token, verify_websocket_token
+from utils.models import *
+from utils.websocket_manager import (
+    manager as websocket_manager,
+    handle_websocket_message,
+)
+from utils.rate_limiter import rate_limiter, check_rate_limit, rate_limit_headers
+from utils.monitoring import monitor, track_request, RequestTracker, health_check
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("comforter.api")
+
+# Initialize FastAPI app
+app = FastAPI(
+    title="Comforter AI Service",
+    description="AI-powered Bible study and spiritual guidance API",
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Configure appropriately for production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Security
+security = HTTPBearer()
+
+# Initialize orchestrator
+orchestrator = OrchestratorAgent()
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize services on startup."""
+    await rate_limiter.init_redis()
+    logger.info("AI API service started successfully")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Cleanup on shutdown."""
+    await rate_limiter.close_redis()
+    logger.info("AI API service stopped")
+
+
+# Global error handler
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc):
+    logger.error(f"Global exception: {exc}")
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
+# Health check endpoint
+@app.get("/health", tags=["System"])
+async def health_check():
+    """Health check endpoint"""
+    try:
+        # Check orchestrator health
+        health_status = {
+            "status": "healthy",
+            "timestamp": asyncio.get_event_loop().time(),
+            "agents": (
+                orchestrator.get_agent_status()
+                if hasattr(orchestrator, "get_agent_status")
+                else "available"
+            ),
+        }
+        return health_status
+    except Exception as e:
+        logger.error(f"Health check failed: {e}")
+        return JSONResponse(
+            status_code=503, content={"status": "unhealthy", "error": str(e)}
+        )
+
+
+# Root endpoint
+@app.get("/", tags=["System"])
+async def root():
+    """Root endpoint with API information"""
+    return {
+        "message": "Comforter AI Service",
+        "version": "1.0.0",
+        "status": "online",
+        "endpoints": {
+            "scripture_search": "/ai/scripture/search",
+            "chat": "/ai/chat",
+            "chat_websocket": "/ai/chat/ws/{user_id}",
+            "devotional_generation": "/ai/devotionals/generate",
+            "prayer_generation": "/ai/prayers/generate",
+            "commentary_generation": "/ai/commentary/generate",
+            "study_guide_generation": "/ai/study-guides/generate",
+            "orchestration": "/ai/orchestrate",
+            "health": "/health",
+            "docs": "/docs",
+        },
+    }
+
+
+# Scripture Search
+@app.post(
+    "/ai/scripture/search", response_model=ScriptureSearchResponse, tags=["Scripture"]
+)
+async def search_scripture(
+    request: ScriptureSearchRequest, token_data: dict = Depends(verify_token)
+):
+    """Search for Bible verses using AI-powered semantic search"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "scripture_search")
+
+        # Track request
+        with RequestTracker("scripture_search", "search", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.SCRIPTURE_SEARCH,
+                "query": request.query,
+                "limit": request.limit,
+                "context": request.context,
+                "user_id": request.user_id,
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Format response
+            verses = []
+            if response and "scripture_results" in response:
+                for verse in response["scripture_results"]:
+                    verses.append(
+                        ScriptureVerse(
+                            reference=verse.get("reference", ""),
+                            text=verse.get("text", ""),
+                            relevance=verse.get("relevance", 0.0),
+                        )
+                    )
+
+            return ScriptureSearchResponse(
+                verses=verses, query=request.query, total_results=len(verses)
+            )
+
+    except Exception as e:
+        logger.error(f"Scripture search error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Chat/Conversation
+@app.post("/ai/chat", response_model=ChatResponse, tags=["Conversation"])
+async def chat(request: ChatRequest, token_data: dict = Depends(verify_token)):
+    """Chat with the AI assistant"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "chat")
+
+        # Track request
+        with RequestTracker("chatbot", "conversation", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.CONVERSATION,
+                "message": request.message,
+                "user_id": request.user_id,
+                "conversation_id": request.conversation_id,
+                "context": request.context or {},
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Extract response message
+            message = "I'm here to help with your spiritual journey."
+            if response and response.get("success", False):
+                # Try to get the main response content
+                message = response.get("response", message)
+                
+                # If we have agent-specific responses, try to get a better message
+                if response.get("chatbot_response"):
+                    message = response["chatbot_response"].get("response", message)
+                elif response.get("scripture_search_response"):
+                    # For scripture searches, create a helpful message
+                    scripture_data = response["scripture_search_response"]
+                    if scripture_data.get("verses"):
+                        verses = scripture_data["verses"][:3]  # Show first 3 verses
+                        message = f"I found these verses for you:\n\n"
+                        for verse in verses:
+                            message += f"• {verse.get('reference', 'Unknown')}: {verse.get('text', 'Text not available')}\n"
+                    else:
+                        message = "I searched for relevant verses but didn't find specific matches. Let me help you explore this topic further."
+
+            return ChatResponse(
+                message=message,
+                conversation_id=request.conversation_id,
+                timestamp=time.time(),
+                suggested_actions=(
+                    response.get("suggested_actions", []) if response else []
+                ),
+            )
+
+    except Exception as e:
+        logger.error(f"Chat error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# WebSocket for real-time chat
+@app.websocket("/ai/chat/ws/{user_id}")
+async def websocket_chat(websocket: WebSocket, user_id: str, token: str = None):
+    """WebSocket endpoint for real-time chat"""
+    try:
+        # Verify token for WebSocket
+        if token:
+            token_data = await verify_websocket_token(token)
+        else:
+            await websocket.close(code=1008, reason="Missing authentication token")
+            return
+
+        # Accept connection
+        await websocket_manager.connect(websocket, user_id)
+
+        try:
+            while True:
+                # Receive message
+                data = await websocket.receive_text()
+                message_data = json.loads(data)
+
+                # Rate limiting
+                rate_info = await check_rate_limit(user_id, "chat")
+
+                # Process message through orchestrator
+                with RequestTracker("chatbot", "websocket_message", user_id):
+                    orchestrator_request = {
+                        "type": RequestType.CONVERSATION,
+                        "message": message_data.get("message", ""),
+                        "user_id": user_id,
+                        "conversation_id": message_data.get("conversation_id"),
+                        "context": message_data.get("context", {}),
+                    }
+
+                    response = await orchestrator.process_request(orchestrator_request)
+
+                    # Send response back
+                    response_message = {
+                        "type": "response",
+                        "message": (
+                            response.get("chatbot_response", {}).get(
+                                "response", "I'm here to help!"
+                            )
+                            if response
+                            else "I'm here to help!"
+                        ),
+                        "timestamp": time.time(),
+                        "suggested_actions": (
+                            response.get("suggested_actions", []) if response else []
+                        ),
+                    }
+
+                    await websocket.send_text(json.dumps(response_message))
+
+        except WebSocketDisconnect:
+            await websocket_manager.disconnect(user_id)
+
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
+        await websocket.close(code=1011, reason="Internal error")
+
+
+# Devotional Generation
+@app.post(
+    "/ai/devotionals/generate",
+    response_model=DevotionalResponse,
+    tags=["Content Generation"],
+)
+async def generate_devotional(
+    request: DevotionalRequest, token_data: dict = Depends(verify_token)
+):
+    """Generate a personalized devotional"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "devotional")
+
+        # Track request
+        with RequestTracker("devotional", "generation", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.DEVOTIONAL_CREATION,
+                "topic": request.topic,
+                "verses": request.verses,
+                "user_preferences": request.user_preferences,
+                "user_id": request.user_id,
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Extract devotional content
+            devotional_data = (
+                response.get("devotional_response", {}) if response else {}
+            )
+
+            return DevotionalResponse(
+                title=devotional_data.get("title", "Daily Reflection"),
+                content=devotional_data.get("content", "Seek God in all things."),
+                scripture_references=devotional_data.get("scripture_references", []),
+                prayer=devotional_data.get("prayer", ""),
+                reflection_questions=devotional_data.get("reflection_questions", []),
+                created_at=time.time(),
+            )
+
+    except Exception as e:
+        logger.error(f"Devotional generation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Prayer Generation
+@app.post(
+    "/ai/prayers/generate", response_model=PrayerResponse, tags=["Content Generation"]
+)
+async def generate_prayer(
+    request: PrayerRequest, token_data: dict = Depends(verify_token)
+):
+    """Generate a personalized prayer"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "prayer")
+
+        # Track request
+        with RequestTracker("prayer", "generation", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.PRAYER_GENERATION,
+                "prayer_type": request.prayer_type,
+                "topic": request.topic,
+                "verses": request.verses,
+                "user_id": request.user_id,
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Extract prayer content
+            prayer_data = response.get("prayer_response", {}) if response else {}
+
+            return PrayerResponse(
+                prayer_text=prayer_data.get(
+                    "prayer_text", "Dear Lord, guide us in Your ways."
+                ),
+                prayer_type=request.prayer_type,
+                scripture_references=prayer_data.get("scripture_references", []),
+                themes=prayer_data.get("themes", []),
+                created_at=time.time(),
+            )
+
+    except Exception as e:
+        logger.error(f"Prayer generation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Commentary Generation
+@app.post(
+    "/ai/commentary/generate",
+    response_model=CommentaryResponse,
+    tags=["Content Generation"],
+)
+async def generate_commentary(
+    request: CommentaryRequest, token_data: dict = Depends(verify_token)
+):
+    """Generate commentary for a Bible verse"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "commentary")
+
+        # Track request
+        with RequestTracker("commentary", "generation", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.COMMENTARY,
+                "verse_reference": request.verse_reference,
+                "commentary_type": request.commentary_type,
+                "user_id": request.user_id,
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Extract commentary content
+            commentary_data = (
+                response.get("commentary_response", {}) if response else {}
+            )
+
+            return CommentaryResponse(
+                verse_reference=request.verse_reference,
+                commentary_text=commentary_data.get(
+                    "commentary_text", "This verse teaches us about God's love."
+                ),
+                commentary_type=request.commentary_type,
+                key_themes=commentary_data.get("key_themes", []),
+                cross_references=commentary_data.get("cross_references", []),
+                historical_context=commentary_data.get("historical_context", ""),
+                practical_application=commentary_data.get("practical_application", ""),
+                created_at=time.time(),
+            )
+
+    except Exception as e:
+        logger.error(f"Commentary generation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Study Guide Generation
+@app.post(
+    "/ai/study-guides/generate",
+    response_model=StudyGuideResponse,
+    tags=["Content Generation"],
+)
+async def generate_study_guide(
+    request: StudyGuideRequest, token_data: dict = Depends(verify_token)
+):
+    """Generate a study guide"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "study_guide")
+
+        # Track request
+        with RequestTracker("study_guide", "generation", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.STUDY_GUIDE,
+                "topic": request.topic,
+                "difficulty_level": request.difficulty_level,
+                "duration": request.duration,
+                "user_id": request.user_id,
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            # Extract study guide content
+            study_guide_data = (
+                response.get("study_guide_response", {}) if response else {}
+            )
+
+            return StudyGuideResponse(
+                title=study_guide_data.get("title", f"Study Guide: {request.topic}"),
+                topic=request.topic,
+                difficulty_level=request.difficulty_level,
+                overview=study_guide_data.get("overview", ""),
+                lessons=study_guide_data.get("lessons", []),
+                scripture_readings=study_guide_data.get("scripture_readings", []),
+                discussion_questions=study_guide_data.get("discussion_questions", []),
+                additional_resources=study_guide_data.get("additional_resources", []),
+                created_at=time.time(),
+            )
+
+    except Exception as e:
+        logger.error(f"Study guide generation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Multi-Agent Orchestration
+@app.post(
+    "/ai/orchestrate", response_model=OrchestrationResponse, tags=["Orchestration"]
+)
+async def orchestrate_request(
+    request: OrchestrationRequest, token_data: dict = Depends(verify_token)
+):
+    """Process a request through multiple AI agents"""
+    try:
+        # Rate limiting
+        rate_info = await check_rate_limit(request.user_id, "orchestrate")
+
+        # Track request
+        with RequestTracker("orchestrator", "multi_agent", request.user_id):
+            # Create orchestrator request
+            orchestrator_request = {
+                "type": RequestType.MULTI_AGENT,
+                "query": request.query,
+                "user_id": request.user_id,
+                "requested_agents": request.requested_agents,
+                "context": request.context or {},
+            }
+
+            # Process through orchestrator
+            response = await orchestrator.process_request(orchestrator_request)
+
+            return OrchestrationResponse(
+                query=request.query,
+                agents_used=response.get("agents_used", []) if response else [],
+                results=response.get("results", {}) if response else {},
+                summary=(
+                    response.get("summary", "Request processed successfully.")
+                    if response
+                    else "Request processed successfully."
+                ),
+                processing_time=(
+                    response.get("processing_time", 0.0) if response else 0.0
+                ),
+                created_at=time.time(),
+            )
+
+    except Exception as e:
+        logger.error(f"Orchestration error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Agent Status
+@app.get("/ai/agents/status", tags=["System"])
+async def get_agents_status(token_data: dict = Depends(verify_token)):
+    """Get status of all AI agents"""
+    try:
+        if hasattr(orchestrator, "get_agent_status"):
+            status = orchestrator.get_agent_status()
+        else:
+            status = {"status": "orchestrator_available", "agents": "loaded"}
+
+        return {"agents_status": status}
+    except Exception as e:
+        logger.error(f"Agent status error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Metrics endpoint for monitoring
+@app.get("/metrics", tags=["System"])
+async def metrics():
+    """Prometheus metrics endpoint"""
+    try:
+        return Response(monitor.get_metrics(), media_type="text/plain")
+    except Exception as e:
+        logger.error(f"Metrics error: {e}")
+        return {"message": "Metrics not available", "error": str(e)}
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("API_PORT", 8000))
+    host = os.environ.get("API_HOST", "0.0.0.0")
+
+    logger.info(f"Starting Comforter AI API on {host}:{port}")
+
+    uvicorn.run(
+        "main:app",
+        host=host,
+        port=port,
+        reload=os.environ.get("ENVIRONMENT", "development") == "development",
+        log_level="info",
+    )

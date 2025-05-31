@@ -6,3 +6,4 @@ AI/.env
 AI/.venv
 AI/local.env
 txt.txt
+AI/test_monitoring.py
