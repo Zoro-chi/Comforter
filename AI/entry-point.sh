@@ -5,7 +5,7 @@ set -e
 echo "Waiting for Qdrant..."
 # Extract domain and port from VECTOR_DB_URL environment variable
 QDRANT_URL=${VECTOR_DB_URL:?Vector database URL not set in environment}
-until curl -s -f "${QDRANT_URL}/healthz" > /dev/null; do
+until curl -s -f "${QDRANT_URL}/" > /dev/null; do
   echo "Qdrant is unavailable at ${QDRANT_URL} - retrying..."
   sleep 2
 done
@@ -35,38 +35,37 @@ else
 fi
 echo "PostgreSQL is up and running!"
 
-# Check if we need to set up vector database
-echo "Checking vector database status..."
+# Check if vector database is already initialized before seeding
+echo "Checking vector database initialization status..."
 python setup_databases.py --check
 DB_STATUS=$?
 
-# If the check returns 1, we need to initialize the database
-# If it returns 0, database is already initialized
-# If it returns other code, there was an error
-if [ $DB_STATUS -eq 1 ]; then
-  echo "Vector database needs initialization. Setting up..."
-  python setup_databases.py
-  if [ $? -ne 0 ]; then
-    echo "Vector database setup failed. Check logs for details."
-    exit 1
-  fi
-  echo "Vector database setup completed successfully!"
-elif [ $DB_STATUS -eq 0 ]; then
-  echo "Vector database is already initialized. Skipping setup."
+if [ $DB_STATUS -eq 0 ]; then
+  echo "Vector database is already initialized. Skipping seeding."
+elif [ $DB_STATUS -eq 1 ]; then
+  echo "Vector database needs initialization. Starting seeding in background..."
+  (
+    echo "Setting up vector database..."
+    python setup_databases.py || {
+      echo "Vector database setup failed. API will continue without vector features."
+    }
+    echo "Database setup process completed."
+  ) &
 else
-  echo "Error checking vector database status. Check logs for details."
-  exit 1
+  echo "Error checking vector database status. Starting API without seeding."
 fi
+
+echo "Database setup started in background. Starting API server..."
 
 # Run your application (example usage or a web server)
 # Get API port from environment
 API_PORT=${API_PORT:?API port not set in environment}
 
-if [ -f "./main.py" ]; then
+if [ -f "./api/main.py" ]; then
   # Production mode - Start the API server
   echo "Starting AI service API server..."
   # This will keep running until stopped
-  exec python -m uvicorn main:app --host 0.0.0.0 --port ${API_PORT}
+  exec python -m uvicorn api.main:app --host 0.0.0.0 --port ${API_PORT}
 elif [ -f "./scriptureSearchAgent/example_usage.py" ]; then
   # For development/demo mode, run the example
   echo "Running example usage script..."

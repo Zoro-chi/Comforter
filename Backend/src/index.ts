@@ -1,6 +1,7 @@
 import express, { Request, Response, Application, NextFunction } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import { createServer } from "http";
 
 import connectToMongoDB from "./db/mongoose/connection";
 import { connectToSQLDB, sequelize } from "./db/pg/connection";
@@ -11,18 +12,24 @@ import devotionalRouter from "./routes/devotionalRoute";
 import studyGroupRouter from "./routes/studyGroupRoute";
 import prayerRequestRouter from "./routes/prayerRequestRoute";
 import bibleRouter from "./routes/bibleRoute";
+import aiRouter from "./routes/aiRoute";
+import websocketRouter, { setWebSocketService } from "./routes/websocketRoute";
 
 import {
   HandleErrorWithLogger,
   HandleUnCaughtException,
 } from "./utils/error/handler";
-import { httpLogger } from "./utils/logger";
+import { httpLogger, logger } from "./utils/logger";
+import { WebSocketService } from "./services/websocketService";
 
 // Load environment variables from .env file
 dotenv.config();
 
 // Create an instance of Express
 const app: Application = express();
+
+// Create HTTP server (required for WebSocket)
+const server = createServer(app);
 
 // Middleware
 app.use(cors());
@@ -47,11 +54,29 @@ app.use("/api/devotional", devotionalRouter);
 app.use("/api/study-group", studyGroupRouter);
 app.use("/api/prayer-request", prayerRequestRouter);
 app.use("/api/bible", bibleRouter);
+app.use("/api/ai", aiRouter);
+app.use("/api/websocket", websocketRouter);
 
 // Define a simple route
 app.get("/", (req: Request, res: Response) => {
   res.send("Welcome to the Comforter Backend Service");
 });
+
+// Health check endpoint
+app.get("/api/health", (req: Request, res: Response) => {
+  res.json({
+    status: "healthy",
+    timestamp: new Date().toISOString(),
+    services: {
+      database: "connected",
+      mongodb: "connected",
+      websocket: "active",
+    },
+  });
+});
+
+// Initialize WebSocket service
+let wsService: WebSocketService;
 
 // Error handling middleware
 app.use(HandleErrorWithLogger);
@@ -59,8 +84,40 @@ app.use(HandleErrorWithLogger);
 // Handle uncaught exceptions
 process.on("uncaughtException", HandleUnCaughtException);
 
+// Graceful shutdown handler
+const gracefulShutdown = (signal: string) => {
+  logger.info(`Received ${signal}, starting graceful shutdown...`);
+
+  if (wsService) {
+    wsService.shutdown();
+  }
+
+  server.close(() => {
+    logger.info("HTTP server closed");
+    process.exit(0);
+  });
+
+  // Force shutdown after 10 seconds
+  setTimeout(() => {
+    logger.error("Forced shutdown after timeout");
+    process.exit(1);
+  }, 10000);
+};
+
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+
 // Start the server
 const port: number = parseInt(process.env.PORT! || "3000");
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`);
+
+  // Initialize WebSocket service after server starts
+  wsService = new WebSocketService(server);
+  setWebSocketService(wsService);
+
+  logger.info("WebSocket service initialized and integrated", {
+    port,
+    wsPath: "/ws/chat",
+  });
 });

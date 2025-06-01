@@ -75,7 +75,15 @@ export const loginUser = async (email: string, password: string) => {
   const JWT_SECRET = process.env.JWT_SECRET!;
   const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET!;
 
-  const token = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: "1h" });
+  // Include both id and user_id for compatibility with AI service
+  const tokenPayload = {
+    id: user.id,
+    user_id: user.id,
+    email: user.email,
+    name: user.name,
+  };
+
+  const token = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: "1h" });
   const refreshToken = jwt.sign({ id: user.id }, REFRESH_TOKEN_SECRET, {
     expiresIn: "7d",
   });
@@ -138,7 +146,15 @@ export const refreshToken = async (token: string) => {
     const JWT_SECRET = process.env.JWT_SECRET!;
     const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET!;
 
-    const newToken = jwt.sign({ id: user.id }, JWT_SECRET, { expiresIn: "1h" });
+    // Include both id and user_id for compatibility with AI service
+    const tokenPayload = {
+      id: user.id,
+      user_id: user.id,
+      email: user.email,
+      name: user.name,
+    };
+
+    const newToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: "1h" });
     const newRefreshToken = jwt.sign({ id: user.id }, REFRESH_TOKEN_SECRET, {
       expiresIn: "7d",
     });

@@ -1,0 +1,174 @@
+import express, { NextFunction, Request, Response } from "express";
+import axios, { AxiosError } from "axios";
+import { logger } from "../utils/logger";
+import { RequestAuthourizer, AuthenticatedRequest } from "../middleware/auth";
+import { AIAuthMiddleware, validateAIUserContext } from "../middleware/aiAuth";
+
+const router = express.Router();
+
+// AI Service configuration
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:8888";
+const AI_SERVICE_TIMEOUT = parseInt(process.env.AI_SERVICE_TIMEOUT || "30000");
+
+// Create axios instance for AI service with default configuration
+const aiServiceClient = axios.create({
+  baseURL: AI_SERVICE_URL,
+  timeout: AI_SERVICE_TIMEOUT,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+// Helper function to handle AI service requests
+const proxyToAI = async (
+  endpoint: string,
+  method: "GET" | "POST" = "POST",
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    logger.info(`Proxying ${method} request to AI service: ${endpoint}`, {
+      user_id: req.user?.id,
+      endpoint,
+    });
+
+    // Extract token from Authorization header
+    const authHeader = req.headers.authorization;
+    let token = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.substring(7); // Remove "Bearer " prefix
+    }
+
+    // Ensure user context is added to request body for POST requests
+    let requestData = req.body;
+    if (method === "POST" && req.user) {
+      requestData = {
+        ...req.body,
+        user_id: req.body.user_id || req.user.id, // Use existing user_id or fallback to authenticated user
+      };
+    }
+
+    const config = {
+      method,
+      url: endpoint,
+      ...(method === "POST" && { data: requestData }),
+      headers: {
+        ...(req.headers.authorization && {
+          Authorization: req.headers.authorization,
+        }),
+        "Content-Type": "application/json",
+      },
+      // Add token as query parameter for AI service
+      params: {
+        ...req.query,
+        ...(token && { token }), // AI service expects token in query params
+      },
+    };
+
+    const response = await aiServiceClient.request(config);
+
+    logger.info(`AI service response: ${response.status}`, {
+      user_id: req.user?.id,
+      endpoint,
+      status: response.status,
+    });
+    return res.status(response.status).json(response.data);
+  } catch (error) {
+    if (error instanceof AxiosError) {
+      logger.error(`AI service error: ${error.message}`, {
+        endpoint,
+        status: error.response?.status,
+        data: error.response?.data,
+      });
+
+      // Return the AI service error response if available
+      if (error.response) {
+        return res.status(error.response.status).json({
+          error: error.response.data?.error || "AI service error",
+          details: error.response.data,
+        });
+      }
+
+      // Network or timeout error
+      return res.status(503).json({
+        error: "AI service unavailable",
+        message: "Unable to connect to AI service",
+      });
+    }
+
+    logger.error(`Unexpected error in AI proxy: ${error}`);
+    next(error);
+  }
+};
+
+// GET /api/ai/health - Health check endpoint (no auth required)
+router.get(
+  "/health",
+  async (req: Request, res: Response, next: NextFunction) => {
+    await proxyToAI("/health", "GET", req as AuthenticatedRequest, res, next);
+  }
+);
+
+// All other AI routes require authentication and AI-specific validation
+router.use(RequestAuthourizer);
+router.use(AIAuthMiddleware);
+router.use(validateAIUserContext);
+
+// POST /api/ai/scripture/search - Scripture search endpoint
+router.post(
+  "/scripture/search",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/scripture/search", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/chat - Chatbot conversation endpoint
+router.post(
+  "/chat",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/chat", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/devotionals/generate - Devotional generation endpoint
+router.post(
+  "/devotionals/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/devotionals/generate", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/prayers/generate - Prayer generation endpoint
+router.post(
+  "/prayers/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/prayers/generate", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/commentary/generate - Commentary generation endpoint
+router.post(
+  "/commentary/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/commentary/generate", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/study-guides/generate - Study guide generation endpoint
+router.post(
+  "/study-guides/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/study-guides/generate", "POST", req, res, next);
+  }
+);
+
+// POST /api/ai/orchestrate - Multi-agent orchestration endpoint
+router.post(
+  "/orchestrate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/orchestrate", "POST", req, res, next);
+  }
+);
+
+export default router;

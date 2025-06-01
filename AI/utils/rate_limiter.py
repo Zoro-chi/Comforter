@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import redis.asyncio as redis
 from fastapi import HTTPException, Request
 import json
+import os
 
 logger = logging.getLogger("comforter.rate_limiter")
 
@@ -252,7 +253,8 @@ class RateLimiter:
 
 
 # Global rate limiter instance
-rate_limiter = RateLimiter()
+redis_url = os.getenv("REDIS_URL", "redis://localhost:6379")
+rate_limiter = RateLimiter(redis_url=redis_url)
 
 
 async def check_rate_limit(user_id: str, endpoint_type: str) -> Dict[str, Any]:
