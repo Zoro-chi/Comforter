@@ -692,9 +692,20 @@ class PrayerAssistantAgent(BaseAgent):
             response = await self.scripture_agent.execute(scripture_request)
 
             if response and response.success and response.verses:
+                # Convert verses to serializable format before caching
+                verses_dict = []
+                for verse in response.verses:
+                    verse_dict = {
+                        "reference": verse.reference,
+                        "text": verse.text,
+                        "translation": verse.translation,
+                        "relevance": getattr(verse, "relevance", 0.0),
+                    }
+                    verses_dict.append(verse_dict)
+
                 # Cache the results (no await since set is not async)
-                self.scripture_cache.set(cache_key, json.dumps(response.verses))
-                return response.verses
+                self.scripture_cache.set(cache_key, json.dumps(verses_dict))
+                return verses_dict
 
         except Exception as e:
             logger.error(f"Error finding relevant scripture: {e}")

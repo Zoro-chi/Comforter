@@ -4,3 +4,4 @@ export * from "./userRoute";
 export * from "./devotionalRoute";
 export * from "./studyGroupRoute";
 export * from "./aiRoute";
+export * from "./conversationRoute";

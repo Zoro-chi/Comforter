@@ -10,3 +10,4 @@ export * from "./preference";
 export * from "./note";
 export * from "./highlight";
 export * from "./bookmark";
+export * from "./conversation";

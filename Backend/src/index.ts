@@ -14,6 +14,7 @@ import prayerRequestRouter from "./routes/prayerRequestRoute";
 import bibleRouter from "./routes/bibleRoute";
 import aiRouter from "./routes/aiRoute";
 import websocketRouter, { setWebSocketService } from "./routes/websocketRoute";
+import conversationRouter from "./routes/conversationRoute";
 
 import {
   HandleErrorWithLogger,
@@ -56,6 +57,7 @@ app.use("/api/prayer-request", prayerRequestRouter);
 app.use("/api/bible", bibleRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/websocket", websocketRouter);
+app.use("/api/conversations", conversationRouter);
 
 // Define a simple route
 app.get("/", (req: Request, res: Response) => {

@@ -32,6 +32,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from orchestratorAgent.orchestrator_agent import OrchestratorAgent, RequestType
 from utils.auth import verify_token, verify_websocket_token
 from utils.models import *
+from utils.token_monitor import token_monitor
 from utils.websocket_manager import (
     manager as websocket_manager,
     handle_websocket_message,
@@ -209,7 +210,7 @@ async def chat(request: ChatRequest, token_data: dict = Depends(verify_token)):
             if response and response.get("success", False):
                 # Try to get the main response content
                 message = response.get("response", message)
-                
+
                 # If we have agent-specific responses, try to get a better message
                 if response.get("chatbot_response"):
                     message = response["chatbot_response"].get("response", message)
@@ -270,6 +271,9 @@ async def websocket_chat(websocket: WebSocket, user_id: str, token: str = None):
                         "user_id": user_id,
                         "conversation_id": message_data.get("conversation_id"),
                         "context": message_data.get("context", {}),
+                        "conversation_history": message_data.get(
+                            "conversation_history", []
+                        ),
                     }
 
                     response = await orchestrator.process_request(orchestrator_request)
@@ -278,9 +282,7 @@ async def websocket_chat(websocket: WebSocket, user_id: str, token: str = None):
                     response_message = {
                         "type": "response",
                         "message": (
-                            response.get("chatbot_response", {}).get(
-                                "response", "I'm here to help!"
-                            )
+                            response.get("response", "I'm here to help!")
                             if response
                             else "I'm here to help!"
                         ),
@@ -562,6 +564,137 @@ async def metrics():
     except Exception as e:
         logger.error(f"Metrics error: {e}")
         return {"message": "Metrics not available", "error": str(e)}
+
+
+# Token Monitoring Endpoints
+@app.get("/ai/monitoring/token-usage", tags=["Monitoring"])
+async def get_token_usage_summary(
+    date: str = None, token_data: dict = Depends(verify_token)
+):
+    """Get token usage summary for a specific date or today"""
+    try:
+        summary = token_monitor.get_daily_summary(date)
+        return {"success": True, "data": summary, "timestamp": time.time()}
+    except Exception as e:
+        logger.error(f"Token usage summary error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/optimization-report", tags=["Monitoring"])
+async def get_optimization_report(token_data: dict = Depends(verify_token)):
+    """Get token optimization effectiveness report"""
+    try:
+        report = token_monitor.get_optimization_report()
+        return {"success": True, "data": report, "timestamp": time.time()}
+    except Exception as e:
+        logger.error(f"Optimization report error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/weekly-trend", tags=["Monitoring"])
+async def get_weekly_trend(token_data: dict = Depends(verify_token)):
+    """Get weekly token usage trend"""
+    try:
+        trend = token_monitor.get_weekly_trend()
+        return {"success": True, "data": trend, "timestamp": time.time()}
+    except Exception as e:
+        logger.error(f"Weekly trend error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/user-stats/{user_id}", tags=["Monitoring"])
+async def get_user_token_stats(user_id: str, token_data: dict = Depends(verify_token)):
+    """Get token usage statistics for a specific user"""
+    try:
+        # Only allow users to view their own stats or admin access
+        if token_data.get("user_id") != user_id and not token_data.get(
+            "is_admin", False
+        ):
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        stats = token_monitor.get_user_summary(user_id)
+        return {"success": True, "data": stats, "timestamp": time.time()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"User token stats error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Token monitoring endpoints
+@app.get("/ai/monitoring/tokens/summary", tags=["Monitoring"])
+async def get_token_summary(date: str = None, token_data: dict = Depends(verify_token)):
+    """Get daily token usage summary"""
+    try:
+        summary = token_monitor.get_daily_summary(date)
+        return {"success": True, "data": summary, "timestamp": time.time()}
+    except Exception as e:
+        logger.error(f"Token summary error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/tokens/user/{user_id}", tags=["Monitoring"])
+async def get_user_token_usage(user_id: str, token_data: dict = Depends(verify_token)):
+    """Get token usage for specific user"""
+    try:
+        # Only allow users to view their own usage unless admin
+        if token_data.get("user_id") != user_id and not token_data.get(
+            "is_admin", False
+        ):
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        usage = token_monitor.get_user_summary(user_id)
+        return {"success": True, "data": usage, "timestamp": time.time()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"User token usage error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/tokens/trend", tags=["Monitoring"])
+async def get_token_trend(token_data: dict = Depends(verify_token)):
+    """Get weekly token usage trend"""
+    try:
+        # Check if user has admin access for system-wide trends
+        if not token_data.get("is_admin", False):
+            raise HTTPException(status_code=403, detail="Admin access required")
+
+        trend = token_monitor.get_weekly_trend()
+        return {"success": True, "data": trend, "timestamp": time.time()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Token trend error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/tokens/optimization", tags=["Monitoring"])
+async def get_optimization_report(token_data: dict = Depends(verify_token)):
+    """Get token optimization effectiveness report"""
+    try:
+        # Check if user has admin access for optimization reports
+        if not token_data.get("is_admin", False):
+            raise HTTPException(status_code=403, detail="Admin access required")
+
+        report = token_monitor.get_optimization_report()
+        return {"success": True, "data": report, "timestamp": time.time()}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Optimization report error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/monitoring/tokens/realtime", tags=["Monitoring"])
+async def get_realtime_metrics(token_data: dict = Depends(verify_token)):
+    """Get real-time token usage metrics"""
+    try:
+        metrics = token_monitor.get_realtime_metrics()
+        return {"success": True, "data": metrics, "timestamp": time.time()}
+    except Exception as e:
+        logger.error(f"Realtime metrics error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":

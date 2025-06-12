@@ -15,7 +15,7 @@ import os
 import sys
 
 # Add parent directory to path
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from utils.monitoring import monitor, health_check
 
@@ -23,7 +23,7 @@ from utils.monitoring import monitor, health_check
 class MonitoringDashboard:
     """Interactive monitoring dashboard."""
 
-    def __init__(self, api_base_url="http://localhost:8000"):
+    def __init__(self, api_base_url="http://localhost:8888"):
         self.api_base_url = api_base_url
         self.test_token = None
 
@@ -261,6 +261,99 @@ class MonitoringDashboard:
         except Exception as e:
             print(f"   ❌ Analytics error: {e}")
 
+    def show_token_optimization_dashboard(self):
+        """Display token optimization metrics."""
+        try:
+            from utils.token_monitor import token_monitor
+
+            print("\n🎯 TOKEN OPTIMIZATION DASHBOARD")
+            print("=" * 60)
+
+            # Real-time metrics
+            metrics = token_monitor.get_realtime_metrics()
+            if metrics.get("status") != "no_data":
+                print(f"\n📊 TODAY'S METRICS:")
+                print(f"   • Requests: {metrics.get('requests_today', 0):,}")
+                print(f"   • Tokens Used: {metrics.get('tokens_today', 0):,}")
+                print(f"   • Cost: ${metrics.get('cost_today', 0.0):.6f}")
+                print(
+                    f"   • Optimization Rate: {metrics.get('optimization_rate', 0.0):.1f}%"
+                )
+                print(f"   • Tokens Saved: {metrics.get('tokens_saved_today', 0):,}")
+                print(f"   • Cost Saved: ${metrics.get('cost_saved_today', 0.0):.6f}")
+
+                status = metrics.get("efficiency_status", "UNKNOWN")
+                status_icon = {
+                    "EXCELLENT": "🟢",
+                    "GOOD": "🟡",
+                    "NEEDS_OPTIMIZATION": "🔴",
+                }.get(status, "⚪")
+                print(f"   • Status: {status_icon} {status}")
+            else:
+                print("\n📊 No token usage data available for today")
+
+            # Optimization report
+            report = token_monitor.get_optimization_report()
+            if "error" not in report:
+                print(f"\n📈 WEEKLY OPTIMIZATION REPORT:")
+                print(f"   • Total Requests: {report.get('total_requests', 0):,}")
+                print(
+                    f"   • Avg Tokens/Request: {report.get('avg_tokens_per_request', 0.0):.1f}"
+                )
+                print(
+                    f"   • Optimization Rate: {report.get('optimization_rate', 0.0):.1f}%"
+                )
+                print(
+                    f"   • Annual Savings Est.: ${report.get('annual_savings_estimate', 0.0):.2f}"
+                )
+
+            # Configuration status
+            optimization_enabled = (
+                os.environ.get("TOKEN_OPT_ENABLED", "false").lower() == "true"
+            )
+            monitoring_enabled = (
+                os.environ.get("TOKEN_OPT_MONITORING", "false").lower() == "true"
+            )
+
+            print(f"\n⚙️  CONFIGURATION:")
+            print(
+                f"   • Optimization: {'✅ Enabled' if optimization_enabled else '❌ Disabled'}"
+            )
+            print(
+                f"   • Monitoring: {'✅ Enabled' if monitoring_enabled else '❌ Disabled'}"
+            )
+            print(
+                f"   • Max History: {os.environ.get('TOKEN_OPT_MAX_HISTORY', '6')} messages"
+            )
+            print(
+                f"   • Max Length: {os.environ.get('TOKEN_OPT_MAX_LENGTH', '500')} chars"
+            )
+            print(
+                f"   • Target Tokens: {os.environ.get('TOKEN_OPT_TARGET_TOKENS', '800')}"
+            )
+        except Exception as e:
+            print(f"❌ Error displaying token dashboard: {e}")
+
+    def show_pricing_info(self):
+        """Display current Llama-4 Scout pricing information."""
+        print("\n💰 LLAMA-4 SCOUT PRICING")
+        print("=" * 40)
+        print(
+            f"   • Speed: {os.environ.get('TOKEN_OPT_TOKENS_PER_SECOND', '460')} tokens/sec"
+        )
+        print(
+            f"   • Input: ${os.environ.get('TOKEN_OPT_INPUT_COST_PER_1M_TOKENS', '0.11')}/1M tokens"
+        )
+        print(
+            f"   • Output: ${os.environ.get('TOKEN_OPT_OUTPUT_COST_PER_1M_TOKENS', '0.34')}/1M tokens"
+        )
+        print(
+            f"   • Input Rate: {float(os.environ.get('TOKEN_OPT_INPUT_COST_PER_1M_TOKENS', '0.11')):,.0f}M tokens/$1"
+        )
+        print(
+            f"   • Output Rate: {1/float(os.environ.get('TOKEN_OPT_OUTPUT_COST_PER_1M_TOKENS', '0.34')):,.1f}M tokens/$1"
+        )
+
 
 def print_menu():
     """Print the main menu."""
@@ -271,7 +364,9 @@ def print_menu():
     print("3. Test API endpoints (generate data)")
     print("4. Show current metrics snapshot")
     print("5. Test Prometheus metrics endpoint")
-    print("6. Exit")
+    print("6. Token optimization dashboard")
+    print("7. Show pricing information")
+    print("8. Exit")
     print()
 
 
@@ -285,7 +380,7 @@ async def main():
     while True:
         print_menu()
         try:
-            choice = input("Select option (1-6): ").strip()
+            choice = input("Select option (1-8): ").strip()
 
             if choice == "1":
                 print("\n🏃 Running comprehensive test suite...")
@@ -352,11 +447,17 @@ async def main():
                     print("   💡 Make sure the API server is running on port 8888")
 
             elif choice == "6":
+                dashboard.show_token_optimization_dashboard()
+
+            elif choice == "7":
+                dashboard.show_pricing_info()
+
+            elif choice == "8":
                 print("\n👋 Goodbye!")
                 break
 
             else:
-                print("❌ Invalid choice. Please select 1-6.")
+                print("❌ Invalid choice. Please select 1-8.")
 
         except KeyboardInterrupt:
             print("\n\n👋 Goodbye!")

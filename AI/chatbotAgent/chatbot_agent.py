@@ -13,6 +13,7 @@ import json
 import logging
 import asyncio
 import time
+import re
 from typing import Dict, List, Any, Optional, Union, Callable
 
 # Add parent directory to path so we can import modules
@@ -23,6 +24,7 @@ from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
 
 # Import utility modules
 from utils.redis import CacheManager, RateLimiter
+from utils.token_monitor import token_monitor
 from pydantic import BaseModel, Field
 
 # Configure logger
@@ -50,6 +52,41 @@ except ImportError:
 from utils.env_loader import load_environment_variables
 
 load_environment_variables()
+
+
+# Token optimization configuration
+class TokenOptimizationConfig:
+    """Configuration for token optimization"""
+
+    def __init__(self):
+        self.MAX_HISTORY_MESSAGES = int(os.environ.get("TOKEN_OPT_MAX_HISTORY", "6"))
+        self.MAX_MESSAGE_LENGTH = int(os.environ.get("TOKEN_OPT_MAX_LENGTH", "500"))
+        self.SUMMARY_THRESHOLD = int(os.environ.get("TOKEN_OPT_SUMMARY_THRESHOLD", "8"))
+        self.ENABLE_OPTIMIZATION = (
+            os.environ.get("TOKEN_OPT_ENABLED", "true").lower() == "true"
+        )
+        self.ENABLE_MONITORING = (
+            os.environ.get("TOKEN_OPT_MONITORING", "true").lower() == "true"
+        )
+
+        # Advanced settings
+        self.TARGET_TOKENS = int(os.environ.get("TOKEN_OPT_TARGET_TOKENS", "800"))
+        self.WARNING_TOKENS = int(os.environ.get("TOKEN_OPT_WARNING_TOKENS", "1200"))
+        self.MAX_TOKENS = int(os.environ.get("TOKEN_OPT_MAX_TOKENS", "1500"))
+        self.COST_PER_1K_TOKENS = float(
+            os.environ.get("TOKEN_OPT_COST_PER_1K_TOKENS", "0.0002")
+        )
+        self.ANNUAL_REQUEST_ESTIMATE = int(
+            os.environ.get("TOKEN_OPT_ANNUAL_REQUEST_ESTIMATE", "150000")
+        )
+
+        # Log configuration
+        if self.ENABLE_OPTIMIZATION:
+            logger.info(
+                f"Token optimization enabled - Max history: {self.MAX_HISTORY_MESSAGES}, "
+                f"Max length: {self.MAX_MESSAGE_LENGTH}, Summary threshold: {self.SUMMARY_THRESHOLD}, "
+                f"Target tokens: {self.TARGET_TOKENS}"
+            )
 
 
 # Tool definitions and response models
@@ -139,29 +176,32 @@ class ChatbotAgent(BaseAgent):
     """
 
     def __init__(self, config: Dict[str, Any] = None):
-        """
-        Initialize the ChatbotAgent.
+        # Set default configuration
+        default_config = {
+            "model": "meta-llama/llama-4-scout-17b-16e-instruct",  # Default to Groq model
+            "temperature": 0.7,
+            "max_tokens": 4096,
+            "cache_ttl": 3600,  # 1 hour
+            "rate_limit": 10,  # 10 requests per minute
+            "use_caching": True,
+            "use_rate_limiting": True,
+            "debug_mode": False,
+        }
 
-        Args:
-            config: Configuration options for the agent
-        """
-        # Set default config if None provided
-        if config is None:
-            config = {
-                "model": os.environ.get(
-                    "CHATBOT_MODEL", "llama3-8b-8192"
-                ),  # Using a model that exists in Groq
-                "temperature": float(os.environ.get("CHATBOT_TEMPERATURE", "0.7")),
-                "cache_ttl": int(os.environ.get("CACHE_TTL", "3600")),  # 1 hour
-                "rate_limit": int(
-                    os.environ.get("RATE_LIMIT", "10")
-                ),  # 10 requests per minute
-                "max_tokens": int(os.environ.get("MAX_TOKENS", "4096")),
-                "debug_mode": os.environ.get("DEBUG_MODE", "false").lower() == "true",
-            }
+        # Merge with provided config
+        if config:
+            default_config.update(config)
 
         # Initialize the base agent with a name
-        super().__init__("chatbot", config)
+        super().__init__("chatbot", default_config)
+
+        # Initialize token optimization
+        self.token_optimization = TokenOptimizationConfig()
+
+        # Log the model being used for debugging
+        logger.info(
+            f"ChatbotAgent initializing with model: {config.get('model') if config else default_config['model']}"
+        )
 
         # Set up cache and rate limiter
         redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
@@ -351,11 +391,52 @@ class ChatbotAgent(BaseAgent):
             # Generate system message with tool descriptions
             system_message = self._generate_system_message()
 
+            # Optimize conversation history for token efficiency
+            original_history = request.conversation_history.copy()
+            optimized_history = self._optimize_conversation_history(
+                request.conversation_history
+            )
+
+            # Log token optimization results if monitoring is enabled
+            if self.token_optimization.ENABLE_MONITORING and original_history:
+                token_stats = self._calculate_token_savings(
+                    original_history, optimized_history
+                )
+
+                # Basic optimization metrics
+                logger.info(
+                    f"Token optimization - Original: {token_stats['original_tokens']} tokens, "
+                    f"Optimized: {token_stats['optimized_tokens']} tokens, "
+                    f"Saved: {token_stats['tokens_saved']} tokens ({token_stats['savings_percent']}%), "
+                    f"Efficiency: {token_stats['efficiency_rating']}"
+                )
+
+                # Cost metrics
+                logger.info(
+                    f"Cost impact - Original: ${token_stats['original_cost']:.6f}, "
+                    f"Optimized: ${token_stats['optimized_cost']:.6f}, "
+                    f"Savings: ${token_stats['cost_savings']:.6f} per request, "
+                    f"Annual estimate: ${token_stats['annual_savings_estimate']:.2f}"
+                )
+
+                # Warnings for high token usage
+                if token_stats["efficiency_rating"] == "HIGH_USAGE":
+                    logger.warning(
+                        f"High token usage detected: {token_stats['optimized_tokens']} tokens "
+                        f"(exceeds maximum target of {self.token_optimization.MAX_TOKENS})"
+                    )
+                elif token_stats["efficiency_rating"] == "ACCEPTABLE":
+                    logger.info(
+                        f"Token usage within acceptable range: {token_stats['optimized_tokens']} tokens"
+                    )
+            elif self.token_optimization.ENABLE_MONITORING:
+                logger.info("Token optimization - No conversation history to optimize")
+
             # Prepare the complete conversation history for the LLM
             messages = [{"role": "system", "content": system_message}]
 
-            # Add conversation history
-            for msg in request.conversation_history:
+            # Add optimized conversation history
+            for msg in optimized_history:
                 message_dict = {"role": msg.role, "content": msg.content}
 
                 # Add tool calls if present
@@ -373,17 +454,56 @@ class ChatbotAgent(BaseAgent):
             # Call the LLM
             response_message, tools_used = await self._call_llm_with_tools(messages)
 
-            # Add the assistant's response to the conversation history
+            # Add the assistant's response to the original conversation history (not optimized)
             request.conversation_history.append(
                 Message(role="assistant", content=response_message)
             )
+
+            # Log token usage with monitoring
+            if self.token_optimization.ENABLE_MONITORING:
+                # Calculate input tokens (system message + conversation history)
+                system_tokens = self._estimate_tokens(system_message)
+                input_tokens = system_tokens + sum(
+                    self._estimate_tokens(msg.content) for msg in optimized_history
+                )
+
+                # Calculate output tokens (response)
+                output_tokens = self._estimate_tokens(response_message)
+
+                # Create savings data if optimization was applied
+                savings_data = None
+                if original_history and len(original_history) != len(optimized_history):
+                    token_stats = self._calculate_token_savings(
+                        original_history, optimized_history
+                    )
+
+                    # Convert to cost savings using TokenMonitor
+                    original_input_tokens = system_tokens + sum(
+                        self._estimate_tokens(msg.content) for msg in original_history
+                    )
+                    savings_data = token_monitor.calculate_cost_savings(
+                        original_input_tokens,
+                        output_tokens,
+                        input_tokens,
+                        output_tokens,
+                    )
+
+                # Log usage with separate input/output tracking
+                token_monitor.log_usage(
+                    user_id=request.user_id or "anonymous",
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    request_type="chat",
+                    optimization_applied=bool(savings_data),
+                    savings=savings_data,
+                )
 
             # Create and return the response
             return ChatbotResponse(
                 success=True,
                 message=response_message,
                 tools_used=tools_used,
-                conversation_history=request.conversation_history,
+                conversation_history=request.conversation_history,  # Return full original history
             )
 
         except Exception as e:
@@ -436,6 +556,15 @@ IMPORTANT: Never mention the tools you use in your responses. Present the inform
 You are conversational, warm, and engage with users in a personal manner. Avoid being overly
 formal or robotic. Your tone should be supportive and encouraging.
 
+TOOL CALLING FORMAT: When you need to use a tool, format your tool calls as XML tags with the exact tool name, like this:
+<tool_name>{"parameter": "value", "another_parameter": "value"}</tool_name>
+
+Examples:
+- <scripture_search>{"query": "love", "translation": "ESV", "limit": 5}</scripture_search>
+- <generate_prayer>{"prayer_type": "healing", "topics": ["healing", "hope"]}</generate_prayer>
+- <web_search>{"query": "archaeological discovery"}</web_search>
+- <user_profile>{"operation_type": "GET_PROFILE", "user_id": "123"}</user_profile>
+
 Available tools:
 """
 
@@ -451,6 +580,222 @@ Available tools:
                 )
 
         return system_message
+
+    def _estimate_tokens(self, text: str) -> int:
+        """
+        Estimate token count for a piece of text (rough approximation).
+
+        Args:
+            text: The text to estimate tokens for
+
+        Returns:
+            Estimated token count
+        """
+        # Rough approximation: 1 token ≈ 4 characters for English text
+        return max(1, len(text) // 4)
+
+    def _truncate_message(self, content: str) -> str:
+        """
+        Truncate long messages to reduce token usage.
+
+        Args:
+            content: The message content to truncate
+
+        Returns:
+            Truncated content
+        """
+        if len(content) <= self.token_optimization.MAX_MESSAGE_LENGTH:
+            return content
+
+        truncated = content[: self.token_optimization.MAX_MESSAGE_LENGTH]
+        # Try to cut at a word boundary
+        last_space = truncated.rfind(" ")
+        if last_space > self.token_optimization.MAX_MESSAGE_LENGTH * 0.8:
+            truncated = truncated[:last_space]
+
+        return truncated + "..."
+
+    def _summarize_messages(self, messages: List[Message]) -> Optional[Message]:
+        """
+        Summarize older conversation messages to reduce token usage.
+
+        Args:
+            messages: List of messages to summarize
+
+        Returns:
+            A summary message or None if no messages to summarize
+        """
+        if not messages:
+            return None
+
+        topics = []
+        key_points = []
+
+        for msg in messages:
+            if msg.role == "user":
+                # Extract key topics from user messages
+                content_lower = msg.content.lower()
+                if any(
+                    keyword in content_lower
+                    for keyword in ["john 3:16", "bible verse", "scripture"]
+                ):
+                    topics.append("Bible study")
+                if "forgiveness" in content_lower:
+                    topics.append("forgiveness")
+                if "prayer" in content_lower:
+                    topics.append("prayer")
+                if "faith" in content_lower:
+                    topics.append("faith")
+                if any(keyword in content_lower for keyword in ["healing", "heal"]):
+                    topics.append("healing")
+                if any(keyword in content_lower for keyword in ["guidance", "guide"]):
+                    topics.append("guidance")
+
+                # Keep short user queries
+                if len(msg.content) < 100:
+                    key_points.append(f"User: {msg.content}")
+
+        unique_topics = list(set(topics))
+        summary_text = (
+            f"[Earlier conversation summary: Discussed {', '.join(unique_topics)}."
+        )
+        if key_points:
+            summary_text += f" {'. '.join(key_points[:2])}."
+        summary_text += "]"
+
+        return Message(role="system", content=summary_text)
+
+    def _optimize_conversation_history(
+        self, conversation_history: List[Message]
+    ) -> List[Message]:
+        """
+        Optimize conversation history for token efficiency.
+
+        Args:
+            conversation_history: The original conversation history
+
+        Returns:
+            Optimized conversation history
+        """
+        if not self.token_optimization.ENABLE_OPTIMIZATION:
+            return conversation_history
+
+        # If history is short, return as-is with truncation
+        if len(conversation_history) <= self.token_optimization.MAX_HISTORY_MESSAGES:
+            optimized = []
+            for msg in conversation_history:
+                optimized_msg = Message(
+                    role=msg.role,
+                    content=self._truncate_message(msg.content),
+                    tool_calls=msg.tool_calls,
+                    tool_call_id=msg.tool_call_id,
+                    name=msg.name,
+                )
+                optimized.append(optimized_msg)
+            return optimized
+
+        # If history is long, summarize older messages and keep recent ones
+        if len(conversation_history) > self.token_optimization.SUMMARY_THRESHOLD:
+            old_messages = conversation_history[
+                : -self.token_optimization.MAX_HISTORY_MESSAGES
+            ]
+            recent_messages = conversation_history[
+                -self.token_optimization.MAX_HISTORY_MESSAGES :
+            ]
+
+            summary = self._summarize_messages(old_messages)
+            optimized_history = []
+
+            if summary:
+                optimized_history.append(summary)
+
+            # Add recent messages with truncation
+            for msg in recent_messages:
+                optimized_msg = Message(
+                    role=msg.role,
+                    content=self._truncate_message(msg.content),
+                    tool_calls=msg.tool_calls,
+                    tool_call_id=msg.tool_call_id,
+                    name=msg.name,
+                )
+                optimized_history.append(optimized_msg)
+
+            return optimized_history
+
+        # Medium length history - just truncate
+        optimized = []
+        for msg in conversation_history:
+            optimized_msg = Message(
+                role=msg.role,
+                content=self._truncate_message(msg.content),
+                tool_calls=msg.tool_calls,
+                tool_call_id=msg.tool_call_id,
+                name=msg.name,
+            )
+            optimized.append(optimized_msg)
+        return optimized
+
+    def _calculate_token_savings(
+        self, original_history: List[Message], optimized_history: List[Message]
+    ) -> Dict[str, Any]:
+        """
+        Calculate token savings from optimization.
+
+        Args:
+            original_history: The original conversation history
+            optimized_history: The optimized conversation history
+
+        Returns:
+            Dictionary with token usage statistics including cost analysis
+        """
+        original_tokens = sum(
+            self._estimate_tokens(msg.content) for msg in original_history
+        )
+        optimized_tokens = sum(
+            self._estimate_tokens(msg.content) for msg in optimized_history
+        )
+
+        savings = original_tokens - optimized_tokens
+        savings_percent = (
+            (savings / original_tokens * 100) if original_tokens > 0 else 0
+        )
+
+        # Use TokenMonitor for accurate cost calculations (assume input tokens since these are conversation history)
+        input_cost_per_1m = float(
+            os.environ.get("TOKEN_OPT_INPUT_COST_PER_1M_TOKENS", "0.11")
+        )
+        original_cost = (original_tokens / 1_000_000) * input_cost_per_1m
+        optimized_cost = (optimized_tokens / 1_000_000) * input_cost_per_1m
+        cost_savings = original_cost - optimized_cost
+
+        # Calculate annual savings estimate (assuming 1000 requests per month)
+        monthly_requests = 1000
+        annual_savings = cost_savings * monthly_requests * 12
+
+        return {
+            "original_tokens": original_tokens,
+            "optimized_tokens": optimized_tokens,
+            "tokens_saved": savings,
+            "savings_percent": round(savings_percent, 1),
+            "original_messages": len(original_history),
+            "optimized_messages": len(optimized_history),
+            "original_cost": round(original_cost, 6),
+            "optimized_cost": round(optimized_cost, 6),
+            "cost_savings": round(cost_savings, 6),
+            "annual_savings_estimate": round(annual_savings, 2),
+            "efficiency_rating": self._get_efficiency_rating(optimized_tokens),
+        }
+
+    def _get_efficiency_rating(self, token_count: int) -> str:
+        """Get efficiency rating based on token count."""
+        if token_count <= self.token_optimization.TARGET_TOKENS:
+            return "EXCELLENT"
+        elif token_count <= self.token_optimization.WARNING_TOKENS:
+            return "GOOD"
+        elif token_count <= self.token_optimization.MAX_TOKENS:
+            return "ACCEPTABLE"
+        else:
+            return "HIGH_USAGE"
 
     async def _call_llm_with_tools(
         self, messages: List[Dict[str, Any]]
@@ -483,15 +828,132 @@ Available tools:
                 },
             }
 
-            # Add parameters to the tool definition
+            # Add parameters with proper types and descriptions
             for param in tool.required_params + tool.optional_params:
-                # This is simplified - in a real implementation, you'd add more type information
-                tool_def["function"]["parameters"]["properties"][param] = {
-                    "type": "string",
-                    "description": f"Parameter for {tool_name}: {param}",
-                }
+                if tool_name == "scripture_search":
+                    if param == "query":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "The search query for finding relevant Bible verses",
+                        }
+                    elif param == "translation":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Bible translation (e.g., 'ESV', 'NIV', 'KJV')",
+                        }
+                    elif param == "limit":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "integer",
+                            "description": "Maximum number of verses to return",
+                        }
+                elif tool_name == "generate_prayer":
+                    if param == "prayer_type":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Type of prayer (e.g., 'gratitude', 'healing', 'guidance', 'forgiveness')",
+                        }
+                    elif param == "topics":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "List of topics or themes for the prayer",
+                        }
+                    elif param == "context":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Additional context or specific circumstances",
+                        }
+                    elif param == "preferences":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "object",
+                            "description": "User preferences for prayer style and content",
+                        }
+                elif tool_name == "user_profile":
+                    if param == "operation_type":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Type of operation (e.g., 'GET_PROFILE', 'UPDATE_PREFERENCES')",
+                        }
+                    elif param == "user_id":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Unique identifier for the user",
+                        }
+                    elif param == "profile_data":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "object",
+                            "description": "Profile data to update",
+                        }
+                elif tool_name == "web_search":
+                    if param == "query":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "string",
+                            "description": "Search query for web search",
+                        }
+                    elif param == "num_results":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "integer",
+                            "description": "Number of search results to return",
+                        }
+                    elif param == "safe_search":
+                        tool_def["function"]["parameters"]["properties"][param] = {
+                            "type": "boolean",
+                            "description": "Enable safe search filtering",
+                        }
+                else:
+                    # Default fallback
+                    tool_def["function"]["parameters"]["properties"][param] = {
+                        "type": "string",
+                        "description": f"Parameter for {tool_name}: {param}",
+                    }
 
             tools.append(tool_def)
+
+        # Log the tools being sent to the LLM for debugging
+        logger.info(f"Sending {len(tools)} tools to LLM")
+        for i, tool in enumerate(tools):
+            logger.info(
+                f"Tool {i+1}: {tool['function']['name']} - {tool['function']['description']}"
+            )
+            logger.info(f"  Parameters: {tool['function']['parameters']}")
+
+        # Log the full tools JSON for debugging
+        import json
+
+        logger.info(f"Complete tools JSON: {json.dumps(tools, indent=2)}")
+
+        # Enhanced debug logging
+        logger.info("=== ENHANCED DEBUG LOGGING START ===")
+
+        # Log the user's message for debugging
+        user_message = next(
+            (msg["content"] for msg in messages if msg["role"] == "user"),
+            "No user message found",
+        )
+        logger.info(f"User message: {user_message}")
+
+        # Log the system message for debugging
+        system_message = next(
+            (msg["content"] for msg in messages if msg["role"] == "system"),
+            "No system message found",
+        )
+        logger.info(f"System message length: {len(system_message)} characters")
+        logger.info(f"System message preview: {system_message[:500]}...")
+
+        # Log model being used
+        logger.info(f"Using model: {self.config.get('model')}")
+        logger.info(f"LLM provider: {self.llm_provider}")
+        logger.info(f"Temperature: {self.config.get('temperature', 0.7)}")
+        logger.info(f"Max tokens: {self.config.get('max_tokens', 4096)}")
+
+        # Log the exact messages being sent
+        logger.info(f"Sending {len(messages)} messages to LLM")
+        for i, msg in enumerate(messages):
+            logger.info(
+                f"Message {i+1}: Role={msg['role']}, Content length={len(str(msg.get('content', '')))}"
+            )
+
+        logger.info("=== ENHANCED DEBUG LOGGING END ===")
 
         # Variables to track response and tool usage
         final_response = None
@@ -521,14 +983,51 @@ Available tools:
 
             assistant_message = response.choices[0].message
 
-            # Handle tool calls if present
+            # Enhanced debug logging for LLM response
+            logger.info("=== LLM RESPONSE DEBUG START ===")
+            logger.info(f"LLM response received - Content: {assistant_message.content}")
+            logger.info(f"Response finish_reason: {response.choices[0].finish_reason}")
+            logger.info(
+                f"Has tool_calls attribute: {hasattr(assistant_message, 'tool_calls')}"
+            )
+
+            if hasattr(assistant_message, "tool_calls"):
+                logger.info(f"Tool calls value: {assistant_message.tool_calls}")
+                logger.info(f"Tool calls type: {type(assistant_message.tool_calls)}")
+                if assistant_message.tool_calls:
+                    logger.info(
+                        f"Number of tool calls: {len(assistant_message.tool_calls)}"
+                    )
+                    for i, tc in enumerate(assistant_message.tool_calls):
+                        logger.info(f"Tool call {i+1}: {tc}")
+                else:
+                    logger.info("Tool calls is empty/None")
+            else:
+                logger.info("No tool_calls attribute found")
+
+            # Log the raw response for debugging
+            logger.info(f"Raw response object: {response}")
+            logger.info("=== LLM RESPONSE DEBUG END ===")
+
+            # Handle tool calls if present (check both standard format and XML format)
+            xml_tool_calls = self._parse_xml_tool_calls(assistant_message.content or "")
+
             if (
                 hasattr(assistant_message, "tool_calls")
                 and assistant_message.tool_calls
             ):
-                # We have tool calls to process
+                # Standard OpenAI format tool calls
                 tool_calls = assistant_message.tool_calls
+                logger.info("Using standard OpenAI format tool calls")
+            elif xml_tool_calls:
+                # XML format tool calls (Llama models)
+                logger.info(f"Detected {len(xml_tool_calls)} XML format tool calls")
+                tool_calls = xml_tool_calls
+            else:
+                tool_calls = None
 
+            # Handle tool calls if present
+            if tool_calls:
                 # Add the assistant message with tool calls to the conversation
                 messages.append(
                     {
@@ -611,6 +1110,29 @@ Available tools:
                             }
                         )
 
+                # Log the messages being sent for final response
+                logger.info("=== FINAL LLM CALL DEBUG START ===")
+                logger.info(
+                    f"Sending {len(messages)} messages to LLM for final response"
+                )
+                for i, msg in enumerate(messages):
+                    role = msg.get("role", "unknown")
+                    content_preview = (
+                        str(msg.get("content", ""))[:200] + "..."
+                        if len(str(msg.get("content", ""))) > 200
+                        else str(msg.get("content", ""))
+                    )
+                    logger.info(
+                        f"Message {i+1}: Role={role}, Content={content_preview}"
+                    )
+
+                # Add final instruction to incorporate tool results
+                final_instruction = {
+                    "role": "system",
+                    "content": "Based on the tool results above, provide a comprehensive and helpful response to the user. Incorporate all relevant information from the tool outputs into a natural, conversational response. Include specific Bible verses and prayers if they were requested. Be warm, encouraging, and ensure your response directly addresses the user's request.",
+                }
+                messages.append(final_instruction)
+
                 # Make a final call to the LLM to get a response based on tool outputs
                 final_response = await self.llm_client.chat.completions.create(
                     messages=messages,
@@ -621,6 +1143,13 @@ Available tools:
 
                 # Extract the final message
                 final_message = final_response.choices[0].message.content
+                logger.info(f"=== FINAL RESPONSE RECEIVED ===")
+                logger.info(f"Final message from LLM: {final_message}")
+                logger.info(
+                    f"Final message length: {len(final_message) if final_message else 0} characters"
+                )
+                logger.info("=== FINAL LLM CALL DEBUG END ===")
+
                 logger.info(f"Tools used in response: {len(tools_used)}")
                 for tool in tools_used:
                     logger.info(f"  - Used tool: {tool['tool']}")
@@ -663,15 +1192,29 @@ Available tools:
         elif tool_name == "generate_prayer":
             from prayerAssistantAgent.prayer_assistant_agent import (
                 PrayerRequest,
-                PrayerTypes,
             )
 
-            # Map prayer type string to enum value
-            prayer_type_str = args.get("prayer_type", "").upper()
-            prayer_type = getattr(PrayerTypes, prayer_type_str, PrayerTypes.GENERAL)
+            # Use prayer type string directly (prayer assistant uses strings, not enums)
+            prayer_type = args.get("prayer_type", "general").lower()
+
+            # Validate prayer type against supported types
+            valid_types = [
+                "gratitude",
+                "petition",
+                "intercession",
+                "confession",
+                "praise",
+                "guidance",
+                "lament",
+                "surrender",
+                "blessing",
+                "general",
+            ]
+            if prayer_type not in valid_types:
+                prayer_type = "general"
 
             return PrayerRequest(
-                prayer_type=prayer_type,
+                type=prayer_type,
                 topics=args.get("topics", []),
                 context=args.get("context", ""),
                 user_id=args.get("user_id"),
@@ -841,6 +1384,14 @@ Available tools:
             # Preprocess the request
             processed_request = await self.preprocess(request)
 
+            # Optimize conversation history for token efficiency
+            optimized_history = self._optimize_conversation_history(
+                processed_request.conversation_history
+            )
+            logger.info(
+                f"Optimized conversation history - Original messages: {len(processed_request.conversation_history)}, Optimized messages: {len(optimized_history)}"
+            )
+
             # Process the request
             response = await self.process(processed_request)
 
@@ -884,122 +1435,139 @@ Available tools:
 
     def _verify_tool_selection(self, tool_name: str, query: str) -> bool:
         """
-        Verify that the selected tool is appropriate for the query.
-        Used primarily for logging purposes.
+        Verify if the selected tool is appropriate for the given query.
 
         Args:
-            tool_name: The name of the tool
-            query: The query being processed
+            tool_name: The name of the selected tool
+            query: The user's query
 
         Returns:
-            True if the tool is appropriate, False otherwise
+            True if the tool selection is appropriate, False otherwise
         """
-        # Define patterns for different tools
-        scripture_patterns = [
-            "bible",
-            "verse",
-            "scripture",
-            "psalm",
-            "proverb",
-            "gospel",
-            "matthew",
-            "mark",
-            "luke",
-            "john",
-            "genesis",
-            "exodus",
-            "leviticus",
-            "deuteronomy",
-            "revelation",
-            "corinthians",
-        ]
-
-        web_search_patterns = [
-            "recent",
-            "latest",
-            "current",
-            "news",
-            "search",
-            "research",
-            "discovery",
-            "history",
-            "fact",
-            "information",
-            "science",
-            "archaeolog",
-            "find",
-            "development",
-            "scroll",
-            "dead sea",
-        ]
+        # This is a simple heuristic approach
+        # In a more sophisticated system, this could use NLP techniques
 
         query_lower = query.lower()
 
-        # Verify scripture search
         if tool_name == "scripture_search":
-            # If query contains obvious web search terms, suggest web search instead
-            if any(pattern in query_lower for pattern in web_search_patterns):
-                logger.warning(
-                    f"Scripture search was selected for a query that seems better suited for web search: {query}"
-                )
-                return False
+            scripture_keywords = [
+                "verse",
+                "verses",
+                "bible",
+                "scripture",
+                "biblical",
+                "book of",
+                "chapter",
+                "psalm",
+                "proverbs",
+                "matthew",
+                "mark",
+                "luke",
+                "john",
+                "romans",
+                "corinthians",
+                "genesis",
+                "exodus",
+                "leviticus",
+                "numbers",
+                "deuteronomy",
+            ]
+            return any(keyword in query_lower for keyword in scripture_keywords)
 
-        # Verify web search
+        elif tool_name == "generate_prayer":
+            prayer_keywords = [
+                "prayer",
+                "pray",
+                "praying",
+                "blessing",
+                "bless",
+                "intercession",
+                "petition",
+                "thanksgiving",
+                "gratitude",
+                "healing",
+                "guidance",
+                "forgiveness",
+                "strength",
+                "protection",
+            ]
+            return any(keyword in query_lower for keyword in prayer_keywords)
+
         elif tool_name == "web_search":
-            # This is generally fine for most queries, but log if it might be scripture-related
-            if any(
-                pattern in query_lower for pattern in scripture_patterns
-            ) and not any(pattern in query_lower for pattern in web_search_patterns):
-                logger.info(
-                    f"Web search selected for potentially scripture-related query: {query}"
-                )
+            web_keywords = [
+                "news",
+                "current",
+                "recent",
+                "latest",
+                "today",
+                "happening",
+                "dead sea scrolls",
+                "archaeological",
+                "discovery",
+                "research",
+                "study",
+                "information",
+            ]
+            return any(keyword in query_lower for keyword in web_keywords)
 
+        elif tool_name == "user_profile":
+            profile_keywords = [
+                "preference",
+                "setting",
+                "profile",
+                "remember",
+                "save",
+                "update",
+                "change",
+                "modify",
+                "personal",
+            ]
+            return any(keyword in query_lower for keyword in profile_keywords)
+
+        # Default: assume tool selection is appropriate
         return True
 
-    async def verify_tool_usage(self, response: ChatbotResponse) -> bool:
+    def _parse_xml_tool_calls(self, content: str) -> List[Any]:
         """
-        Verify that the tools were actually used as claimed in the response.
-        This helps detect when the LLM is fabricating information instead of using tools.
+        Parse XML format tool calls from LLM response.
+
+        Llama models sometimes return tool calls in XML format like:
+        <scripture_search>{"query": "love", "limit": 5}</scripture_search>
 
         Args:
-            response: The chatbot response to verify
+            content: The LLM response content
 
         Returns:
-            True if tool usage is verified, False otherwise
+            List of parsed tool calls in OpenAI format
         """
-        if not response.tools_used:
-            # No tools claimed to be used, nothing to verify
-            return True
+        import re
+        import json
+        from types import SimpleNamespace
 
-        # Verify each tool used
-        for tool_data in response.tools_used:
-            tool_name = tool_data.get("tool")
-            if not tool_name:
+        tool_calls = []
+
+        # Find all XML tool call patterns
+        pattern = r"<(\w+)>(.*?)</\1>"
+        matches = re.findall(pattern, content, re.DOTALL)
+
+        for i, (tool_name, args_json) in enumerate(matches):
+            try:
+                # Parse the JSON arguments
+                args_dict = json.loads(args_json.strip())
+
+                # Create a mock tool call object in OpenAI format
+                tool_call = SimpleNamespace()
+                tool_call.id = f"call_{tool_name}_{i}"
+                tool_call.type = "function"
+                tool_call.function = SimpleNamespace()
+                tool_call.function.name = tool_name
+                tool_call.function.arguments = json.dumps(args_dict)
+
+                tool_calls.append(tool_call)
+                logger.info(f"Parsed XML tool call: {tool_name} with args: {args_dict}")
+
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse JSON in XML tool call {tool_name}: {e}")
                 continue
 
-            # Check that the tool exists
-            if tool_name not in self.tools:
-                logger.warning(f"Claimed to use non-existent tool: {tool_name}")
-                return False
-
-            # Get the arguments passed to the tool
-            arguments = tool_data.get("arguments", {})
-
-            # Verify based on tool type
-            if tool_name == "web_search":
-                # Verify web search was actually performed with claimed query
-                query = arguments.get("query", "")
-                if not query:
-                    continue
-
-                # Could check cache here to see if this query was actually performed
-                if self.use_caching and self.cache:
-                    cache_key = f"search:{query}:{arguments.get('num_results', 5)}:{arguments.get('search_type', 'web')}"
-                    cached_result = self.cache.get(cache_key)
-                    if not cached_result:
-                        logger.warning(
-                            f"No cached result found for web search: {query}"
-                        )
-                        # This doesn't necessarily mean fabrication, as cache might have expired
-
-        return True
+        return tool_calls
