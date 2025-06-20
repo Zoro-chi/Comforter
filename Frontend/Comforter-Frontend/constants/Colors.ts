@@ -1,26 +1,63 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
+ * Comforter AI - Color Palette
+ *
+ * Below are the colors that are used in the Comforter app. The design incorporates
+ * subtle Christian-inspired accents with a minimalist look, reflecting calmness and warmth.
+ *
+ * Color scheme based on UI/UX specifications from screens.md
  */
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+// Light Theme Colors
+const primaryLight = "#62466B"; // Accent 1 (Soft Plum)
+const accentLight = "#E8B66B"; // Accent 2 (Warm Gold)
+const backgroundLight = "#F5F5F5"; // Primary Background (soft neutral)
+const textLight = "#2A2A2A"; // Text (Dark)
+const borderLight = "#D8D8D8"; // Borders / UI Elements
+
+// Dark Theme Colors
+const primaryDark = "#4C3A53"; // Accent 1 (Deep Plum)
+const accentDark = "#C99A5B"; // Accent 2 (Golden Bronze)
+const backgroundDark = "#1F1F1F"; // Primary Background (Dark Gray)
+const textDark = "#F0F0F0"; // Text (Light)
+const borderDark = "#3A3A3A"; // Borders / UI Elements
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    text: textLight,
+    background: backgroundLight,
+    tint: primaryLight,
+    accent: accentLight,
+    primary: primaryLight,
+    secondary: accentLight,
+    border: borderLight,
+    icon: primaryLight,
+    tabIconDefault: "#8A7A8A",
+    tabIconSelected: primaryLight,
+    surface: "#FFFFFF",
+    card: "#FFFFFF",
+    notification: accentLight,
+    error: "#D32F2F",
+    success: "#4CAF50",
+    warning: "#FF9800",
+    info: "#2196F3",
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: textDark,
+    background: backgroundDark,
+    tint: primaryDark,
+    accent: accentDark,
+    primary: primaryDark,
+    secondary: accentDark,
+    border: borderDark,
+    icon: primaryDark,
+    tabIconDefault: "#8A7A8A",
+    tabIconSelected: textDark,
+    surface: "#2A2A2A",
+    card: "#2A2A2A",
+    notification: accentDark,
+    error: "#F44336",
+    success: "#4CAF50",
+    warning: "#FF9800",
+    info: "#2196F3",
   },
 };

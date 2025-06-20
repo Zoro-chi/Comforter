@@ -1,0 +1,398 @@
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  StatusBar,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Alert,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useTheme } from "../contexts/ThemeContext";
+import { useAuth } from "../contexts/AuthContext";
+import { ThemeToggle } from "./ThemeToggle";
+import { router } from "expo-router";
+
+interface AuthScreenProps {
+  onAuthSuccess: () => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
+  const { colors, isDark } = useTheme();
+  const { signIn, signUp } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Temporary: Force dark mode for testing (remove this later)
+  // useEffect(() => {
+  //   setTheme("dark");
+  // }, []);
+
+  // Create gradient colors based on theme using Colors.ts
+  const gradientColors = isDark
+    ? ([
+        colors.background,
+        colors.primary,
+        colors.primary,
+        colors.background,
+      ] as const)
+    : ([
+        colors.surface,
+        colors.background,
+        colors.background,
+        colors.surface,
+      ] as const);
+
+  const handleSignIn = async () => {
+    if (!email || !password) {
+      Alert.alert("Error", "Please fill in all fields");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await signIn(email, password);
+      onAuthSuccess();
+    } catch (error) {
+      Alert.alert("Error", "Failed to sign in. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignUp = async () => {
+    if (!email || !password) {
+      Alert.alert("Error", "Please fill in all fields");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await signUp(email, password);
+      onAuthSuccess();
+    } catch (error) {
+      Alert.alert("Error", "Failed to create account. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSubmit = () => {
+    if (isSignUp) {
+      handleSignUp();
+    } else {
+      handleSignIn();
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
+      <StatusBar
+        barStyle={isDark ? "light-content" : "dark-content"}
+        backgroundColor="transparent"
+        translucent
+      />
+
+      <LinearGradient
+        colors={gradientColors}
+        style={styles.gradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header Section */}
+          <View style={styles.header}>
+            {/* Theme Toggle Button (for testing) */}
+            <ThemeToggle />
+
+            {/* Heart Icon */}
+            <View
+              style={[
+                styles.heartContainer,
+                { backgroundColor: colors.accent },
+              ]}
+            >
+              <Text style={styles.heartIcon}>♥</Text>
+            </View>
+
+            {/* App Title */}
+            <Text
+              style={[styles.title, { color: isDark ? "#FFFFFF" : "#2A2A2A" }]}
+            >
+              Comforter
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                {
+                  color: isDark
+                    ? "rgba(255, 255, 255, 0.8)"
+                    : "rgba(42, 42, 42, 0.7)",
+                },
+              ]}
+            >
+              Find spiritual guidance and comfort
+            </Text>
+          </View>
+
+          {/* Auth Form */}
+          <View style={styles.formContainer}>
+            <View
+              style={[
+                styles.formCard,
+                {
+                  backgroundColor: isDark
+                    ? "rgba(255, 255, 255, 0.1)"
+                    : "#FFFFFF",
+                },
+              ]}
+            >
+              {/* Email Input */}
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: isDark
+                      ? "rgba(255, 255, 255, 0.1)"
+                      : "#F5F5F5",
+                    borderColor: isDark
+                      ? "rgba(255, 255, 255, 0.2)"
+                      : "#E0E0E0",
+                    color: isDark ? "#FFFFFF" : "#2A2A2A",
+                  },
+                ]}
+                placeholder="Email"
+                placeholderTextColor={
+                  isDark ? "rgba(255, 255, 255, 0.5)" : "#999999"
+                }
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+
+              {/* Password Input */}
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: isDark
+                      ? "rgba(255, 255, 255, 0.1)"
+                      : "#F5F5F5",
+                    borderColor: isDark
+                      ? "rgba(255, 255, 255, 0.2)"
+                      : "#E0E0E0",
+                    color: isDark ? "#FFFFFF" : "#2A2A2A",
+                  },
+                ]}
+                placeholder="Password"
+                placeholderTextColor={
+                  isDark ? "rgba(255, 255, 255, 0.5)" : "#999999"
+                }
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+
+              {/* Sign In/Up Button */}
+              <TouchableOpacity
+                style={[
+                  styles.primaryButton,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: isLoading ? 0.7 : 1,
+                  },
+                ]}
+                onPress={handleSubmit}
+                activeOpacity={0.8}
+                disabled={isLoading}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {isLoading ? "Loading..." : isSignUp ? "Sign Up" : "Sign In"}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Switch Mode Button */}
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => setIsSignUp(!isSignUp)}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.secondaryButtonText,
+                    { color: isDark ? "rgba(255, 255, 255, 0.7)" : "#666666" },
+                  ]}
+                >
+                  {isSignUp
+                    ? "Already have an account? Sign In"
+                    : "Create Account"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </ScrollView>
+      </LinearGradient>
+    </KeyboardAvoidingView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  gradient: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingTop: 80,
+    paddingBottom: 40,
+    justifyContent: "space-between",
+  },
+  header: {
+    alignItems: "center",
+    flex: 1,
+    justifyContent: "center",
+    paddingTop: 20,
+  },
+  heartContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 30,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  heartIcon: {
+    fontSize: 40,
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  title: {
+    fontSize: 42,
+    fontWeight: "bold",
+    marginBottom: 12,
+    textAlign: "center",
+    letterSpacing: -1,
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Display",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+  subtitle: {
+    fontSize: 16,
+    textAlign: "center",
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Text",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+  formContainer: {
+    paddingBottom: 20,
+  },
+  formCard: {
+    borderRadius: 24,
+    padding: 32,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 8,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  input: {
+    height: 56,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    marginBottom: 20,
+    fontSize: 16,
+    borderWidth: 1,
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Text",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+  primaryButton: {
+    height: 56,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 20,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  primaryButtonText: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Text",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+  secondaryButton: {
+    padding: 12,
+    alignItems: "center",
+  },
+  secondaryButtonText: {
+    fontSize: 16,
+    fontWeight: "500",
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Text",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+});
