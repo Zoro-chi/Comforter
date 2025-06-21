@@ -15,6 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useTheme } from "../contexts/ThemeContext";
 import { useAuth } from "../contexts/AuthContext";
 import { ThemeToggle } from "./ThemeToggle";
+import { ComforterLogo } from "./ComforterLogo";
 import { router } from "expo-router";
 
 interface AuthScreenProps {
@@ -117,15 +118,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
             {/* Theme Toggle Button (for testing) */}
             <ThemeToggle />
 
-            {/* Heart Icon */}
-            <View
-              style={[
-                styles.heartContainer,
-                { backgroundColor: colors.accent },
-              ]}
-            >
-              <Text style={styles.heartIcon}>♥</Text>
-            </View>
+            {/* Comforter Logo */}
+            <ComforterLogo size={80} />
 
             {/* App Title */}
             <Text

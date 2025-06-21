@@ -12,6 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import { useTheme } from "../contexts/ThemeContext";
 import { ThemeToggle } from "./ThemeToggle";
+import { ComforterLogo } from "./ComforterLogo";
 
 const { width, height } = Dimensions.get("window");
 
@@ -129,12 +130,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
               tint={isDark ? "dark" : "light"}
               style={styles.iconBackground}
             >
-              {/* Heart Icon */}
-              <View
-                style={[styles.heartIcon, { backgroundColor: colors.accent }]}
-              >
-                <Text style={styles.heartEmoji}>♥</Text>
-              </View>
+              {/* Comforter Logo */}
+              <ComforterLogo size={60} />
             </BlurView>
           </Animated.View>
 
