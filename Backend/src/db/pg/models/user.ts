@@ -1,30 +1,48 @@
-import { DataTypes, Model, Optional } from 'sequelize';
-import { sequelize } from '../connection';
+import { DataTypes, Model, Optional } from "sequelize";
+import { sequelize } from "../connection";
 
 interface UserAttributes {
   id: number;
+  firebaseUid: string;
   email: string;
-  password: string;
   name: string;
+  themePreference: string;
+  notificationsEnabled: boolean;
   verified: boolean;
-  verificationCode?: string;
-  preferences?: object[];
+  preferences?: object;
   prayers?: object[];
   studyGroups?: object[];
+  created_at?: Date;
+  updated_at?: Date;
 }
 
-interface UserCreationAttributes extends Optional<UserAttributes, 'id' | 'verified'> {}
+interface UserCreationAttributes
+  extends Optional<
+    UserAttributes,
+    | "id"
+    | "verified"
+    | "themePreference"
+    | "notificationsEnabled"
+    | "created_at"
+    | "updated_at"
+  > {}
 
-class User extends Model<UserAttributes, UserCreationAttributes> implements UserAttributes {
+class User
+  extends Model<UserAttributes, UserCreationAttributes>
+  implements UserAttributes
+{
   public id!: number;
+  public firebaseUid!: string;
   public email!: string;
-  public password!: string;
   public name!: string;
+  public themePreference!: string;
+  public notificationsEnabled!: boolean;
   public verified!: boolean;
-  public verificationCode?: string;
-  public preferences?: object[];
+  public preferences?: object;
   public prayers?: object[];
   public studyGroups?: object[];
+  public created_at?: Date;
+  public updated_at?: Date;
 }
 
 User.init(
@@ -34,25 +52,34 @@ User.init(
       autoIncrement: true,
       primaryKey: true,
     },
+    firebaseUid: {
+      type: DataTypes.STRING(128),
+      allowNull: false,
+      unique: true,
+      field: "firebase_uid",
+    },
     email: {
       type: DataTypes.STRING,
       allowNull: false,
       unique: true,
     },
-    password: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
     name: {
       type: DataTypes.STRING,
       allowNull: false,
     },
+    themePreference: {
+      type: DataTypes.STRING(10),
+      defaultValue: "auto",
+      field: "theme_preference",
+    },
+    notificationsEnabled: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: true,
+      field: "notifications_enabled",
+    },
     verified: {
       type: DataTypes.BOOLEAN,
       defaultValue: false,
-    },
-    verificationCode: {
-      type: DataTypes.STRING,
     },
     preferences: {
       type: DataTypes.JSONB,
@@ -62,13 +89,25 @@ User.init(
     },
     studyGroups: {
       type: DataTypes.JSONB,
+      field: "study_groups",
+    },
+    created_at: {
+      type: DataTypes.DATE,
+      allowNull: false,
+      defaultValue: DataTypes.NOW,
+    },
+    updated_at: {
+      type: DataTypes.DATE,
+      allowNull: false,
+      defaultValue: DataTypes.NOW,
     },
   },
   {
     sequelize,
-    modelName: 'User',
-    tableName: 'users',
-    timestamps: true,
+    modelName: "User",
+    tableName: "users",
+    timestamps: false, // Disable automatic timestamp handling
+    underscored: true,
   }
 );
 

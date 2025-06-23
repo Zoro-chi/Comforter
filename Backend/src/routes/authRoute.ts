@@ -1,76 +1,194 @@
-import express, { NextFunction, Request, Response } from "express";
-import * as service from "../service/authService";
-import { validateRequest } from "../utils/validator";
-import { UserDTO, UserProfileSchema } from "../dto";
+import { Router, Request, Response } from "express";
+import User from "../db/pg/models/user";
+import { verifyFirebaseToken } from "../service/firebaseService";
 
-const router = express.Router();
+const router = Router();
 
+// Extend Request interface to include user
+declare global {
+  namespace Express {
+    interface Request {
+      user?: {
+        uid: string;
+        email?: string;
+        emailVerified?: boolean;
+      };
+    }
+  }
+}
+
+// Sync user from Firebase to PostgreSQL
 router.post(
-  "/register",
-  async (req: Request, res: Response, next: NextFunction) => {
+  "/sync-user",
+  verifyFirebaseToken,
+  async (req: Request, res: Response) => {
     try {
-      const err = validateRequest<UserDTO>(req.body, UserProfileSchema);
-      if (err) return res.status(400).json({ err });
+      const { uid, email } = req.user!;
+      const { displayName } = req.body;
 
-      const response = await service.registerUser(req.body);
-      return res.status(201).json({ response });
+      // Check if user exists in PostgreSQL
+      let user = await User.findOne({
+        where: { firebaseUid: uid },
+      });
+
+      if (!user) {
+        // Create new user in PostgreSQL
+        user = await User.create({
+          firebaseUid: uid,
+          email: email || "",
+          name: displayName || "User",
+          verified: req.user?.emailVerified || false,
+        });
+
+        console.log(`Created new user: ${uid} (${email})`);
+      } else {
+        // Update existing user data if needed
+        await user.update({
+          email: email || user.email,
+          name: displayName || user.name,
+          verified: req.user?.emailVerified || user.verified,
+        });
+
+        console.log(`Updated existing user: ${uid} (${email})`);
+      }
+
+      res.json({
+        success: true,
+        user: {
+          id: user.id,
+          firebaseUid: user.firebaseUid,
+          email: user.email,
+          name: user.name,
+          themePreference: user.themePreference,
+          notificationsEnabled: user.notificationsEnabled,
+          verified: user.verified,
+          preferences: user.preferences,
+        },
+      });
     } catch (error) {
-      next(error);
+      console.error("Sync user error:", error);
+      res.status(500).json({
+        error: "Failed to sync user",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   }
 );
 
-router.post(
-  "/verify",
-  async (req: Request, res: Response, next: NextFunction) => {
+// Get user profile
+router.get(
+  "/profile",
+  verifyFirebaseToken,
+  async (req: Request, res: Response) => {
     try {
-      const { email, code } = req.body;
-      if (!email || !code) {
-        return res
-          .status(400)
-          .json({ message: "Email and verification code are required" });
+      const { uid } = req.user!;
+
+      const user = await User.findOne({
+        where: { firebaseUid: uid },
+      });
+
+      if (!user) {
+        return res.status(404).json({ error: "User not found in database" });
       }
 
-      const response = await service.verifyUser({ email, code });
-      return res.status(200).json({ response });
+      res.json({
+        user: {
+          id: user.id,
+          firebaseUid: user.firebaseUid,
+          email: user.email,
+          name: user.name,
+          themePreference: user.themePreference,
+          notificationsEnabled: user.notificationsEnabled,
+          verified: user.verified,
+          preferences: user.preferences,
+        },
+      });
     } catch (error) {
-      next(error);
+      console.error("Get profile error:", error);
+      res.status(500).json({
+        error: "Failed to get user profile",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   }
 );
 
-router.post(
-  "/login",
-  async (req: Request, res: Response, next: NextFunction) => {
+// Update user preferences
+router.put(
+  "/preferences",
+  verifyFirebaseToken,
+  async (req: Request, res: Response) => {
     try {
-      const { email, password } = req.body;
-      if (!email || !password) {
-        return res
-          .status(400)
-          .json({ message: "Email and password are required" });
+      const { uid } = req.user!;
+      const { themePreference, notificationsEnabled, preferences } = req.body;
+
+      const user = await User.findOne({
+        where: { firebaseUid: uid },
+      });
+
+      if (!user) {
+        return res.status(404).json({ error: "User not found in database" });
       }
 
-      const response = await service.loginUser(email, password);
-      return res.status(200).json({ response });
+      await user.update({
+        ...(themePreference && { themePreference }),
+        ...(typeof notificationsEnabled === "boolean" && {
+          notificationsEnabled,
+        }),
+        ...(preferences && { preferences }),
+      });
+
+      res.json({
+        success: true,
+        user: {
+          id: user.id,
+          firebaseUid: user.firebaseUid,
+          email: user.email,
+          name: user.name,
+          themePreference: user.themePreference,
+          notificationsEnabled: user.notificationsEnabled,
+          verified: user.verified,
+          preferences: user.preferences,
+        },
+      });
     } catch (error) {
-      next(error);
+      console.error("Update preferences error:", error);
+      res.status(500).json({
+        error: "Failed to update preferences",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   }
 );
 
-router.post(
-  "/refresh-token",
-  async (req: Request, res: Response, next: NextFunction) => {
+// Delete user account
+router.delete(
+  "/account",
+  verifyFirebaseToken,
+  async (req: Request, res: Response) => {
     try {
-      const { refreshToken } = req.body;
-      if (!refreshToken) {
-        return res.status(400).json({ message: "Refresh token is required" });
+      const { uid } = req.user!;
+
+      const user = await User.findOne({
+        where: { firebaseUid: uid },
+      });
+
+      if (!user) {
+        return res.status(404).json({ error: "User not found in database" });
       }
 
-      const response = await service.refreshToken(refreshToken);
-      return res.status(200).json({ response });
+      await user.destroy();
+
+      res.json({
+        success: true,
+        message: "User account deleted successfully",
+      });
     } catch (error) {
-      next(error);
+      console.error("Delete account error:", error);
+      res.status(500).json({
+        error: "Failed to delete account",
+        details: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   }
 );

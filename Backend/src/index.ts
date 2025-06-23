@@ -15,13 +15,14 @@ import bibleRouter from "./routes/bibleRoute";
 import aiRouter from "./routes/aiRoute";
 import websocketRouter, { setWebSocketService } from "./routes/websocketRoute";
 import conversationRouter from "./routes/conversationRoute";
+import testRouter from "./routes/test";
 
 import {
   HandleErrorWithLogger,
   HandleUnCaughtException,
 } from "./utils/error/handler";
 import { httpLogger, logger } from "./utils/logger";
-import { WebSocketService } from "./services/websocketService";
+import { WebSocketService } from "./service/websocketService";
 
 // Load environment variables from .env file
 dotenv.config();
@@ -50,6 +51,7 @@ connectToSQLDB().then(() => {
 
 // Use routes
 app.use("/api/auth", authRouter);
+app.use("/api/test", testRouter);
 app.use("/api/user", userRouter);
 app.use("/api/devotional", devotionalRouter);
 app.use("/api/study-group", studyGroupRouter);

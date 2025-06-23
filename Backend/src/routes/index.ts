@@ -5,3 +5,4 @@ export * from "./devotionalRoute";
 export * from "./studyGroupRoute";
 export * from "./aiRoute";
 export * from "./conversationRoute";
+export * from "./bibleRoute";

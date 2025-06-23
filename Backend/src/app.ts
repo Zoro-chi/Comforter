@@ -3,13 +3,22 @@ import noteRouter from "./routes/noteRoute";
 import highlightRouter from "./routes/highlightRoute";
 import bookmarkRouter from "./routes/bookmarkRoute";
 import conversationRouter from "./routes/conversationRoute";
+import authRouter from "./routes/authRoute";
+import testRouter from "./routes/test";
 
 const app = express();
 
 // Middleware
 app.use(express.json());
 
+// Health check endpoint
+app.get("/health", (req, res) => {
+  res.json({ status: "OK", timestamp: new Date().toISOString() });
+});
+
 // Register routes
+app.use("/api/auth", authRouter);
+app.use("/api/test", testRouter);
 app.use("/api/notes", noteRouter);
 app.use("/api/highlights", highlightRouter);
 app.use("/api/users/:userId/notes", noteRouter);

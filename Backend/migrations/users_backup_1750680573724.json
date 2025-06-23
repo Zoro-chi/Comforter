@@ -1,0 +1,28 @@
+[
+  {
+    "id": 1,
+    "email": "test@example.com",
+    "password": "$2a$10$IhdE.IE6bh2Tx2z8QNRA1e.gcx0oN4VpUjpV0rAJ0Wj8ccos34s5u",
+    "name": "Test User",
+    "verified": true,
+    "verificationCode": "KJ65sp",
+    "preferences": null,
+    "prayers": null,
+    "studyGroups": null,
+    "createdAt": "2025-06-09T12:57:57.238Z",
+    "updatedAt": "2025-06-09T12:58:42.963Z"
+  },
+  {
+    "id": 2,
+    "email": "conversationtest@example.com",
+    "password": "$2a$10$.BNNbbgwKbhEGNAjK97/5u0WcCJofVN1bbKrBJZaf6d6SuzfFhweK",
+    "name": "Conversation Test User",
+    "verified": true,
+    "verificationCode": "xEDMPG",
+    "preferences": null,
+    "prayers": null,
+    "studyGroups": null,
+    "createdAt": "2025-06-09T14:04:05.425Z",
+    "updatedAt": "2025-06-09T14:04:05.437Z"
+  }
+]

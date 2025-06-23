@@ -1,7 +1,7 @@
 import express, { Request, Response } from "express";
 import { logger } from "../utils/logger";
 import { RequestAuthourizer, AuthenticatedRequest } from "../middleware/auth";
-import { WebSocketService } from "../services/websocketService";
+import { WebSocketService } from "../service/websocketService";
 
 const router = express.Router();
 

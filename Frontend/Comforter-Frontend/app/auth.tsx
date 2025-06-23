@@ -4,8 +4,7 @@ import { router } from "expo-router";
 
 export default function Auth() {
   const handleAuthSuccess = () => {
-    // Navigate to the main app after successful authentication
-    router.replace("/(tabs)" as any);
+    router.replace("/(tabs)");
   };
 
   return <AuthScreen onAuthSuccess={handleAuthSuccess} />;

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -7,11 +7,10 @@ import {
   Animated,
   StatusBar,
   Platform,
+  useColorScheme as useDeviceColorScheme,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
-import { useTheme } from "../contexts/ThemeContext";
-import { ThemeToggle } from "./ThemeToggle";
 import { ComforterLogo } from "./ComforterLogo";
 
 const { width, height } = Dimensions.get("window");
@@ -21,7 +20,18 @@ interface SplashScreenProps {
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
-  const { colors, isDark } = useTheme();
+  // Use device color scheme directly instead of ThemeContext
+  const deviceColorScheme = useDeviceColorScheme();
+  const isDark = deviceColorScheme === "dark";
+
+  // Define basic colors based on theme
+  const colors = {
+    background: isDark ? "#121212" : "#FFFFFF",
+    primary: isDark ? "#7B61FF" : "#5D51FF",
+    surface: isDark ? "#1E1E1E" : "#F5F5F5",
+    text: isDark ? "#FFFFFF" : "#000000",
+  };
+
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
   const heartScaleAnim = useRef(new Animated.Value(0)).current;
@@ -104,9 +114,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       >
-        {/* Theme Toggle for testing */}
-        <ThemeToggle />
-
         {/* Animated background overlay */}
         <Animated.View
           style={[

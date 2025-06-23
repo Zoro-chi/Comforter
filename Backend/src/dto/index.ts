@@ -3,6 +3,7 @@ export * from "./prayerRequest";
 export * from "./scriptureSearch";
 export * from "./studyGroup";
 export * from "./user";
+export * from "./firebaseUser";
 export * from "./book";
 export * from "./chapter";
 export * from "./verse";
