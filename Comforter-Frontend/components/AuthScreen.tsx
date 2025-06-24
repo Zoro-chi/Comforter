@@ -22,7 +22,7 @@ interface AuthScreenProps {
   onAuthSuccess: () => void;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
+export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   const { colors, isDark } = useTheme();
   const { signIn, signUp } = useAuth();
 
@@ -30,11 +30,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
   const [password, setPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  // Temporary: Force dark mode for testing (remove this later)
-  // useEffect(() => {
-  //   setTheme("dark");
-  // }, []);
 
   // Create gradient colors based on theme using Colors.ts
   const gradientColors = isDark
@@ -279,7 +274,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       </LinearGradient>
     </KeyboardAvoidingView>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
