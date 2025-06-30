@@ -35,10 +35,22 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.736593187125-56tih9lrndhm57igfh9p8b2245ulhdej"
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "b6121653-99d2-4a9d-bb49-afce2c55a0fa"
+      }
     }
   }
 }

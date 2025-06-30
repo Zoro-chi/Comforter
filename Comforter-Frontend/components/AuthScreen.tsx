@@ -24,7 +24,7 @@ interface AuthScreenProps {
 
 export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   const { colors, isDark } = useTheme();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, signInWithGoogle } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -109,6 +109,22 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       }
 
       Alert.alert("Sign Up Failed", errorMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsLoading(true);
+    try {
+      await signInWithGoogle();
+      onAuthSuccess();
+    } catch (error: any) {
+      console.error("Google sign-in error:", error);
+      Alert.alert(
+        "Google Sign-In Failed",
+        error.message || "An error occurred during Google sign-in."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -268,6 +284,37 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                     : "Create Account"}
                 </Text>
               </TouchableOpacity>
+
+              {/* Divider */}
+              <View style={styles.dividerContainer}>
+                <View
+                  style={[styles.divider, { backgroundColor: colors.border }]}
+                />
+                <Text style={[styles.dividerText, { color: colors.secondary }]}>
+                  or
+                </Text>
+                <View
+                  style={[styles.divider, { backgroundColor: colors.border }]}
+                />
+              </View>
+
+              {/* Google Sign-In Button */}
+              <TouchableOpacity
+                style={[
+                  styles.googleButton,
+                  {
+                    backgroundColor: isDark ? "#333333" : "#ffffff",
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={handleGoogleSignIn}
+                activeOpacity={0.8}
+                disabled={isLoading}
+              >
+                <Text style={[styles.googleButtonText, { color: colors.text }]}>
+                  🔴 Continue with Google
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </ScrollView>
@@ -410,6 +457,48 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     fontSize: 16,
     fontWeight: "500",
+    ...Platform.select({
+      ios: {
+        fontFamily: "SF Pro Text",
+      },
+      android: {
+        fontFamily: "Roboto",
+      },
+    }),
+  },
+  dividerContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 20,
+  },
+  divider: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    marginHorizontal: 15,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  googleButton: {
+    height: 56,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 10,
+    borderWidth: 1,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  googleButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Text",

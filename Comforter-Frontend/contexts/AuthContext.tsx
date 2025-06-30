@@ -9,6 +9,7 @@ import {
 } from "firebase/auth";
 // Import the Firebase auth instance directly
 import { auth } from "../config/firebase";
+import { GoogleAuthService } from "../services/googleAuthService";
 
 // Backend API base URL - replace with your actual backend URL
 const BACKEND_URL =
@@ -35,6 +36,7 @@ interface AuthContextType {
     password: string,
     displayName?: string
   ) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   syncUserWithBackend: (
     firebaseUser: FirebaseUser,
@@ -101,15 +103,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   };
 
                   setUser(fallbackUser);
-                  await AsyncStorage.setItem(
-                    "user",
-                    JSON.stringify(fallbackUser)
-                  );
+                  try {
+                    await AsyncStorage.setItem(
+                      "user",
+                      JSON.stringify(fallbackUser)
+                    );
+                  } catch (storageError) {
+                    console.warn(
+                      "Failed to save user to AsyncStorage:",
+                      storageError
+                    );
+                    // Continue without saving to storage
+                  }
                 }
               } else {
                 setFirebaseUser(null);
                 setUser(null);
-                await AsyncStorage.removeItem("user");
+                try {
+                  await AsyncStorage.removeItem("user");
+                } catch (storageError) {
+                  console.warn(
+                    "Failed to remove user from AsyncStorage:",
+                    storageError
+                  );
+                  // Continue without removing from storage
+                }
               }
             } catch (error) {
               console.error("Error during auth state change:", error);
@@ -160,16 +178,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     displayName?: string
   ): Promise<User> => {
     const idToken = await firebaseUser.getIdToken();
-    const response = await fetch(`${BACKEND_URL}/api/auth/sync`, {
+    const response = await fetch(`${BACKEND_URL}/api/auth/sync-user`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${idToken}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        email: firebaseUser.email || "",
-        name: displayName || firebaseUser.displayName || "Anonymous",
-        firebase_uid: firebaseUser.uid,
+        displayName: displayName || firebaseUser.displayName || "Anonymous",
       }),
     });
 
@@ -181,9 +197,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     }
 
-    const syncedUser = await response.json();
+    const responseData = await response.json();
+    const syncedUser = responseData.user; // Extract user from the response
     setUser(syncedUser);
-    await AsyncStorage.setItem("user", JSON.stringify(syncedUser));
+    try {
+      await AsyncStorage.setItem("user", JSON.stringify(syncedUser));
+    } catch (storageError) {
+      console.warn("Failed to save user to AsyncStorage:", storageError);
+      // Continue without saving to storage
+    }
     return syncedUser;
   };
 
@@ -229,13 +251,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const signInWithGoogle = async () => {
+    try {
+      console.log("Attempting to sign in with Google...");
+      const userCredential = await GoogleAuthService.signIn();
+      console.log("Google sign-in successful");
+      setFirebaseUser(userCredential.user);
+
+      // The auth state listener will handle syncing with backend
+      // No need to call syncUserWithBackend here as it will be called automatically
+    } catch (error) {
+      console.error("Google sign-in error:", error);
+      throw error;
+    }
+  };
+
   const signOut = async () => {
     try {
       console.log("Signing out...");
+
+      // Sign out from Google if user was signed in with Google
+      await GoogleAuthService.signOut();
+
+      // Sign out from Firebase
       await firebaseSignOut(auth);
       setFirebaseUser(null);
       setUser(null);
-      await AsyncStorage.removeItem("user");
+      try {
+        await AsyncStorage.removeItem("user");
+      } catch (storageError) {
+        console.warn("Failed to remove user from AsyncStorage:", storageError);
+        // Continue without removing from storage
+      }
       console.log("Sign out successful");
     } catch (error) {
       console.error("Sign out error:", error);
@@ -251,6 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isLoading,
         signIn,
         signUp,
+        signInWithGoogle,
         signOut,
         syncUserWithBackend,
       }}
