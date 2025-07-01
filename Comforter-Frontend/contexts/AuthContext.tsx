@@ -91,6 +91,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   );
 
                   // Create a fallback user object from Firebase data when backend is unavailable
+                  const idToken = await user.getIdToken();
                   const fallbackUser: User = {
                     id: 0, // Will be set when backend sync succeeds later
                     firebaseUid: user.uid,
@@ -102,11 +103,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     preferences: {},
                   };
 
+                  const fallbackUserWithToken = {
+                    ...fallbackUser,
+                    idToken,
+                  };
+
                   setUser(fallbackUser);
                   try {
                     await AsyncStorage.setItem(
                       "user",
-                      JSON.stringify(fallbackUser)
+                      JSON.stringify(fallbackUserWithToken)
                     );
                   } catch (storageError) {
                     console.warn(
@@ -199,9 +205,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const responseData = await response.json();
     const syncedUser = responseData.user; // Extract user from the response
-    setUser(syncedUser);
+
+    // Add the idToken to the user data for API calls
+    const userWithToken = {
+      ...syncedUser,
+      idToken,
+    };
+
+    setUser(syncedUser); // Don't store token in state for security
     try {
-      await AsyncStorage.setItem("user", JSON.stringify(syncedUser));
+      await AsyncStorage.setItem("user", JSON.stringify(userWithToken)); // Store token for API calls
     } catch (storageError) {
       console.warn("Failed to save user to AsyncStorage:", storageError);
       // Continue without saving to storage

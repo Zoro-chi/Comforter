@@ -25,12 +25,29 @@ class UserService {
     const user = await AsyncStorage.getItem("user");
     const userData = user ? JSON.parse(user) : null;
 
-    if (!userData?.idToken) {
+    // Try to get the token from the stored user data first
+    let idToken = userData?.idToken;
+
+    // If no token in user data, try to get it from Firebase Auth directly
+    if (!idToken) {
+      try {
+        const { auth } = await import("../config/firebase");
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+          idToken = await currentUser.getIdToken();
+          console.log("Got fresh Firebase ID token for API call");
+        }
+      } catch (error) {
+        console.warn("Failed to get fresh Firebase token:", error);
+      }
+    }
+
+    if (!idToken) {
       throw new Error("No authentication token found");
     }
 
     return {
-      Authorization: `Bearer ${userData.idToken}`,
+      Authorization: `Bearer ${idToken}`,
       "Content-Type": "application/json",
     };
   }
@@ -104,6 +121,23 @@ class UserService {
 
     const data = await response.json();
     return data.user;
+  }
+
+  async saveOnboardingData(onboardingData: {
+    userProfile: object;
+    spiritualPreferences: object;
+    isAnonymous: boolean;
+    authMethod?: string;
+  }): Promise<User> {
+    const preferencesData = {
+      preferences: {
+        ...onboardingData,
+        onboardingCompleted: true,
+        onboardingCompletedAt: new Date().toISOString(),
+      },
+    };
+
+    return this.updateUserPreferences(preferencesData);
   }
 }
 

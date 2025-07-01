@@ -1,25 +1,29 @@
 /**
- * Comforter AI - Color Palette
+ * Comforter AI - Spiritual Color Palette
  *
  * Below are the colors that are used in the Comforter app. The design incorporates
- * subtle Christian-inspired accents with a minimalist look, reflecting calmness and warmth.
+ * spiritual and calming colors that reflect peace, comfort, and divine connection.
  *
- * Color scheme based on UI/UX specifications from screens.md
+ * Updated color scheme for enhanced spiritual companion experience
  */
 
-// Light Theme Colors
-const primaryLight = "#62466B"; // Accent 1 (Soft Plum)
-const accentLight = "#E8B66B"; // Accent 2 (Warm Gold)
-const backgroundLight = "#F5F5F5"; // Primary Background (soft neutral)
-const textLight = "#2A2A2A"; // Text (Dark)
-const borderLight = "#D8D8D8"; // Borders / UI Elements
+// Light Theme Colors - Spiritual Lavender & Purple Palette
+const primaryLight = "#5f3dc4"; // Deep spiritual purple
+const accentLight = "#6c5ce7"; // Gentle lavender
+const backgroundLight = "#f8f6ff"; // Soft lavender background
+const surfaceLight = "#ffffff"; // Pure white surfaces
+const textLight = "#2d1b69"; // Deep navy text
+const borderLight = "rgba(95, 61, 196, 0.2)"; // Subtle purple borders
+const cardLight = "rgba(255, 255, 255, 0.9)"; // Semi-transparent cards
 
-// Dark Theme Colors
-const primaryDark = "#4C3A53"; // Accent 1 (Deep Plum)
-const accentDark = "#C99A5B"; // Accent 2 (Golden Bronze)
-const backgroundDark = "#1F1F1F"; // Primary Background (Dark Gray)
-const textDark = "#F0F0F0"; // Text (Light)
-const borderDark = "#3A3A3A"; // Borders / UI Elements
+// Dark Theme Colors - Deep Spiritual Palette
+const primaryDark = "#6c5ce7"; // Bright spiritual purple
+const accentDark = "#a29bfe"; // Lighter lavender accent
+const backgroundDark = "#1a1a2e"; // Deep navy background
+const surfaceDark = "rgba(108, 92, 231, 0.15)"; // Subtle purple surfaces
+const textDark = "#f8f6ff"; // Soft lavender text
+const borderDark = "rgba(248, 246, 255, 0.2)"; // Gentle borders
+const cardDark = "rgba(108, 92, 231, 0.15)"; // Subtle purple cards
 
 export const Colors = {
   light: {
@@ -31,15 +35,23 @@ export const Colors = {
     secondary: accentLight,
     border: borderLight,
     icon: primaryLight,
-    tabIconDefault: "#8A7A8A",
+    tabIconDefault: "rgba(45, 27, 105, 0.6)",
     tabIconSelected: primaryLight,
-    surface: "#FFFFFF",
-    card: "#FFFFFF",
+    surface: surfaceLight,
+    card: cardLight,
     notification: accentLight,
-    error: "#D32F2F",
-    success: "#4CAF50",
-    warning: "#FF9800",
-    info: "#2196F3",
+    error: "#e17055", // Soft coral error
+    success: "#00b894", // Peaceful green
+    warning: "#fdcb6e", // Gentle yellow
+    info: "#74b9ff", // Soft blue
+    // Spiritual gradient colors
+    gradientStart: "#f8f6ff",
+    gradientMid: "#e8e3ff",
+    gradientEnd: "#ddd4ff",
+    // Social media brand colors
+    google: "#EA4335",
+    facebook: "#1877F2",
+    instagram: "#E4405F",
   },
   dark: {
     text: textDark,
@@ -50,14 +62,22 @@ export const Colors = {
     secondary: accentDark,
     border: borderDark,
     icon: primaryDark,
-    tabIconDefault: "#8A7A8A",
+    tabIconDefault: "rgba(248, 246, 255, 0.6)",
     tabIconSelected: textDark,
-    surface: "#2A2A2A",
-    card: "#2A2A2A",
+    surface: surfaceDark,
+    card: cardDark,
     notification: accentDark,
-    error: "#F44336",
-    success: "#4CAF50",
-    warning: "#FF9800",
-    info: "#2196F3",
+    error: "#e84393", // Soft pink error
+    success: "#00b894", // Peaceful green
+    warning: "#fdcb6e", // Gentle yellow
+    info: "#74b9ff", // Soft blue
+    // Spiritual gradient colors
+    gradientStart: "#1a1a2e",
+    gradientMid: "#16213e",
+    gradientEnd: "#0f3460",
+    // Social media brand colors (same for both themes)
+    google: "#EA4335",
+    facebook: "#1877F2",
+    instagram: "#E4405F",
   },
 };

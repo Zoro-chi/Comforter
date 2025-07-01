@@ -17,6 +17,7 @@ import { ComforterLogo } from "./ComforterLogo";
 import { router } from "expo-router";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { AntDesign } from "@expo/vector-icons";
 
 interface AuthScreenProps {
   onAuthSuccess: () => void;
@@ -48,7 +49,10 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
 
   const handleSignIn = async () => {
     if (!email || !password) {
-      Alert.alert("Error", "Please fill in all fields");
+      Alert.alert(
+        "Let's try another path",
+        "Please share your email and password to continue your journey"
+      );
       return;
     }
 
@@ -58,22 +62,28 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       onAuthSuccess();
     } catch (error: any) {
       console.error("Sign in error:", error);
-      let errorMessage = "Failed to sign in. Please try again.";
+      let errorMessage =
+        "We couldn't connect you right now. Let's try again with a gentle heart.";
 
       // Handle specific Firebase auth errors
       if (error.code === "auth/user-not-found") {
-        errorMessage = "No account found with this email address.";
+        errorMessage =
+          "We don't recognize this email. Would you like to begin your journey with us?";
       } else if (error.code === "auth/wrong-password") {
-        errorMessage = "Incorrect password. Please try again.";
+        errorMessage =
+          "That password doesn't seem right. Take a moment and try again.";
       } else if (error.code === "auth/invalid-email") {
-        errorMessage = "Please enter a valid email address.";
+        errorMessage =
+          "Please share a valid email address so we can welcome you properly.";
       } else if (error.code === "auth/user-disabled") {
-        errorMessage = "This account has been disabled.";
+        errorMessage =
+          "This account needs attention. Please reach out to us for support.";
       } else if (error.code === "auth/too-many-requests") {
-        errorMessage = "Too many failed attempts. Please try again later.";
+        errorMessage =
+          "Let's take a peaceful pause and try again in a few moments.";
       }
 
-      Alert.alert("Sign In Failed", errorMessage);
+      Alert.alert("Let's find another way", errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -81,12 +91,18 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
 
   const handleSignUp = async () => {
     if (!email || !password) {
-      Alert.alert("Error", "Please fill in all fields");
+      Alert.alert(
+        "Let's complete your journey",
+        "Please share your email and create a password to begin"
+      );
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert("Error", "Password must be at least 6 characters long");
+      Alert.alert(
+        "Choose a stronger path",
+        "Your password should be at least 6 characters for your security"
+      );
       return;
     }
 
@@ -96,19 +112,22 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       onAuthSuccess();
     } catch (error: any) {
       console.error("Sign up error:", error);
-      let errorMessage = "Failed to create account. Please try again.";
+      let errorMessage =
+        "We couldn't create your sanctuary right now. Let's try again together.";
 
       // Handle specific Firebase auth errors
       if (error.code === "auth/email-already-in-use") {
-        errorMessage = "An account with this email already exists.";
+        errorMessage =
+          "This email is already part of our community. Would you like to return to your sanctuary instead?";
       } else if (error.code === "auth/invalid-email") {
-        errorMessage = "Please enter a valid email address.";
+        errorMessage =
+          "Please share a valid email address so we can welcome you properly.";
       } else if (error.code === "auth/weak-password") {
         errorMessage =
-          "Password is too weak. Please choose a stronger password.";
+          "Let's choose a stronger password to protect your spiritual journey.";
       }
 
-      Alert.alert("Sign Up Failed", errorMessage);
+      Alert.alert("Let's try another approach", errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -122,8 +141,9 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
     } catch (error: any) {
       console.error("Google sign-in error:", error);
       Alert.alert(
-        "Google Sign-In Failed",
-        error.message || "An error occurred during Google sign-in."
+        "Let's try connecting again",
+        error.message ||
+          "We couldn't connect with Google right now. Please try another way to join us."
       );
     } finally {
       setIsLoading(false);
@@ -183,7 +203,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                 },
               ]}
             >
-              Find spiritual guidance and comfort
+              Your spiritual companion awaits
             </Text>
           </View>
 
@@ -263,7 +283,11 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                 disabled={isLoading}
               >
                 <Text style={styles.primaryButtonText}>
-                  {isLoading ? "Loading..." : isSignUp ? "Sign Up" : "Sign In"}
+                  {isLoading
+                    ? "Preparing your sacred space..."
+                    : isSignUp
+                    ? "Begin Your Journey"
+                    : "Welcome Back"}
                 </Text>
               </TouchableOpacity>
 
@@ -280,8 +304,8 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                   ]}
                 >
                   {isSignUp
-                    ? "Already have an account? Sign In"
-                    : "Create Account"}
+                    ? "Already walking with us? Return to sanctuary"
+                    : "Ready to start your spiritual journey?"}
                 </Text>
               </TouchableOpacity>
 
@@ -311,9 +335,19 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                 activeOpacity={0.8}
                 disabled={isLoading}
               >
-                <Text style={[styles.googleButtonText, { color: colors.text }]}>
-                  🔴 Continue with Google
-                </Text>
+                <View style={styles.socialButtonContent}>
+                  <AntDesign
+                    name="google"
+                    size={20}
+                    color="#EA4335"
+                    style={styles.socialIcon}
+                  />
+                  <Text
+                    style={[styles.googleButtonText, { color: colors.text }]}
+                  >
+                    Continue with Google
+                  </Text>
+                </View>
               </TouchableOpacity>
             </View>
           </View>
@@ -507,5 +541,13 @@ const styles = StyleSheet.create({
         fontFamily: "Roboto",
       },
     }),
+  },
+  socialButtonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  socialIcon: {
+    marginRight: 12,
   },
 });
