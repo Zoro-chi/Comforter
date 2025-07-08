@@ -1,22 +1,22 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useOnboarding } from "@/contexts/OnboardingContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { AntDesign, Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Animated,
-  StatusBar,
   Alert,
-  TextInput,
+  Animated,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useOnboarding } from "@/contexts/OnboardingContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { AntDesign, Ionicons } from "@expo/vector-icons";
 
 interface AuthMethodScreenProps {
   onNext: () => void;
@@ -75,7 +75,13 @@ export default function AuthMethodScreen({
 }: AuthMethodScreenProps) {
   const { colors, isDark } = useTheme();
   const { onboardingData, setAuthMethod, setAnonymousMode } = useOnboarding();
-  const { signInWithGoogle, signUp, signIn } = useAuth();
+  const {
+    signInWithGoogle,
+    signUp,
+    signIn,
+    signInAnonymously,
+    updateAnonymousPreferences,
+  } = useAuth();
 
   const [selectedMethod, setSelectedMethod] = useState<string | null>(
     onboardingData.authMethod || null
@@ -261,13 +267,13 @@ export default function AuthMethodScreen({
           return;
 
         case "anonymous":
-          // For anonymous users, complete onboarding immediately
+          setIsLoading(true);
+          await signInAnonymously();
           setAnonymousMode(true);
           onAuthSuccess();
           break;
 
         case "email":
-          // For email, handle authentication with the expanded form
           await handleEmailAuth();
           break;
 

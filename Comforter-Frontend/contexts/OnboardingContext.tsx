@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from "react";
+import React, { createContext, ReactNode, useContext, useState } from "react";
 
 // Types for onboarding data
 export interface UserProfile {
@@ -63,9 +63,9 @@ const OnboardingContext = createContext<OnboardingContextType | undefined>(
 // Step order for navigation
 const STEP_ORDER: OnboardingStep[] = [
   "welcome",
+  "authMethod",
   "personalInfo",
   "spiritualPreferences",
-  "authMethod",
   "complete",
 ];
 

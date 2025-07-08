@@ -1,18 +1,18 @@
-import React, { useEffect, useState } from "react";
-import { View, StyleSheet, StatusBar, Alert } from "react-native";
-import { useTheme } from "@/contexts/ThemeContext";
-import {
-  useOnboarding,
-  OnboardingProvider,
-  OnboardingData,
-} from "@/contexts/OnboardingContext";
-import { userService } from "@/services/userService";
 import { useAuth } from "@/contexts/AuthContext";
-import WelcomeIntroScreen from "./WelcomeIntroScreen";
-import PersonalInfoScreen from "./PersonalInfoScreen";
+import {
+  OnboardingData,
+  OnboardingProvider,
+  useOnboarding,
+} from "@/contexts/OnboardingContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { userService } from "@/services/userService";
+import React, { useEffect, useState } from "react";
+import { Alert, StatusBar, StyleSheet, View } from "react-native";
 import AuthMethodScreen from "./AuthMethodScreen";
-import SpiritualPreferencesScreen from "./SpiritualPreferencesScreen";
+import PersonalInfoScreen from "./PersonalInfoScreen";
 import SavingPreferencesModal from "./SavingPreferencesModal";
+import SpiritualPreferencesScreen from "./SpiritualPreferencesScreen";
+import WelcomeIntroScreen from "./WelcomeIntroScreen";
 
 interface OnboardingOrchestratorProps {
   onComplete: () => void;
@@ -23,7 +23,7 @@ function OnboardingOrchestratorContent({
   onComplete,
 }: OnboardingOrchestratorProps) {
   const { isDark, colors } = useTheme();
-  const { user, firebaseUser } = useAuth();
+  const { user, firebaseUser, updateAnonymousPreferences } = useAuth();
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const {
     currentStep,
@@ -71,7 +71,6 @@ function OnboardingOrchestratorContent({
     if (currentStep === "complete" && !isSavingPreferences) {
       console.log("Onboarding complete with data:", onboardingData);
 
-      // Save preferences to backend if user is authenticated (not anonymous)
       const isUserAuthenticated =
         (user || firebaseUser) && !onboardingData.isAnonymous;
 
@@ -81,16 +80,19 @@ function OnboardingOrchestratorContent({
           onComplete();
         });
       } else {
-        // For anonymous users or when no user is authenticated, just complete
+        // For anonymous users, save preferences locally then complete
         console.log(
-          "Anonymous user or no authentication - completing without backend save",
-          {
-            hasUser: !!user,
-            hasFirebaseUser: !!firebaseUser,
-            isAnonymous: onboardingData.isAnonymous,
-          }
+          "Anonymous onboarding - saving preferences locally",
+          onboardingData
         );
-        onComplete();
+        // Await updating anonymous preferences before completing onboarding
+        (async () => {
+          await updateAnonymousPreferences({
+            userProfile: onboardingData.userProfile,
+            spiritualPreferences: onboardingData.spiritualPreferences,
+          });
+          onComplete();
+        })();
       }
     }
   }, [
@@ -127,7 +129,7 @@ function OnboardingOrchestratorContent({
           <AuthMethodScreen
             onNext={nextStep}
             onBack={previousStep}
-            onAuthSuccess={completeOnboarding}
+            onAuthSuccess={nextStep}
           />
         );
 

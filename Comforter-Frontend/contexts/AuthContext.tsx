@@ -1,14 +1,22 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  User as FirebaseUser,
-  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as firebaseSignOut,
+  User as FirebaseUser,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
 } from "firebase/auth";
+import React, { createContext, useContext, useEffect, useState } from "react";
 // Import the Firebase auth instance directly
+import uuid from "react-native-uuid";
 import { auth } from "../config/firebase";
+import {
+  clearAnonymousData,
+  loadAnonymousPreferences,
+  loadAnonymousUserId,
+  saveAnonymousPreferences,
+  saveAnonymousUserId,
+} from "../services/anonymousService";
 import { GoogleAuthService } from "../services/googleAuthService";
 
 // Backend API base URL - replace with your actual backend URL
@@ -19,7 +27,8 @@ interface User {
   id: number;
   firebaseUid: string;
   email: string;
-  name: string;
+  name?: string; // Make name optional
+  anonUserId?: string; // Add anonUserId for anonymous users
   themePreference: string;
   notificationsEnabled: boolean;
   verified: boolean;
@@ -42,6 +51,8 @@ interface AuthContextType {
     firebaseUser: FirebaseUser,
     displayName?: string
   ) => Promise<User>;
+  signInAnonymously: () => Promise<void>;
+  updateAnonymousPreferences: (preferences: any) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -134,6 +145,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   );
                   // Continue without removing from storage
                 }
+                // Try to restore anonymous user
+                const anonId = await loadAnonymousUserId();
+                console.log(
+                  "AuthContext: loaded anonymous user ID on restore:",
+                  anonId
+                );
+                const anonPrefs = await loadAnonymousPreferences();
+                console.log(
+                  "AuthContext: loaded anonymous preferences on restore:",
+                  anonPrefs
+                );
+                if (anonId && anonPrefs) {
+                  const anonUser = {
+                    id: 0,
+                    anonUserId: anonId,
+                    firebaseUid: "",
+                    email: "",
+                    // name property removed; use preferences.userProfile.name instead
+                    themePreference: anonPrefs.themePreference || "light",
+                    notificationsEnabled:
+                      anonPrefs.notificationsEnabled ?? true,
+                    verified: false,
+                    preferences: anonPrefs,
+                  };
+                  setUser(anonUser);
+                  console.log("Restored anonymous user:", anonUser);
+                }
               }
             } catch (error) {
               console.error("Error during auth state change:", error);
@@ -163,6 +201,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
   }, []);
+
+  // Log user and preferences on load
+  useEffect(() => {
+    if (user) {
+      console.log("Current user:", user);
+      if (user.preferences) {
+        console.log("User preferences:", user.preferences);
+      }
+    }
+  }, [user]);
 
   const fetchUserProfile = async (idToken: string): Promise<User> => {
     const response = await fetch(`${BACKEND_URL}/api/auth/profile`, {
@@ -292,8 +340,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(null);
       try {
         await AsyncStorage.removeItem("user");
+        await clearAnonymousData();
       } catch (storageError) {
-        console.warn("Failed to remove user from AsyncStorage:", storageError);
+        console.warn(
+          "Failed to remove user from AsyncStorage or clear anonymous data:",
+          storageError
+        );
         // Continue without removing from storage
       }
       console.log("Sign out successful");
@@ -301,6 +353,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error("Sign out error:", error);
       throw error;
     }
+  };
+
+  // Anonymous sign-in
+  const signInAnonymously = async () => {
+    let anonId = await loadAnonymousUserId();
+    if (!anonId) {
+      anonId = uuid.v4() as string;
+      await saveAnonymousUserId(anonId);
+    }
+    const anonPrefs = await loadAnonymousPreferences();
+    setUser({
+      id: 0,
+      anonUserId: anonId,
+      firebaseUid: "",
+      email: "",
+      // name property removed; use preferences.userProfile.name instead
+      themePreference: anonPrefs?.themePreference || "light",
+      notificationsEnabled: anonPrefs?.notificationsEnabled ?? true,
+      verified: false,
+      preferences: anonPrefs || {},
+    });
+  };
+
+  // Save anonymous preferences helper
+  const updateAnonymousPreferences = async (preferences: any) => {
+    await saveAnonymousPreferences(preferences);
+    setUser((prev) => (prev ? { ...prev, preferences } : prev));
   };
 
   return (
@@ -314,6 +393,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         signInWithGoogle,
         signOut,
         syncUserWithBackend,
+        signInAnonymously, // <-- add this
+        updateAnonymousPreferences, // <-- add this
       }}
     >
       {children}
