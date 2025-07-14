@@ -19,7 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { ThemedView } from "./ThemedView";
+import { ThemedView } from "../components/ThemedView";
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -94,6 +94,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
+            onPress={() => router.push("/chat")}
           >
             <MaterialCommunityIcons
               name="chat-processing-outline"
