@@ -104,13 +104,17 @@ export default function PreferencesScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerTitle: "Preferences", headerBackTitle: "Settings" }}
+        options={{
+          headerTitle: "Preferences",
+          headerBackTitle: "Settings",
+          headerShown: true,
+        }}
       />
       <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
-        contentContainerStyle={{ padding: 24 }}
+        contentContainerStyle={{ padding: 40 }}
       >
-        <Text style={[styles.title, { color: colors.text }]}>Preferences</Text>
+        {/* <Text style={[styles.title, { color: colors.text }]}>Preferences</Text> */}
         {/* Tradition */}
         <Text style={[styles.label, { color: colors.secondary }]}>
           Spiritual Tradition

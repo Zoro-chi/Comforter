@@ -1,7 +1,6 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, FontAwesome5, MaterialIcons } from "@expo/vector-icons";
-import { Stack } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -95,30 +94,13 @@ export default function ChatScreen() {
 
   return (
     <>
-      <Stack.Screen
+      {/* <Stack.Screen
         options={{
           headerTitle: "Comforter AI",
           headerTitleStyle: { fontSize: 18, fontWeight: "600" },
-          headerRight: () => (
-            <View style={styles.headerRight}>
-              <View
-                style={[
-                  styles.onlineIndicator,
-                  { backgroundColor: colors.success || "#00b894" },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.onlineText,
-                  { color: colors.success || "#00b894" },
-                ]}
-              >
-                Online
-              </Text>
-            </View>
-          ),
+          headerShown: true,
         }}
-      />
+      /> */}
 
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.background }}
@@ -306,7 +288,9 @@ export default function ChatScreen() {
             <View
               style={[
                 styles.quickActionsContainer,
-                { backgroundColor: colors.background },
+                {
+                  backgroundColor: colors.background,
+                },
               ]}
             >
               <ScrollView
@@ -378,14 +362,10 @@ export default function ChatScreen() {
                 {
                   backgroundColor: colors.background,
                   borderTopColor: colors.border,
-                  paddingBottom: insets.bottom,
+                  paddingBottom: insets.bottom + 60,
                 },
               ]}
             >
-              <TouchableOpacity style={styles.attachButton}>
-                <Feather name="plus" size={24} color={colors.secondary} />
-              </TouchableOpacity>
-
               <TextInput
                 style={[
                   styles.textInput,

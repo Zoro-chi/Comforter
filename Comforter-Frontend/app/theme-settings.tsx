@@ -17,10 +17,14 @@ export default function ThemeSettingsScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerTitle: "Theme", headerBackTitle: "Settings" }}
+        options={{
+          headerTitle: "Theme",
+          headerBackTitle: "Settings",
+          headerShown: true,
+        }}
       />
       <View style={[styles.container, { backgroundColor: background }]}>
-        <Text style={[styles.title, { color: text }]}>Theme Settings</Text>
+        {/* <Text style={[styles.title, { color: text }]}>Theme Settings</Text> */}
         <Text style={[styles.subtitle, { color: secondary }]}>
           Choose your preferred appearance mode.
         </Text>
@@ -65,8 +69,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     alignItems: "center",
-    justifyContent: "flex-start",
-    padding: 24,
+    justifyContent: "center",
+    padding: 40,
   },
   title: {
     fontSize: 28,

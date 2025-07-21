@@ -30,7 +30,11 @@ export default function SettingsScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerTitle: "Settings", headerBackTitle: "Home" }}
+        options={{
+          headerTitle: "Settings",
+          headerBackTitle: "Home",
+          headerShown: true,
+        }}
       />
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
