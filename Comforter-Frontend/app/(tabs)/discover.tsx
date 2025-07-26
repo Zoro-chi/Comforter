@@ -1,3 +1,4 @@
+import SpeechToText from "@/components/SpeechToText";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useThemeColor } from "@/hooks/useThemeColor";
@@ -55,6 +56,10 @@ const DiscoverScreen = () => {
       isFavorite: true,
     },
   ];
+
+  const handleSpeechResult = (transcript: string) => {
+    setSearchText(transcript);
+  };
 
   const renderTopic = (topic: string, index: number) => (
     <TouchableOpacity
@@ -177,9 +182,11 @@ const DiscoverScreen = () => {
           value={searchText}
           onChangeText={setSearchText}
         />
-        <TouchableOpacity>
-          <Feather name="mic" size={20} color={iconColor} />
-        </TouchableOpacity>
+        <SpeechToText
+          onResult={handleSpeechResult}
+          size={20}
+          color={iconColor}
+        />
       </View>
 
       {/* Tabs */}

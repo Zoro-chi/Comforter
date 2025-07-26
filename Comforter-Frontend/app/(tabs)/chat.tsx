@@ -1,3 +1,4 @@
+import SpeechToText from "@/components/SpeechToText";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, FontAwesome5, MaterialIcons } from "@expo/vector-icons";
@@ -92,16 +93,13 @@ export default function ChatScreen() {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
+  // Handle speech-to-text result
+  const handleSpeechResult = (result: string) => {
+    setInput(result);
+  };
+
   return (
     <>
-      {/* <Stack.Screen
-        options={{
-          headerTitle: "Comforter AI",
-          headerTitleStyle: { fontSize: 18, fontWeight: "600" },
-          headerShown: true,
-        }}
-      /> */}
-
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.background }}
         edges={["top", "left", "right"]}
@@ -383,9 +381,11 @@ export default function ChatScreen() {
                 maxLength={500}
               />
 
-              <TouchableOpacity style={styles.voiceButton}>
-                <Feather name="mic" size={20} color={colors.secondary} />
-              </TouchableOpacity>
+              <SpeechToText
+                onResult={handleSpeechResult}
+                size={20}
+                color={colors.secondary}
+              />
 
               <TouchableOpacity
                 onPress={sendMessage}
