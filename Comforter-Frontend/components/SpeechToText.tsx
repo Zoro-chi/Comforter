@@ -13,6 +13,247 @@ try {
   console.warn("Voice library not available:", error);
 }
 
+// VoiceManager singleton to handle global Voice instance
+class VoiceManager {
+  private static instance: VoiceManager;
+  private currentCallback: ((text: string) => void) | null = null;
+  private isInitialized = false;
+  private listeners: ((isListening: boolean) => void)[] = [];
+  private _isListening = false;
+  private resultTimeout: ReturnType<typeof setTimeout> | null = null;
+  private latestResult = "";
+  private hasResult = false;
+  private isManualStop = false;
+
+  static getInstance(): VoiceManager {
+    if (!VoiceManager.instance) {
+      VoiceManager.instance = new VoiceManager();
+    }
+    return VoiceManager.instance;
+  }
+
+  addListener(callback: (isListening: boolean) => void) {
+    this.listeners.push(callback);
+  }
+
+  removeListener(callback: (isListening: boolean) => void) {
+    this.listeners = this.listeners.filter((listener) => listener !== callback);
+  }
+
+  private notifyListeners() {
+    this.listeners.forEach((listener) => listener(this._isListening));
+  }
+
+  get isListening() {
+    return this._isListening;
+  }
+
+  private setIsListening(value: boolean) {
+    this._isListening = value;
+    this.notifyListeners();
+  }
+
+  initialize() {
+    if (this.isInitialized || !Voice) return;
+
+    try {
+      Voice.removeAllListeners();
+
+      Voice.onSpeechStart = () => {
+        console.log("Speech started");
+        this.setIsListening(true);
+        this.hasResult = false;
+        this.isManualStop = false;
+        this.latestResult = "";
+        if (this.resultTimeout) {
+          clearTimeout(this.resultTimeout);
+          this.resultTimeout = null;
+        }
+      };
+
+      Voice.onSpeechRecognized = () => {
+        console.log("Speech recognized");
+      };
+
+      Voice.onSpeechEnd = () => {
+        console.log("Speech ended");
+        if (
+          !this.hasResult &&
+          this.latestResult.trim().length > 0 &&
+          this.currentCallback
+        ) {
+          this.hasResult = true;
+          this.currentCallback(this.latestResult.trim());
+          console.log(
+            "Final result from onSpeechEnd:",
+            this.latestResult.trim()
+          );
+        }
+        this.setIsListening(false);
+        if (this.resultTimeout) {
+          clearTimeout(this.resultTimeout);
+          this.resultTimeout = null;
+        }
+      };
+
+      Voice.onSpeechResults = (event: any) => {
+        // console.log("Speech results:", event.value);
+        if (event.value && event.value.length > 0 && !this.hasResult) {
+          this.latestResult = event.value[0];
+          // console.log("Latest result:", this.latestResult);
+
+          if (this.resultTimeout) {
+            clearTimeout(this.resultTimeout);
+          }
+
+          this.resultTimeout = setTimeout(() => {
+            if (
+              !this.hasResult &&
+              this.latestResult.trim().length > 0 &&
+              this.currentCallback
+            ) {
+              this.hasResult = true;
+              this.currentCallback(this.latestResult.trim());
+              this.setIsListening(false);
+              // console.log("Final result sent:", this.latestResult.trim());
+            }
+          }, 1500);
+        }
+      };
+
+      Voice.onSpeechPartialResults = (event: any) => {
+        // console.log("Partial results:", event.value);
+        if (event.value && event.value.length > 0) {
+          this.latestResult = event.value[0];
+        }
+      };
+
+      Voice.onSpeechError = (event: any) => {
+        console.error("Mobile speech recognition error:", event.error);
+
+        if (this.resultTimeout) {
+          clearTimeout(this.resultTimeout);
+          this.resultTimeout = null;
+        }
+
+        if (this.isManualStop) {
+          this.setIsListening(false);
+          return;
+        }
+
+        const errorMessage = event.error?.message || "";
+        const errorCode = event.error?.code;
+
+        if (
+          errorMessage.includes("No speech detected") ||
+          errorMessage.includes("1110") ||
+          errorCode === "recognition_fail" ||
+          errorMessage.includes("already started")
+        ) {
+          console.log("Handled speech error silently:", errorMessage);
+
+          if (
+            !this.hasResult &&
+            this.latestResult.trim().length > 0 &&
+            this.currentCallback
+          ) {
+            this.hasResult = true;
+            this.currentCallback(this.latestResult.trim());
+            console.log(
+              "Final result from error handler:",
+              this.latestResult.trim()
+            );
+          }
+
+          this.setIsListening(false);
+          return;
+        }
+
+        this.setIsListening(false);
+
+        let alertMessage = "Speech recognition failed. Please try again.";
+        switch (errorCode) {
+          case "2":
+            alertMessage = "Network error. Please check your connection.";
+            break;
+          case "9":
+            alertMessage =
+              "Microphone access denied. Please enable microphone permissions.";
+            break;
+        }
+
+        Alert.alert("Speech Recognition Error", alertMessage);
+      };
+
+      this.isInitialized = true;
+    } catch (error) {
+      console.error("Error initializing VoiceManager:", error);
+    }
+  }
+
+  async startListening(callback: (text: string) => void) {
+    if (!Voice || this._isListening) return;
+
+    this.currentCallback = callback;
+    this.initialize();
+
+    try {
+      try {
+        await Voice.stop();
+        await Voice.cancel();
+      } catch (stopError) {
+        console.log("No existing session to stop");
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      const isAvailable = await Voice.isAvailable();
+      if (!isAvailable) {
+        throw new Error("Speech recognition not available");
+      }
+
+      this.hasResult = false;
+      this.isManualStop = false;
+
+      console.log("Starting voice recognition...");
+      await Voice.start("en-US");
+    } catch (error) {
+      console.error("Error starting voice recognition:", error);
+      this.setIsListening(false);
+      throw error;
+    }
+  }
+
+  async stopListening() {
+    if (!Voice || !this._isListening) return;
+
+    try {
+      this.isManualStop = true;
+      console.log("Manually stopping voice recognition...");
+      await Voice.stop();
+      this.setIsListening(false);
+    } catch (error) {
+      console.error("Error stopping voice recognition:", error);
+      this.setIsListening(false);
+    }
+  }
+
+  cleanup() {
+    if (Voice) {
+      try {
+        Voice.stop();
+        Voice.cancel();
+        Voice.removeAllListeners();
+      } catch (error) {
+        console.warn("Error cleaning up Voice:", error);
+      }
+    }
+    this.currentCallback = null;
+    this.listeners = [];
+    this.isInitialized = false;
+  }
+}
+
 // Web Speech API types
 declare global {
   interface Window {
@@ -38,6 +279,7 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
   const [recognition, setRecognition] = useState<any>(null);
   const iconColor = useThemeColor({}, "icon");
   const primaryColor = useThemeColor({}, "primary");
+  const voiceManager = VoiceManager.getInstance();
 
   const micColor = color || (isListening ? primaryColor : iconColor);
 
@@ -45,25 +287,27 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
     if (Platform.OS === "web") {
       initializeWebSpeechRecognition();
     } else {
-      initializeMobileSpeechRecognition();
+      // For mobile, add listener to VoiceManager
+      const handleListeningChange = (listening: boolean) => {
+        setIsListening(listening);
+      };
+      voiceManager.addListener(handleListeningChange);
+      setIsListening(voiceManager.isListening);
+
+      return () => {
+        voiceManager.removeListener(handleListeningChange);
+      };
     }
 
     return () => {
       if (recognition) {
         recognition.stop();
       }
-      if (Platform.OS !== "web" && Voice) {
-        try {
-          Voice.stop();
-          Voice.cancel();
-          // Remove all listeners to prevent cross-component interference
-          Voice.removeAllListeners();
-        } catch (error) {
-          console.warn("Error cleaning up Voice:", error);
-        }
+      if (Platform.OS !== "web") {
+        // Don't cleanup VoiceManager here as it's shared
       }
     };
-  }, [onResult]); // Add onResult as dependency to re-initialize when it changes
+  }, []);
 
   const initializeWebSpeechRecognition = () => {
     const SpeechRecognition =
@@ -75,8 +319,8 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
     }
 
     const recognitionInstance = new SpeechRecognition();
-    recognitionInstance.continuous = false;
-    recognitionInstance.interimResults = false;
+    recognitionInstance.continuous = true; // Allow continuous speech
+    recognitionInstance.interimResults = true; // Get partial results
     recognitionInstance.lang = "en-US";
 
     recognitionInstance.onstart = () => {
@@ -84,18 +328,28 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
     };
 
     recognitionInstance.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      onResult(transcript);
-      setIsListening(false);
+      let finalTranscript = "";
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        }
+      }
+
+      if (finalTranscript) {
+        onResult(finalTranscript.trim());
+        setIsListening(false);
+        recognitionInstance.stop();
+      }
     };
 
     recognitionInstance.onerror = (event: any) => {
       console.error("Speech recognition error:", event.error);
       setIsListening(false);
 
-      // Silently handle "no speech detected" errors - these are common and not user errors
-      if (event.error === "no-speech") {
-        console.log("No speech detected - this is normal, no alert needed");
+      // Silently handle common errors
+      if (event.error === "no-speech" || event.error === "aborted") {
+        console.log("Speech recognition ended naturally");
         return;
       }
 
@@ -108,9 +362,6 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
           errorMessage =
             "Microphone access denied. Please enable microphone permissions.";
           break;
-        case "aborted":
-          // This is normal when user stops early, don't show error
-          return;
       }
 
       Alert.alert("Speech Recognition Error", errorMessage);
@@ -121,81 +372,6 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
     };
 
     setRecognition(recognitionInstance);
-  };
-
-  const initializeMobileSpeechRecognition = () => {
-    if (!Voice) {
-      console.warn("Voice library not available");
-      return;
-    }
-
-    try {
-      // Remove any existing listeners first to prevent conflicts
-      Voice.removeAllListeners();
-
-      Voice.onSpeechStart = () => {
-        setIsListening(true);
-      };
-
-      Voice.onSpeechEnd = () => {
-        setIsListening(false);
-      };
-
-      Voice.onSpeechResults = (event: any) => {
-        if (event.value && event.value.length > 0) {
-          const transcript = event.value[0];
-          onResult(transcript);
-          setIsListening(false);
-        }
-      };
-
-      Voice.onSpeechError = (event: any) => {
-        console.error("Mobile speech recognition error:", event.error);
-        setIsListening(false);
-
-        // Silently handle "already started" errors
-        if (event.error?.message?.includes("already started")) {
-          console.log(
-            "Speech recognition already started - attempting cleanup"
-          );
-          try {
-            Voice.stop();
-            Voice.cancel();
-          } catch (cleanupError) {
-            console.log("Cleanup completed");
-          }
-          return;
-        }
-
-        // Silently handle "no speech detected" errors - these are common and not user errors
-        if (
-          event.error?.message?.includes("No speech detected") ||
-          event.error?.message?.includes("1110") ||
-          event.error?.code === "recognition_fail"
-        ) {
-          console.log("No speech detected - this is normal, no alert needed");
-          return;
-        }
-
-        let errorMessage = "Speech recognition failed. Please try again.";
-        switch (event.error?.code) {
-          case "2":
-            errorMessage = "Network error. Please check your connection.";
-            break;
-          case "7":
-            errorMessage = "No speech detected. Please try speaking again.";
-            break;
-          case "9":
-            errorMessage =
-              "Microphone access denied. Please enable microphone permissions.";
-            break;
-        }
-
-        Alert.alert("Speech Recognition Error", errorMessage);
-      };
-    } catch (error) {
-      console.error("Error initializing mobile speech recognition:", error);
-    }
   };
 
   const startListening = async () => {
@@ -221,7 +397,7 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
           );
         }
       } else {
-        // For mobile platforms (iOS/Android)
+        // For mobile platforms, use VoiceManager
         if (!Voice) {
           Alert.alert(
             "Development Build Required",
@@ -231,46 +407,9 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
         }
 
         try {
-          // Stop any existing recognition first and clean up listeners
-          try {
-            await Voice.stop();
-            await Voice.cancel();
-            Voice.removeAllListeners();
-            // Re-initialize listeners for current component
-            initializeMobileSpeechRecognition();
-          } catch (stopError) {
-            // Ignore errors when stopping (might not be running)
-            console.log("Voice stop/cancel completed or wasn't running");
-          }
-
-          const isAvailable = await Voice.isAvailable();
-          if (!isAvailable) {
-            Alert.alert(
-              "Speech Recognition Unavailable",
-              "Speech recognition is not available on this device."
-            );
-            return;
-          }
-
-          // Add a small delay to ensure cleanup is complete
-          setTimeout(async () => {
-            try {
-              await Voice.start("en-US");
-            } catch (startError) {
-              console.error(
-                "Error starting mobile speech recognition:",
-                startError
-              );
-              setIsListening(false);
-              Alert.alert(
-                "Error",
-                "Failed to start speech recognition. Please try again."
-              );
-            }
-          }, 100);
+          await voiceManager.startListening(onResult);
         } catch (error) {
           console.error("Error starting mobile speech recognition:", error);
-          setIsListening(false);
           Alert.alert(
             "Error",
             "Failed to start speech recognition. Please try again."
@@ -279,7 +418,6 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
       }
     } catch (error) {
       console.error("Speech recognition error:", error);
-      setIsListening(false);
       Alert.alert("Error", "Speech recognition failed. Please try again.");
     }
   };
@@ -291,9 +429,7 @@ export const SpeechToText: React.FC<SpeechToTextProps> = ({
           recognition.stop();
         }
       } else {
-        if (Voice && isListening) {
-          await Voice.stop();
-        }
+        await voiceManager.stopListening();
       }
     } catch (error) {
       console.error("Error stopping speech recognition:", error);
