@@ -62,17 +62,7 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.headerContainer}>
           <View style={styles.headerRow}>
-            {/* <AntDesign
-              name="heart"
-              size={28}
-              color={primary}
-              style={styles.logoIcon}
-            />
-            <Text style={[styles.logoText, { color: text }]}>Comforter</Text> */}
             <View style={styles.headerIcons}>
-              <TouchableOpacity style={styles.iconButton}>
-                <AntDesign name="bells" size={28} color={secondary} />
-              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.avatarButton}
                 onPress={() => router.push("/settings")}
@@ -110,6 +100,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
+            onPress={() => router.push("/(tabs)/scripture")}
           >
             <AntDesign
               name="book"
@@ -198,6 +189,11 @@ const styles = StyleSheet.create({
   },
   logoIcon: {
     marginRight: 8,
+  },
+  logo: {
+    width: 120,
+    height: 32,
+    flex: 1,
   },
   logoText: {
     fontSize: 22,

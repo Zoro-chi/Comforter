@@ -1,7 +1,7 @@
 import SpeechToText from "@/components/SpeechToText";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
-import { useThemeColor } from "@/hooks/useThemeColor";
+import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
@@ -11,7 +11,6 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  View,
 } from "react-native";
 
 interface Verse {
@@ -28,12 +27,13 @@ const DiscoverScreen = () => {
   const [searchText, setSearchText] = useState("");
 
   // Theme colors
-  const backgroundColor = useThemeColor({}, "background");
-  const surfaceColor = useThemeColor({}, "surface");
-  const primaryColor = useThemeColor({}, "primary");
-  const textColor = useThemeColor({}, "text");
-  const borderColor = useThemeColor({}, "border");
-  const iconColor = useThemeColor({}, "icon");
+  const { colors } = useTheme();
+  const background = colors.background;
+  const surface = colors.surface;
+  const primary = colors.primary;
+  const text = colors.text;
+  const border = colors.border;
+  const icon = colors.icon;
 
   const topics = ["Peace", "Love", "Faith", "Hope", "Strength"];
   const tabs = ["All Verses", "Old Testament", "New Testament"];
@@ -62,174 +62,202 @@ const DiscoverScreen = () => {
   };
 
   const renderTopic = (topic: string, index: number) => (
-    <TouchableOpacity
-      key={index}
-      style={[
-        styles.topicButton,
-        { backgroundColor: surfaceColor, borderColor },
-      ]}
-    >
-      <ThemedText style={styles.topicText}>{topic}</ThemedText>
+    <TouchableOpacity key={index}>
+      <ThemedView
+        style={[
+          styles.topicButton,
+          { borderColor: border, backgroundColor: surface },
+        ]}
+        lightColor={surface}
+        darkColor={surface}
+      >
+        <ThemedText style={[styles.topicText, { color: text }]}>
+          {topic}
+        </ThemedText>
+      </ThemedView>
     </TouchableOpacity>
   );
 
   const renderVerse = ({ item }: { item: Verse }) => (
-    <ThemedView style={[styles.verseCard, { borderColor }]}>
-      <View style={styles.verseHeader}>
-        <View style={styles.verseHeaderLeft}>
-          <View
-            style={[styles.iconContainer, { backgroundColor: primaryColor }]}
+    <ThemedView
+      style={[
+        styles.verseCard,
+        { borderColor: border, backgroundColor: surface },
+      ]}
+    >
+      <ThemedView style={[styles.verseHeader, { backgroundColor: surface }]}>
+        <ThemedView
+          style={[styles.verseHeaderLeft, { backgroundColor: surface }]}
+        >
+          <ThemedView
+            style={[styles.iconContainer, { backgroundColor: primary }]}
           >
             <Feather name="book-open" size={20} color="white" />
-          </View>
-          <View style={styles.verseTitleContainer}>
-            <ThemedText type="defaultSemiBold" style={styles.verseTitle}>
+          </ThemedView>
+          <ThemedView
+            style={[styles.verseTitleContainer, { backgroundColor: surface }]}
+          >
+            <ThemedText
+              type="defaultSemiBold"
+              style={[styles.verseTitle, { color: text }]}
+            >
               {item.title}
             </ThemedText>
-            <ThemedText style={[styles.testamentText, { opacity: 0.7 }]}>
+            <ThemedText
+              style={[styles.testamentText, { opacity: 0.7, color: text }]}
+            >
               {item.testament}
             </ThemedText>
-          </View>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          </ThemedView>
+        </ThemedView>
+        <ThemedView
+          style={[
+            { flexDirection: "row", alignItems: "center" },
+            { backgroundColor: surface },
+          ]}
+        >
           <TouchableOpacity style={{ marginRight: 12 }}>
-            <Feather name="share" size={20} color={primaryColor} />
+            <Feather name="share" size={20} color={primary} />
           </TouchableOpacity>
           <TouchableOpacity>
             <MaterialIcons
               name={item.isFavorite ? "favorite" : "favorite-border"}
               size={24}
-              color={item.isFavorite ? "#E11D48" : iconColor}
+              color={item.isFavorite ? "#E11D48" : icon}
             />
           </TouchableOpacity>
-        </View>
-      </View>
+        </ThemedView>
+      </ThemedView>
 
-      <View style={styles.verseContentContainer}>
-        <View style={[styles.quoteBorder, { borderLeftColor: primaryColor }]}>
-          <ThemedText style={[styles.verseContent, { fontStyle: "italic" }]}>
+      <ThemedView
+        style={[styles.verseContentContainer, { backgroundColor: surface }]}
+      >
+        <ThemedView
+          style={[
+            styles.quoteBorder,
+            { borderLeftColor: primary, backgroundColor: surface },
+          ]}
+        >
+          <ThemedText
+            style={[styles.verseContent, { fontStyle: "italic", color: text }]}
+          >
             {item.content}
           </ThemedText>
-        </View>
-      </View>
+        </ThemedView>
+      </ThemedView>
 
-      <View style={styles.tagsContainer}>
+      <ThemedView style={[styles.tagsContainer, { backgroundColor: surface }]}>
         {item.tags.map((tag, index) => (
-          <TouchableOpacity
-            key={index}
-            style={[
-              styles.tagButton,
-              { backgroundColor: surfaceColor, borderColor },
-            ]}
-          >
-            <ThemedText style={styles.tagText}>{tag}</ThemedText>
+          <TouchableOpacity key={index}>
+            <ThemedView
+              style={[
+                styles.tagButton,
+                { borderColor: border, backgroundColor: surface },
+              ]}
+              lightColor={surface}
+              darkColor={surface}
+            >
+              <ThemedText style={[styles.tagText, { color: text }]}>
+                {tag}
+              </ThemedText>
+            </ThemedView>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity
-          style={[styles.commentaryButton, { borderColor: "#F59E0B" }]}
-        >
-          <MaterialIcons name="comment" size={16} color="#F59E0B" />
-          <ThemedText
-            style={[styles.tagText, { color: "#F59E0B", marginLeft: 4 }]}
-          >
-            Commentary
-          </ThemedText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.prayerButton}>
-          <MaterialIcons name="favorite" size={16} color="#8B5CF6" />
-          <ThemedText
-            style={[styles.tagText, { color: "#8B5CF6", marginLeft: 4 }]}
-          >
-            Prayer
-          </ThemedText>
-        </TouchableOpacity>
-      </View>
+      </ThemedView>
     </ThemedView>
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity>
-          <Feather name="arrow-left" size={24} color={iconColor} />
-        </TouchableOpacity>
-        <ThemedText type="title" style={styles.headerTitle}>
-          Scripture Search
-        </ThemedText>
-        <TouchableOpacity>
-          <Feather name="bookmark" size={24} color={iconColor} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Bar */}
-      <View
-        style={[
-          styles.searchContainer,
-          { backgroundColor: surfaceColor, borderColor },
-        ]}
+    <SafeAreaView style={[styles.container, { backgroundColor: background }]}>
+      <ThemedView
+        style={[styles.innerContainer, { backgroundColor: background }]}
       >
-        <Feather
-          name="search"
-          size={20}
-          color={iconColor}
-          style={styles.searchIcon}
-        />
-        <TextInput
-          style={[styles.searchInput, { color: textColor }]}
-          placeholder="Search verses, topics, or keywords"
-          placeholderTextColor={`${textColor}80`}
-          value={searchText}
-          onChangeText={setSearchText}
-        />
-        <SpeechToText
-          onResult={handleSpeechResult}
-          size={20}
-          color={iconColor}
-        />
-      </View>
-
-      {/* Tabs */}
-      <View style={[styles.tabsContainer, { backgroundColor: surfaceColor }]}>
-        {tabs.map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[
-              styles.tabButton,
-              selectedTab === tab && { backgroundColor: primaryColor },
-            ]}
-            onPress={() => setSelectedTab(tab)}
+        {/* Header */}
+        <ThemedView style={[styles.header, { backgroundColor: background }]}>
+          <ThemedText
+            type="title"
+            style={[styles.headerTitle, { color: text }]}
           >
-            <ThemedText
+            Scripture Search
+          </ThemedText>
+        </ThemedView>
+
+        {/* Search Bar */}
+        <ThemedView
+          style={[styles.searchContainer, { borderColor: border }]}
+          lightColor={surface}
+          darkColor={surface}
+        >
+          <Feather
+            name="search"
+            size={20}
+            color={icon}
+            style={styles.searchIcon}
+          />
+          <TextInput
+            style={[styles.searchInput, { color: text }]}
+            placeholder="Search verses, topics, or keywords"
+            placeholderTextColor={`${text}80`}
+            value={searchText}
+            onChangeText={setSearchText}
+          />
+          <SpeechToText onResult={handleSpeechResult} size={20} color={icon} />
+        </ThemedView>
+
+        {/* Tabs */}
+        <ThemedView
+          style={styles.tabsContainer}
+          lightColor={surface}
+          darkColor={surface}
+        >
+          {tabs.map((tab) => (
+            <TouchableOpacity
+              key={tab}
               style={[
-                styles.tabText,
-                selectedTab === tab && { color: "white" },
+                styles.tabButton,
+                selectedTab === tab && { backgroundColor: primary },
               ]}
+              onPress={() => setSelectedTab(tab)}
             >
-              {tab}
-            </ThemedText>
-          </TouchableOpacity>
-        ))}
-      </View>
+              <ThemedText
+                style={[
+                  styles.tabText,
+                  selectedTab === tab ? { color: "white" } : { color: primary },
+                ]}
+              >
+                {tab}
+              </ThemedText>
+            </TouchableOpacity>
+          ))}
+        </ThemedView>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Popular Topics */}
-        <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>
-          Popular Topics
-        </ThemedText>
-        <View style={styles.topicsContainer}>
-          {topics.map((topic, index) => renderTopic(topic, index))}
-        </View>
+        <ScrollView
+          style={[styles.content, { backgroundColor: background }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Popular Topics */}
+          <ThemedText
+            type="defaultSemiBold"
+            style={[styles.sectionTitle, { color: text }]}
+          >
+            Popular Topics
+          </ThemedText>
+          <ThemedView
+            style={[styles.topicsContainer, { backgroundColor: background }]}
+          >
+            {topics.map((topic, index) => renderTopic(topic, index))}
+          </ThemedView>
 
-        {/* Verses List */}
-        <FlatList
-          data={verses}
-          renderItem={renderVerse}
-          keyExtractor={(item) => item.id}
-          scrollEnabled={false}
-          contentContainerStyle={styles.versesList}
-        />
-      </ScrollView>
+          {/* Verses List */}
+          <FlatList
+            data={verses}
+            renderItem={renderVerse}
+            keyExtractor={(item) => item.id}
+            scrollEnabled={false}
+            contentContainerStyle={styles.versesList}
+          />
+        </ScrollView>
+      </ThemedView>
     </SafeAreaView>
   );
 };
@@ -238,10 +266,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  innerContainer: {
+    flex: 1,
+  },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
@@ -399,6 +430,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     marginRight: 8,
     marginBottom: 8,
+    borderWidth: 1,
   },
   tagText: {
     fontSize: 12,
