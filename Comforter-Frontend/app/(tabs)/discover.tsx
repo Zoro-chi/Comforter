@@ -12,6 +12,7 @@ import {
   TextInput,
   TouchableOpacity,
 } from "react-native";
+import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
 interface Verse {
   id: string;
@@ -59,6 +60,15 @@ const DiscoverScreen = () => {
 
   const handleSpeechResult = (transcript: string) => {
     setSearchText(transcript);
+  };
+
+  const handleSearchTextChange = (input: string) => {
+    const sanitized = sanitizeInput(input);
+    if (isValidInput(sanitized)) {
+      setSearchText(sanitized);
+    } else {
+      setSearchText(""); // Optionally show a warning
+    }
   };
 
   const renderTopic = (topic: string, index: number) => (
@@ -199,7 +209,7 @@ const DiscoverScreen = () => {
             placeholder="Search verses, topics, or keywords"
             placeholderTextColor={`${text}80`}
             value={searchText}
-            onChangeText={setSearchText}
+            onChangeText={handleSearchTextChange}
           />
           <SpeechToText onResult={handleSpeechResult} size={20} color={icon} />
         </ThemedView>

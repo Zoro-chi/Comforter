@@ -1,19 +1,20 @@
-import React, { useState, useEffect } from "react";
+import { useOnboarding } from "@/contexts/OnboardingContext";
+import { useTheme } from "@/contexts/ThemeContext";
+import { AntDesign, Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useState } from "react";
 import {
-  View,
+  Alert,
+  Animated,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Animated,
-  StatusBar,
-  Alert,
+  View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useOnboarding } from "@/contexts/OnboardingContext";
-import { AntDesign, Ionicons } from "@expo/vector-icons";
+import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
 interface PersonalInfoScreenProps {
   onNext: () => void;
@@ -115,6 +116,24 @@ export default function PersonalInfoScreen({
     onNext();
   };
 
+  const handleNameChange = (text: string) => {
+    const sanitized = sanitizeInput(text);
+    if (isValidInput(sanitized)) {
+      setName(sanitized);
+    } else {
+      setName("");
+    }
+  };
+
+  const handleNicknameChange = (text: string) => {
+    const sanitized = sanitizeInput(text);
+    if (isValidInput(sanitized)) {
+      setNickname(sanitized);
+    } else {
+      setNickname("");
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar
@@ -186,7 +205,9 @@ export default function PersonalInfoScreen({
                 placeholderTextColor={colors.secondary}
                 value={onboardingData.isAnonymous ? nickname : name}
                 onChangeText={
-                  onboardingData.isAnonymous ? setNickname : setName
+                  onboardingData.isAnonymous
+                    ? handleNicknameChange
+                    : handleNameChange
                 }
                 maxLength={50}
                 autoCapitalize="words"

@@ -18,6 +18,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
 interface Message {
   id: number;
@@ -96,6 +97,15 @@ export default function ChatScreen() {
   // Handle speech-to-text result
   const handleSpeechResult = (result: string) => {
     setInput(result);
+  };
+
+  const handleInputChange = (text: string) => {
+    const sanitized = sanitizeInput(text);
+    if (isValidInput(sanitized)) {
+      setInput(sanitized);
+    } else {
+      setInput(""); // Optionally show a warning
+    }
   };
 
   return (
@@ -374,7 +384,7 @@ export default function ChatScreen() {
                   },
                 ]}
                 value={input}
-                onChangeText={setInput}
+                onChangeText={handleInputChange}
                 placeholder="Type your message..."
                 placeholderTextColor={colors.secondary}
                 multiline

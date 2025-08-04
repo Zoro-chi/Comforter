@@ -17,6 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
 interface AuthMethodScreenProps {
   onNext: () => void;
@@ -312,6 +313,15 @@ export default function AuthMethodScreen({
     }
   };
 
+  const handleEmailChange = (text: string) => {
+    const sanitized = sanitizeInput(text);
+    if (isValidInput(sanitized)) {
+      setEmail(sanitized);
+    } else {
+      setEmail(""); // Optionally show a warning
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -549,7 +559,7 @@ export default function AuthMethodScreen({
                               placeholder="Enter your email"
                               placeholderTextColor={colors.secondary}
                               value={email}
-                              onChangeText={setEmail}
+                              onChangeText={handleEmailChange}
                               keyboardType="email-address"
                               autoCapitalize="none"
                               autoCorrect={false}
