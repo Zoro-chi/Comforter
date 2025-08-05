@@ -1,9 +1,13 @@
 import { BookModal, BookSort } from "@/components/BookModal";
+import CommentaryModal from "@/components/CommentaryModal";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useCommentary } from "@/hooks/useCommentary";
+import { saveVerseToPrayers } from "@/services/prayerService";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -45,12 +49,20 @@ export default function ScriptureScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [bookModalVisible, setBookModalVisible] = React.useState(false);
-  const [bookSort, setBookSort] = React.useState<BookSort>("traditional");
-  const [selectedBook, setSelectedBook] = React.useState(scriptureData.book);
-  const [selectedChapter, setSelectedChapter] = React.useState(
-    scriptureData.chapter
-  );
+  const [bookModalVisible, setBookModalVisible] = useState(false);
+  const [bookSort, setBookSort] = useState<BookSort>("traditional");
+  const [selectedBook, setSelectedBook] = useState(scriptureData.book);
+  const [selectedChapter, setSelectedChapter] = useState(scriptureData.chapter);
+  const [selectedVerseNum, setSelectedVerseNum] = useState<number | null>(null);
+
+  // Commentary modal logic
+  const {
+    showCommentaryModal,
+    commentary,
+    commentaryLoading,
+    fetchCommentary,
+    closeCommentaryModal,
+  } = useCommentary();
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -122,12 +134,91 @@ export default function ScriptureScreen() {
         <Text style={[styles.sectionSubtitle, { color: colors.secondary }]}>
           Jesus Teaches Nicodemus
         </Text>
-        {scriptureData.verses.map((v) => (
-          <Text key={v.num} style={[styles.verse, { color: colors.text }]}>
-            <Text style={styles.verseNum}>{v.num} </Text>
-            {v.text}
-          </Text>
-        ))}
+        {scriptureData.verses.map((v) => {
+          const isSelected = selectedVerseNum === v.num;
+          return (
+            <TouchableOpacity
+              key={v.num}
+              activeOpacity={0.8}
+              onPress={() => setSelectedVerseNum(v.num)}
+              style={
+                isSelected
+                  ? [
+                      styles.verseHighlight,
+                      {
+                        borderColor: colors.primary,
+                        backgroundColor: colors.surface + "22",
+                      },
+                    ]
+                  : null
+              }
+            >
+              <Text style={[styles.verse, { color: colors.text }]}>
+                <Text style={styles.verseNum}>{v.num} </Text>
+                {v.text}
+              </Text>
+              {isSelected && (
+                <View style={styles.verseActions}>
+                  <TouchableOpacity
+                    style={[
+                      styles.verseActionBtn,
+                      { borderColor: colors.primary },
+                    ]}
+                    onPress={async () => {
+                      const success = await saveVerseToPrayers({
+                        num: v.num,
+                        text: v.text,
+                        book: selectedBook,
+                        chapter: selectedChapter,
+                      });
+                      Alert.alert(
+                        success ? "Saved to Prayers" : "Error",
+                        success
+                          ? "This verse has been added to your prayers."
+                          : "Could not save."
+                      );
+                    }}
+                  >
+                    <Ionicons
+                      name="bookmark"
+                      size={18}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.verseActionText,
+                        { color: colors.primary },
+                      ]}
+                    >
+                      Save to Prayers
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.verseActionBtn,
+                      { borderColor: colors.primary },
+                    ]}
+                    onPress={() => fetchCommentary(v.text)}
+                  >
+                    <MaterialIcons
+                      name="comment"
+                      size={18}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.verseActionText,
+                        { color: colors.primary },
+                      ]}
+                    >
+                      Commentary
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
       {/* Bottom Actions */}
       <View
@@ -176,6 +267,13 @@ export default function ScriptureScreen() {
         selectedBook={selectedBook}
         sort={bookSort}
         setSort={setBookSort}
+      />
+      {/* Commentary Modal */}
+      <CommentaryModal
+        visible={showCommentaryModal}
+        onClose={closeCommentaryModal}
+        commentary={commentary}
+        isLoading={commentaryLoading}
       />
     </View>
   );
@@ -253,6 +351,32 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#7C3AED",
     fontSize: 15,
+  },
+  verseHighlight: {
+    borderWidth: 2,
+    borderRadius: 10,
+    marginBottom: 4,
+    padding: 6,
+  },
+  verseActions: {
+    flexDirection: "row",
+    marginTop: 6,
+    gap: 12,
+  },
+  verseActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    marginRight: 8,
+    backgroundColor: "#fff",
+  },
+  verseActionText: {
+    fontSize: 13,
+    fontWeight: "500",
+    marginLeft: 4,
   },
   bottomBar: {
     flexDirection: "row",

@@ -23,7 +23,6 @@ import { ThemedView } from "../components/ThemedView";
 
 export default function HomeScreen() {
   const { user } = useAuth();
-  console.log("HomeScreen - user.preferences:", user?.preferences);
   const { colors } = useTheme();
   const background = colors.background;
   const card = colors.surface;
@@ -39,19 +38,19 @@ export default function HomeScreen() {
   // Dynamic greeting based on device time
   const now = new Date();
   const hour = now.getHours();
-  let greeting = "Good Morning";
+  let greeting = "Blessed Morning";
   if (hour >= 12 && hour < 18) {
-    greeting = "Good Afternoon";
+    greeting = "Blessed Afternoon";
   } else if (hour >= 18 || hour <= 23) {
-    greeting = "Good Evening";
+    greeting = "Blessed Evening";
   }
 
-  // Debug: load anonymous preferences and ID directly
   useEffect(() => {
     (async () => {
       const anonId = await loadAnonymousUserId();
-      console.log("HomeScreen AsyncStorage anon ID:", anonId);
       const anonPrefs = await loadAnonymousPreferences();
+      // Debug logs
+      console.log("HomeScreen AsyncStorage anon ID:", anonId);
       console.log("HomeScreen AsyncStorage preferences:", anonPrefs);
     })();
   }, []);
@@ -116,6 +115,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
+            onPress={() => router.push("/prayers")}
           >
             <FontAwesome5
               name="praying-hands"

@@ -1,7 +1,9 @@
+import CommentaryModal from "@/components/CommentaryModal";
 import SpeechToText from "@/components/SpeechToText";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useCommentary } from "@/hooks/useCommentary";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
@@ -26,6 +28,15 @@ interface Verse {
 const DiscoverScreen = () => {
   const [selectedTab, setSelectedTab] = useState("All Verses");
   const [searchText, setSearchText] = useState("");
+
+  // Use our custom hook for commentary
+  const {
+    showCommentaryModal,
+    commentary,
+    commentaryLoading,
+    fetchCommentary,
+    closeCommentaryModal,
+  } = useCommentary();
 
   // Theme colors
   const { colors } = useTheme();
@@ -69,6 +80,11 @@ const DiscoverScreen = () => {
     } else {
       setSearchText(""); // Optionally show a warning
     }
+  };
+
+  // Handler to show commentary
+  const handleShowCommentary = (verse: Verse) => {
+    fetchCommentary(verse.content);
   };
 
   const renderTopic = (topic: string, index: number) => (
@@ -173,6 +189,20 @@ const DiscoverScreen = () => {
             </ThemedView>
           </TouchableOpacity>
         ))}
+
+        {/* Commentary Button */}
+        <TouchableOpacity
+          style={[
+            styles.commentaryButton,
+            { borderColor: primary, backgroundColor: surface },
+          ]}
+          onPress={() => handleShowCommentary(item)}
+        >
+          <Feather name="message-square" size={16} color={primary} />
+          <ThemedText style={[styles.commentaryButtonText, { color: primary }]}>
+            Commentary
+          </ThemedText>
+        </TouchableOpacity>
       </ThemedView>
     </ThemedView>
   );
@@ -267,6 +297,14 @@ const DiscoverScreen = () => {
             contentContainerStyle={styles.versesList}
           />
         </ScrollView>
+
+        {/* Commentary Modal - Using our reusable component */}
+        <CommentaryModal
+          visible={showCommentaryModal}
+          onClose={closeCommentaryModal}
+          commentary={commentary}
+          isLoading={commentaryLoading}
+        />
       </ThemedView>
     </SafeAreaView>
   );
@@ -431,6 +469,11 @@ const styles = StyleSheet.create({
     marginRight: 8,
     marginBottom: 8,
     borderWidth: 1,
+  },
+  commentaryButtonText: {
+    fontSize: 12,
+    fontWeight: "500",
+    marginLeft: 4,
   },
   prayerButton: {
     flexDirection: "row",
