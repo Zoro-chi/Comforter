@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import User from "../db/pg/models/user";
 import { verifyFirebaseToken } from "../service/firebaseService";
+import admin from "firebase-admin";
 
 const router = Router();
 

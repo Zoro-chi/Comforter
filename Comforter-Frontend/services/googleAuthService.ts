@@ -2,7 +2,12 @@ import {
   GoogleSignin,
   statusCodes,
 } from "@react-native-google-signin/google-signin";
-import { GoogleAuthProvider, signInWithCredential } from "firebase/auth";
+import {
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPopup,
+} from "firebase/auth";
+import { Platform } from "react-native";
 import { auth } from "../config/firebase";
 
 export class GoogleAuthService {
@@ -11,16 +16,19 @@ export class GoogleAuthService {
   static configure() {
     if (this.isConfigured) return;
 
-    GoogleSignin.configure({
-      webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, // From Firebase Console
-      iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, // From Firebase Console
-      offlineAccess: true,
-      hostedDomain: "", // Optional: restrict to specific domain
-      forceCodeForRefreshToken: true,
-    });
+    // Only configure react-native-google-signin on mobile platforms
+    if (Platform.OS !== "web") {
+      GoogleSignin.configure({
+        webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID, // From Firebase Console
+        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, // From Firebase Console
+        offlineAccess: true,
+        hostedDomain: "", // Optional: restrict to specific domain
+        forceCodeForRefreshToken: true,
+      });
+    }
 
     this.isConfigured = true;
-    console.log("Google Sign-In configured");
+    console.log("Google Sign-In configured for platform:", Platform.OS);
   }
 
   static async signIn() {
@@ -28,40 +36,63 @@ export class GoogleAuthService {
       // Ensure Google Sign-In is configured
       this.configure();
 
-      // Check if device supports Google Play Services
-      await GoogleSignin.hasPlayServices();
+      if (Platform.OS === "web") {
+        // Use Firebase Auth popup for web
+        const provider = new GoogleAuthProvider();
+        provider.addScope("email");
+        provider.addScope("profile");
 
-      // Get user info from Google
-      const userInfo = await GoogleSignin.signIn();
+        await signInWithPopup(auth, provider);
+        console.log("Firebase Google sign-in redirect initiated on web");
+        // The result will be available after redirect, so you may need to handle it elsewhere
+        return null;
+      } else {
+        // Use react-native-google-signin for mobile
+        // Check if device supports Google Play Services
+        await GoogleSignin.hasPlayServices();
 
-      console.log("Google Sign-In successful:", userInfo.data?.user?.email);
+        // Get user info from Google
+        const userInfo = await GoogleSignin.signIn();
 
-      // Get Google ID token
-      const idToken = userInfo.data?.idToken;
-      if (!idToken) {
-        throw new Error("No ID token received from Google");
+        console.log("Google Sign-In successful:", userInfo.data?.user?.email);
+
+        // Get Google ID token
+        const idToken = userInfo.data?.idToken;
+        if (!idToken) {
+          throw new Error("No ID token received from Google");
+        }
+
+        // Create Firebase credential from Google ID token
+        const googleCredential = GoogleAuthProvider.credential(idToken);
+
+        // Sign in to Firebase with Google credential
+        const firebaseUserCredential = await signInWithCredential(
+          auth,
+          googleCredential
+        );
+
+        console.log("Firebase sign-in with Google successful on mobile");
+        return firebaseUserCredential;
       }
-
-      // Create Firebase credential from Google ID token
-      const googleCredential = GoogleAuthProvider.credential(idToken);
-
-      // Sign in to Firebase with Google credential
-      const firebaseUserCredential = await signInWithCredential(
-        auth,
-        googleCredential
-      );
-
-      console.log("Firebase sign-in with Google successful");
-      return firebaseUserCredential;
     } catch (error: any) {
       console.error("Google Sign-In error:", error);
 
-      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-        throw new Error("Google sign-in was cancelled");
-      } else if (error.code === statusCodes.IN_PROGRESS) {
-        throw new Error("Google sign-in is already in progress");
-      } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        throw new Error("Google Play Services not available");
+      if (Platform.OS !== "web") {
+        // Handle mobile-specific errors
+        if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+          throw new Error("Google sign-in was cancelled");
+        } else if (error.code === statusCodes.IN_PROGRESS) {
+          throw new Error("Google sign-in is already in progress");
+        } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+          throw new Error("Google Play Services not available");
+        }
+      }
+
+      // Handle Firebase or general errors
+      if (error.code === "auth/popup-closed-by-user") {
+        throw new Error("Google sign-in popup was closed");
+      } else if (error.code === "auth/popup-blocked") {
+        throw new Error("Google sign-in popup was blocked by browser");
       } else {
         throw new Error(`Google sign-in failed: ${error.message}`);
       }
@@ -70,7 +101,11 @@ export class GoogleAuthService {
 
   static async signOut() {
     try {
-      await GoogleSignin.signOut();
+      if (Platform.OS !== "web") {
+        await GoogleSignin.signOut();
+      }
+      // Sign out from Firebase (works on all platforms)
+      await auth.signOut();
       console.log("Google sign-out successful");
     } catch (error) {
       console.error("Google sign-out error:", error);
@@ -79,8 +114,14 @@ export class GoogleAuthService {
 
   static async getCurrentUser() {
     try {
-      const currentUser = await GoogleSignin.getCurrentUser();
-      return currentUser;
+      if (Platform.OS === "web") {
+        // For web, use Firebase auth current user
+        return auth.currentUser;
+      } else {
+        // For mobile, use react-native-google-signin
+        const currentUser = await GoogleSignin.getCurrentUser();
+        return currentUser;
+      }
     } catch (error) {
       console.log("No current Google user");
       return null;
@@ -89,8 +130,14 @@ export class GoogleAuthService {
 
   static async isSignedIn(): Promise<boolean> {
     try {
-      const isSignedIn = await GoogleSignin.hasPreviousSignIn();
-      return isSignedIn;
+      if (Platform.OS === "web") {
+        // For web, check Firebase auth state
+        return !!auth.currentUser;
+      } else {
+        // For mobile, use react-native-google-signin
+        const isSignedIn = await GoogleSignin.hasPreviousSignIn();
+        return isSignedIn;
+      }
     } catch (error) {
       console.error("Error checking Google sign-in status:", error);
       return false;

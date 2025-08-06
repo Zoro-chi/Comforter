@@ -1,0 +1,191 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { auth } from "@/config/firebase";
+
+const BACKEND_URL =
+  process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
+
+interface User {
+  id: number;
+  firebaseUid: string;
+  email: string;
+  name: string;
+  themePreference: string;
+  notificationsEnabled: boolean;
+  verified: boolean;
+  preferences?: object;
+}
+
+interface UpdateUserPreferences {
+  themePreference?: string;
+  notificationsEnabled?: boolean;
+  preferences?: object;
+}
+
+class AuthApiService {
+  private async getAuthHeaders(): Promise<{ [key: string]: string }> {
+    const user = await AsyncStorage.getItem("user");
+    const userData = user ? JSON.parse(user) : null;
+
+    // Try to get the token from the stored user data first
+    let idToken = userData?.idToken;
+
+    // If no token in user data, try to get it from Firebase Auth directly
+    if (!idToken) {
+      try {
+        const currentUser = auth.currentUser;
+        if (currentUser) {
+          idToken = await currentUser.getIdToken();
+          console.log("Got fresh Firebase ID token for API call");
+        }
+      } catch (error) {
+        console.warn("Failed to get fresh Firebase token:", error);
+      }
+    }
+
+    if (!idToken) {
+      throw new Error("No authentication token found");
+    }
+
+    return {
+      Authorization: `Bearer ${idToken}`,
+      "Content-Type": "application/json",
+    };
+  }
+
+  /**
+   * Sync user from Firebase to backend database
+   */
+  async syncUserWithBackend(displayName?: string): Promise<User> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await fetch(`${BACKEND_URL}/api/auth/sync-user`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        displayName: displayName || "User",
+      }),
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      throw new Error(`Failed to sync user: ${response.status} ${errorBody}`);
+    }
+
+    const data = await response.json();
+    return data.user;
+  }
+
+  /**
+   * Get user profile from backend
+   */
+  async getUserProfile(): Promise<User> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await fetch(`${BACKEND_URL}/api/auth/profile`, {
+      method: "GET",
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch user profile");
+    }
+
+    const data = await response.json();
+    return data.user;
+  }
+
+  /**
+   * Update user preferences in backend
+   */
+  async updateUserPreferences(
+    preferences: UpdateUserPreferences
+  ): Promise<User> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await fetch(`${BACKEND_URL}/api/auth/preferences`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(preferences),
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to update user preferences");
+    }
+
+    const data = await response.json();
+    return data.user;
+  }
+
+  /**
+   * Save onboarding data as user preferences
+   */
+  async saveOnboardingData(onboardingData: {
+    userProfile: object;
+    spiritualPreferences: object;
+    isAnonymous: boolean;
+    authMethod?: string;
+  }): Promise<User> {
+    const preferencesData = {
+      preferences: {
+        ...onboardingData,
+        onboardingCompleted: true,
+        onboardingCompletedAt: new Date().toISOString(),
+      },
+    };
+
+    return this.updateUserPreferences(preferencesData);
+  }
+
+  /**
+   * Delete user account from backend
+   */
+  async deleteAccount(): Promise<void> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await fetch(`${BACKEND_URL}/api/auth/account`, {
+      method: "DELETE",
+      headers,
+    });
+
+    if (!response.ok) {
+      throw new Error("Failed to delete account");
+    }
+  }
+
+  /**
+   * Refresh user data from backend and update local storage
+   */
+  async refreshUserData(): Promise<User> {
+    try {
+      const user = await this.getUserProfile();
+
+      // Get current token and update storage with fresh user data
+      const currentUser = auth.currentUser;
+      if (currentUser) {
+        const idToken = await currentUser.getIdToken();
+        const userWithToken = { ...user, idToken };
+        await AsyncStorage.setItem("user", JSON.stringify(userWithToken));
+      }
+
+      return user;
+    } catch (error) {
+      console.error("Failed to refresh user data:", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Check if user is authenticated
+   */
+  async isAuthenticated(): Promise<boolean> {
+    try {
+      const headers = await this.getAuthHeaders();
+      return !!headers.Authorization;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export const authApiService = new AuthApiService();
+export type { User, UpdateUserPreferences };

@@ -99,17 +99,17 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
-            onPress={() => router.push("/(tabs)/scripture")}
+            onPress={() => router.push("/bookmarks")}
           >
-            <AntDesign
-              name="book"
+            <MaterialCommunityIcons
+              name="bookmark"
               size={32}
               color={primary}
               style={styles.cardIcon}
             />
-            <Text style={[styles.cardTitle, { color: text }]}>Scripture</Text>
+            <Text style={[styles.cardTitle, { color: text }]}>Bookmarks</Text>
             <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Search & study verses
+              Saved verses & prayers
             </Text>
           </TouchableOpacity>
           <TouchableOpacity

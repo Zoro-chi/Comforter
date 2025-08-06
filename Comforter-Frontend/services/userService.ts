@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { authApiService } from "./authApiService";
 
 const BACKEND_URL =
   process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
@@ -53,51 +54,17 @@ class UserService {
   }
 
   async getUserProfile(): Promise<User> {
-    const headers = await this.getAuthHeaders();
-
-    const response = await fetch(`${BACKEND_URL}/api/auth/profile`, {
-      method: "GET",
-      headers,
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch user profile");
-    }
-
-    const data = await response.json();
-    return data.user;
+    return authApiService.getUserProfile();
   }
 
   async updateUserPreferences(
     preferences: UpdatePreferencesData
   ): Promise<User> {
-    const headers = await this.getAuthHeaders();
-
-    const response = await fetch(`${BACKEND_URL}/api/auth/preferences`, {
-      method: "PUT",
-      headers,
-      body: JSON.stringify(preferences),
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to update user preferences");
-    }
-
-    const data = await response.json();
-    return data.user;
+    return authApiService.updateUserPreferences(preferences);
   }
 
   async deleteAccount(): Promise<void> {
-    const headers = await this.getAuthHeaders();
-
-    const response = await fetch(`${BACKEND_URL}/api/auth/account`, {
-      method: "DELETE",
-      headers,
-    });
-
-    if (!response.ok) {
-      throw new Error("Failed to delete account");
-    }
+    return authApiService.deleteAccount();
   }
 
   async syncUserWithBackend(
@@ -129,15 +96,11 @@ class UserService {
     isAnonymous: boolean;
     authMethod?: string;
   }): Promise<User> {
-    const preferencesData = {
-      preferences: {
-        ...onboardingData,
-        onboardingCompleted: true,
-        onboardingCompletedAt: new Date().toISOString(),
-      },
-    };
+    return authApiService.saveOnboardingData(onboardingData);
+  }
 
-    return this.updateUserPreferences(preferencesData);
+  async refreshUserData(): Promise<User> {
+    return authApiService.refreshUserData();
   }
 }
 

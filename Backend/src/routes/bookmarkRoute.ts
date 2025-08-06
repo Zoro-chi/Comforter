@@ -9,8 +9,18 @@ const router = express.Router();
 // Get all bookmarks for a user
 router.get("/users/:userId/bookmarks", async (req, res, next) => {
   try {
-    const userId = parseInt(req.params.userId, 10);
-    const bookmarks = await bookmarkService.getBookmarksByUserId(userId);
+    const userIdParam = req.params.userId;
+    let bookmarks;
+
+    if (userIdParam === "anonymous") {
+      // Handle anonymous bookmarks (e.g., use a special DB row, or return an empty array)
+      // bookmarks = await bookmarkService.getBookmarksByUserId("anonymous");
+      bookmarks = [] as any;
+    } else {
+      const userId = parseInt(userIdParam, 10);
+      bookmarks = await bookmarkService.getBookmarksByUserId(userId);
+    }
+
     res.json({ response: bookmarks });
   } catch (error) {
     next(error);
