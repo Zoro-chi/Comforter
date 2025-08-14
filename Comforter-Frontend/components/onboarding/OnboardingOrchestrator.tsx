@@ -23,7 +23,8 @@ function OnboardingOrchestratorContent({
   onComplete,
 }: OnboardingOrchestratorProps) {
   const { isDark, colors } = useTheme();
-  const { user, firebaseUser, updateAnonymousPreferences } = useAuth();
+  const { user, firebaseUser, updateAnonymousPreferences, ensureUserSynced } =
+    useAuth();
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const {
     currentStep,
@@ -33,6 +34,7 @@ function OnboardingOrchestratorContent({
     onboardingData,
     completeOnboarding,
   } = useOnboarding(); // Function to save onboarding preferences to backend
+
   const saveOnboardingPreferences = async (data: OnboardingData) => {
     // Check if user is authenticated (either full user object or firebaseUser)
     if (!user && !firebaseUser) {
@@ -42,6 +44,12 @@ function OnboardingOrchestratorContent({
 
     try {
       setIsSavingPreferences(true);
+
+      // Ensure user is properly synced with backend before saving preferences
+      console.log(
+        "Ensuring user is synced with backend before saving preferences..."
+      );
+      await ensureUserSynced();
 
       console.log("Saving onboarding preferences:", data);
       await userService.saveOnboardingData({

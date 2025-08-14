@@ -7,13 +7,13 @@ import {
   signInWithEmailAndPassword,
 } from "firebase/auth";
 import React, { createContext, useContext, useEffect, useState } from "react";
-// Import the Firebase auth instance directly
 import uuid from "react-native-uuid";
 import { auth } from "../config/firebase";
 import {
   clearAnonymousData,
   loadAnonymousPreferences,
   loadAnonymousUserId,
+  migrateToFirebaseAnonymous,
   saveAnonymousPreferences,
   saveAnonymousUserId,
 } from "../services/anonymousService";
@@ -27,12 +27,13 @@ interface User {
   id: number;
   firebaseUid: string;
   email: string;
-  name?: string; // Make name optional
-  anonUserId?: string; // Add anonUserId for anonymous users
+  name?: string;
+  anonUserId?: string;
   themePreference: string;
   notificationsEnabled: boolean;
   verified: boolean;
   preferences?: object;
+  needsBackendSync?: boolean;
 }
 
 interface AuthContextType {
@@ -53,6 +54,7 @@ interface AuthContextType {
   ) => Promise<User>;
   signInAnonymously: () => Promise<void>;
   updateAnonymousPreferences: (preferences: any) => Promise<void>;
+  ensureUserSynced: () => Promise<User>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -104,7 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   // Create a fallback user object from Firebase data when backend is unavailable
                   const idToken = await user.getIdToken();
                   const fallbackUser: User = {
-                    id: 0, // Will be set when backend sync succeeds later
+                    id: 0,
                     firebaseUid: user.uid,
                     email: user.email || "",
                     name: user.displayName || "User",
@@ -112,6 +114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     notificationsEnabled: true,
                     verified: user.emailVerified,
                     preferences: {},
+                    needsBackendSync: true,
                   };
 
                   const fallbackUserWithToken = {
@@ -270,6 +273,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return syncedUser;
   };
 
+  // Ensure user is synced with backend before API operations
+  const ensureUserSynced = async (): Promise<User> => {
+    if (!firebaseUser) {
+      throw new Error("No Firebase user found");
+    }
+
+    // If user exists and doesn't need sync, return it
+    if (user && !user.needsBackendSync && user.id !== 0) {
+      return user;
+    }
+
+    console.log("User needs backend sync, attempting to sync...");
+
+    try {
+      const syncedUser = await syncUserWithBackend(firebaseUser);
+      console.log("Successfully synced user with backend:", syncedUser.id);
+      return syncedUser;
+    } catch (error) {
+      console.error("Failed to sync user with backend:", error);
+      throw new Error(`Cannot save preferences: User sync failed. ${error}`);
+    }
+  };
+
   const signIn = async (email: string, password: string) => {
     try {
       console.log("Attempting to sign in...");
@@ -317,7 +343,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       console.log("Attempting to sign in with Google...");
       const userCredential = await GoogleAuthService.signIn();
       console.log("Google sign-in successful");
-      setFirebaseUser(userCredential.user);
+      setFirebaseUser(userCredential!.user);
 
       // The auth state listener will handle syncing with backend
       // No need to call syncUserWithBackend here as it will be called automatically
@@ -357,23 +383,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Anonymous sign-in
   const signInAnonymously = async () => {
-    let anonId = await loadAnonymousUserId();
-    if (!anonId) {
-      anonId = uuid.v4() as string;
-      await saveAnonymousUserId(anonId);
+    try {
+      console.log("Starting anonymous sign-in...");
+
+      // First, try to sign in anonymously with Firebase
+      const userCredential = await GoogleAuthService.signInAnonymously();
+      console.log(
+        "Firebase anonymous sign-in successful:",
+        userCredential.user.uid
+      );
+
+      // Set the Firebase user (the auth state listener will handle the rest)
+      setFirebaseUser(userCredential.user);
+
+      // Load any existing anonymous preferences from local storage as backup
+      const anonPrefs = await loadAnonymousPreferences();
+      let anonId = await loadAnonymousUserId();
+
+      // If no local anonymous ID exists, create one and save it
+      if (!anonId) {
+        anonId = userCredential.user.uid; // Use Firebase anonymous UID
+        await saveAnonymousUserId(anonId);
+      } else {
+        // Migrate existing local anonymous ID to Firebase UID
+        await migrateToFirebaseAnonymous(userCredential.user.uid);
+      }
+
+      console.log(
+        "Anonymous sign-in completed with Firebase UID:",
+        userCredential.user.uid
+      );
+    } catch (error) {
+      console.error(
+        "Firebase anonymous sign-in failed, falling back to local anonymous user:",
+        error
+      );
+
+      // Fallback to local anonymous user if Firebase fails
+      let anonId = await loadAnonymousUserId();
+      if (!anonId) {
+        anonId = uuid.v4() as string;
+        await saveAnonymousUserId(anonId);
+      }
+      const anonPrefs = await loadAnonymousPreferences();
+      setUser({
+        id: 0,
+        anonUserId: anonId,
+        firebaseUid: "",
+        email: "",
+        themePreference: anonPrefs?.themePreference || "light",
+        notificationsEnabled: anonPrefs?.notificationsEnabled ?? true,
+        verified: false,
+        preferences: anonPrefs || {},
+      });
     }
-    const anonPrefs = await loadAnonymousPreferences();
-    setUser({
-      id: 0,
-      anonUserId: anonId,
-      firebaseUid: "",
-      email: "",
-      // name property removed; use preferences.userProfile.name instead
-      themePreference: anonPrefs?.themePreference || "light",
-      notificationsEnabled: anonPrefs?.notificationsEnabled ?? true,
-      verified: false,
-      preferences: anonPrefs || {},
-    });
   };
 
   // Save anonymous preferences helper
@@ -393,8 +456,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         signInWithGoogle,
         signOut,
         syncUserWithBackend,
-        signInAnonymously, // <-- add this
-        updateAnonymousPreferences, // <-- add this
+        signInAnonymously,
+        updateAnonymousPreferences,
+        ensureUserSynced,
       }}
     >
       {children}

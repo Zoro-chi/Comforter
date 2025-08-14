@@ -4,8 +4,8 @@ import {
 } from "@react-native-google-signin/google-signin";
 import {
   GoogleAuthProvider,
+  signInAnonymously,
   signInWithCredential,
-  signInWithPopup,
 } from "firebase/auth";
 import { Platform } from "react-native";
 import { auth } from "../config/firebase";
@@ -42,6 +42,8 @@ export class GoogleAuthService {
         provider.addScope("email");
         provider.addScope("profile");
 
+        // Dynamically import signInWithPopup only on web
+        const { signInWithPopup } = await import("firebase/auth");
         await signInWithPopup(auth, provider);
         console.log("Firebase Google sign-in redirect initiated on web");
         // The result will be available after redirect, so you may need to handle it elsewhere
@@ -141,6 +143,32 @@ export class GoogleAuthService {
     } catch (error) {
       console.error("Error checking Google sign-in status:", error);
       return false;
+    }
+  }
+
+  static async signInAnonymously() {
+    try {
+      let userCredential;
+      if (Platform.OS === "web") {
+        // Use dynamic import for web
+        const { signInAnonymously } = await import("firebase/auth");
+        userCredential = await signInAnonymously(auth);
+        console.log(
+          "Anonymous sign-in successful (web):",
+          userCredential.user.uid
+        );
+      } else {
+        // Use static import for mobile
+        userCredential = await signInAnonymously(auth);
+        console.log(
+          "Anonymous sign-in successful (mobile):",
+          userCredential.user.uid
+        );
+      }
+      return userCredential;
+    } catch (error) {
+      console.error("Anonymous sign-in error:", error);
+      throw new Error(`Anonymous sign-in failed: ${error}`);
     }
   }
 }
