@@ -55,7 +55,7 @@ export default function TabLayout() {
         options={{
           title: "Scripture",
           tabBarIcon: ({ color }) => (
-            <IconSymbol size={26} name="book.fill" color={color} />
+            <AntDesign size={24} name="book" color={color} />
           ),
         }}
       />

@@ -24,7 +24,7 @@ const BACKEND_URL =
   process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
 
 interface User {
-  id: number;
+  id: number | string;
   firebaseUid: string;
   email: string;
   name?: string;
@@ -109,7 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     id: 0,
                     firebaseUid: user.uid,
                     email: user.email || "",
-                    name: user.displayName || "User",
+                    name: user.displayName || "",
                     themePreference: "light",
                     notificationsEnabled: true,
                     verified: user.emailVerified,
@@ -161,7 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                 );
                 if (anonId && anonPrefs) {
                   const anonUser = {
-                    id: 0,
+                    id: uuid.v4() as string,
                     anonUserId: anonId,
                     firebaseUid: "",
                     email: "",
@@ -427,7 +427,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       const anonPrefs = await loadAnonymousPreferences();
       setUser({
-        id: 0,
+        id: uuid.v4() as string,
         anonUserId: anonId,
         firebaseUid: "",
         email: "",

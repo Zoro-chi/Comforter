@@ -1,16 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Dimensions,
-  Animated,
-  StatusBar,
-  Platform,
-  useColorScheme as useDeviceColorScheme,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useRef } from "react";
+import {
+  Animated,
+  Dimensions,
+  Platform,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useColorScheme as useDeviceColorScheme,
+  View,
+} from "react-native";
 import { ComforterLogo } from "./ComforterLogo";
 
 const { width, height } = Dimensions.get("window");

@@ -30,7 +30,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Import orchestrator and utilities
 from orchestratorAgent.orchestrator_agent import OrchestratorAgent, RequestType
-from utils.auth import verify_token, verify_websocket_token
+from utils.auth import verify_token, verify_websocket_token, get_current_user
 from utils.models import *
 from utils.token_monitor import token_monitor
 from utils.websocket_manager import (
@@ -400,7 +400,7 @@ async def generate_prayer(
     tags=["Content Generation"],
 )
 async def generate_commentary(
-    request: CommentaryRequest, token_data: dict = Depends(verify_token)
+    request: CommentaryRequest, token_data: dict = Depends(get_current_user)
 ):
     """Generate commentary for a Bible verse"""
     try:

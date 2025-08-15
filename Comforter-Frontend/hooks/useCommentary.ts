@@ -1,30 +1,43 @@
 import { useState } from "react";
+import { aiService } from "@/services/aiService";
 
 interface UseCommentaryProps {
-  apiEndpoint?: string;
+  // Remove apiEndpoint since we're using aiService
 }
 
-export const useCommentary = ({
-  apiEndpoint = "/api/commentary",
-}: UseCommentaryProps = {}) => {
+export const useCommentary = ({}: UseCommentaryProps = {}) => {
   const [showCommentaryModal, setShowCommentaryModal] = useState(false);
   const [commentary, setCommentary] = useState("");
   const [commentaryLoading, setCommentaryLoading] = useState(false);
 
-  const fetchCommentary = async (verseContent: string) => {
+  const fetchCommentary = async (
+    verseContent: string,
+    book?: string,
+    chapter?: number,
+    verseNumber?: number
+  ) => {
     setShowCommentaryModal(true);
     setCommentaryLoading(true);
     setCommentary(""); // Clear previous
     try {
-      // API call
-      const response = await fetch(apiEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verse: verseContent }),
+      // Construct verse reference - if we have book/chapter/verse, use that format
+      let verseReference = "";
+      if (book && chapter && verseNumber) {
+        verseReference = `${book} ${chapter}:${verseNumber}`;
+      } else {
+        // Fallback - just use the verse content or a generic reference
+        verseReference =
+          book && chapter ? `${book} ${chapter}` : "Scripture Verse";
+      }
+
+      // Use aiService with the correct format the AI service expects
+      const result = await aiService.generateCommentary({
+        verse_reference: verseReference,
+        commentary_type: "practical", // Default to practical commentary
       });
-      const data = await response.json();
-      setCommentary(data.commentary || "No commentary available.");
+      setCommentary(result || "No commentary available.");
     } catch (err) {
+      console.error("Commentary error:", err);
       setCommentary("Let's try another path... (Unable to load commentary)");
     }
     setCommentaryLoading(false);

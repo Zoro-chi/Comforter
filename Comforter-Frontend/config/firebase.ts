@@ -18,11 +18,11 @@ const firebaseConfig = {
   measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
-console.log("Firebase config:", {
-  apiKey: firebaseConfig.apiKey?.substring(0, 10) + "...",
-  projectId: firebaseConfig.projectId,
-  authDomain: firebaseConfig.authDomain,
-});
+// console.log("Firebase config:", {
+//   apiKey: firebaseConfig.apiKey?.substring(0, 10) + "...",
+//   projectId: firebaseConfig.projectId,
+//   authDomain: firebaseConfig.authDomain,
+// });
 
 // Ensure Firebase app is initialized only once
 const app: FirebaseApp =

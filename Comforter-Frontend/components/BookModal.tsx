@@ -20,6 +20,9 @@ interface BookModalProps {
   selectedBook: string;
   sort: BookSort;
   setSort: (s: BookSort) => void;
+  // optional list of books provided externally (from backend)
+  books?: Array<{ name: string; chapters: number }> | null;
+  loading?: boolean;
 }
 
 export const BookModal: React.FC<BookModalProps> = ({
@@ -29,17 +32,22 @@ export const BookModal: React.FC<BookModalProps> = ({
   selectedBook,
   sort,
   setSort,
+  books: externalBooks,
+  loading,
 }) => {
   const { colors } = useTheme();
   const [expandedBook, setExpandedBook] = useState<string | null>(selectedBook);
 
-  // Sort books
+  // Use externally-provided books when available, otherwise fallback to bundled list
   const books = React.useMemo(() => {
-    const arr = [...BIBLE_BOOKS];
+    const source = (
+      externalBooks && externalBooks.length ? externalBooks : BIBLE_BOOKS
+    ) as any[];
+    const arr = [...source];
     if (sort === "alphabetical")
       arr.sort((a, b) => a.name.localeCompare(b.name));
     return arr;
-  }, [sort]);
+  }, [sort, externalBooks]);
 
   if (!visible) return null;
 
@@ -79,7 +87,17 @@ export const BookModal: React.FC<BookModalProps> = ({
           </View>
           {/* Book List */}
           <ScrollView style={{ flex: 1 }}>
-            {books.length === 0 ? (
+            {loading ? (
+              <Text
+                style={{
+                  color: colors.text,
+                  padding: 20,
+                  textAlign: "center",
+                }}
+              >
+                Loading books...
+              </Text>
+            ) : books.length === 0 ? (
               <Text
                 style={{
                   color: colors.text,
@@ -134,7 +152,7 @@ export const BookModal: React.FC<BookModalProps> = ({
                   {/* Chapters grid */}
                   {expandedBook === book.name && (
                     <View style={styles.chaptersGrid}>
-                      <TouchableOpacity
+                      {/* <TouchableOpacity
                         style={[
                           styles.chapterCell,
                           {
@@ -146,8 +164,8 @@ export const BookModal: React.FC<BookModalProps> = ({
                         <Text style={{ color: colors.text, fontSize: 18 }}>
                           ⓘ
                         </Text>
-                      </TouchableOpacity>
-                      {Array.from({ length: book.chapters }, (_, i) => (
+                      </TouchableOpacity> */}
+                      {Array.from({ length: book.chapters || 0 }, (_, i) => (
                         <TouchableOpacity
                           key={i + 1}
                           style={[

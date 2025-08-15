@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, FontAwesome5, MaterialIcons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
+import useDisplayName from "@/hooks/useDisplayName";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -33,9 +34,8 @@ export default function ChatScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
 
-  // Get user's name for personalization
-  const profile = (user?.preferences as any)?.userProfile || {};
-  const userName = profile.name || profile.nickname || user?.name || "Friend";
+  // Display name for personalization (shared hook)
+  const userName = useDisplayName();
 
   const [messages, setMessages] = useState<Message[]>([
     {

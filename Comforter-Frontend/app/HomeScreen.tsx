@@ -10,7 +10,8 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React from "react";
+import useDisplayName from "@/hooks/useDisplayName";
 import {
   Platform,
   ScrollView,
@@ -31,29 +32,37 @@ export default function HomeScreen() {
   const primary = colors.primary;
   const router = useRouter();
 
-  // Get user's name (anonymous or registered)
-  const profile = (user?.preferences as any)?.userProfile || {};
-  const name = profile.name || profile.nickname || user?.name || "Friend";
+  // Display name (uses anonymous prefs if available)
+  const displayName = useDisplayName();
 
   // Dynamic greeting based on device time
   const now = new Date();
   const hour = now.getHours();
-  let greeting = "Blessed Morning";
+  const greetings = [
+    "Good",
+    "Blessed",
+    "Great",
+    "Wonderful",
+    "Lovely",
+    "Joyful",
+    "Peaceful",
+    "Serene",
+    "Radiant",
+    "Shining",
+    "Glorious",
+    "Divine",
+    "Sacred",
+    "Holy",
+  ];
+  let word = greetings[Math.floor(Math.random() * greetings.length)];
+  let greeting = `${word} Morning`;
   if (hour >= 12 && hour < 18) {
-    greeting = "Blessed Afternoon";
+    greeting = `${word} Afternoon`;
   } else if (hour >= 18 || hour <= 23) {
-    greeting = "Blessed Evening";
+    greeting = `${word} Evening`;
   }
 
-  useEffect(() => {
-    (async () => {
-      const anonId = await loadAnonymousUserId();
-      const anonPrefs = await loadAnonymousPreferences();
-      // Debug logs
-      console.log("HomeScreen AsyncStorage anon ID:", anonId);
-      console.log("HomeScreen AsyncStorage preferences:", anonPrefs);
-    })();
-  }, []);
+  // displayName is provided by the shared hook
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: background }}>
@@ -71,7 +80,7 @@ export default function HomeScreen() {
             </View>
           </View>
           <Text style={[styles.greeting, { color: text }]}>
-            {greeting}, {name}
+            {greeting}, {displayName}
           </Text>
           <Text style={[styles.subtitle, { color: secondary }]}>
             How can I provide comfort today?

@@ -29,8 +29,9 @@ interface PrayerRequest {
 }
 
 interface CommentaryRequest {
-  verses: string[];
-  focusAreas?: string[];
+  verse_reference: string;
+  commentary_type: string;
+  user_id?: string; // Optional since aiService will add it
 }
 
 interface StudyGuideRequest {

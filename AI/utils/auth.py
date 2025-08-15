@@ -7,8 +7,8 @@ This module provides JWT token verification and WebSocket authentication.
 import os
 from jose import jwt, JWTError
 from typing import Dict, Any
-from fastapi import HTTPException, status
-from fastapi.security import HTTPBearer
+from fastapi import HTTPException, status, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import logging
 
 logger = logging.getLogger("comforter.auth")
@@ -18,6 +18,24 @@ SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-here")
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 
 security = HTTPBearer()
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+) -> Dict[str, Any]:
+    """
+    FastAPI dependency to verify JWT token and return user information.
+
+    Args:
+        credentials: HTTPAuthorizationCredentials from HTTPBearer security
+
+    Returns:
+        Dict containing user information from token payload
+
+    Raises:
+        HTTPException: If token is invalid or expired
+    """
+    return await verify_token(credentials.credentials)
 
 
 async def verify_token(token: str) -> Dict[str, Any]:

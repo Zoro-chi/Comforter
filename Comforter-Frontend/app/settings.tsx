@@ -8,6 +8,7 @@ import {
 } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import React from "react";
+import useDisplayName from "@/hooks/useDisplayName";
 import {
   ScrollView,
   StyleSheet,
@@ -21,10 +22,8 @@ export default function SettingsScreen() {
   const { user, signOut } = useAuth();
   const router = useRouter();
 
-  // Get user's display name (name, nickname, or fallback)
-  const profile = (user?.preferences as any)?.userProfile || {};
-  const displayName =
-    profile.name || profile.nickname || user?.name || "Friend";
+  // Display name (uses anonymous prefs if available)
+  const displayName = useDisplayName();
   const isAnonymous = !!user?.anonUserId;
 
   return (

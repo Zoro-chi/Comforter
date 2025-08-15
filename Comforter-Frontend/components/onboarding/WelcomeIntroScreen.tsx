@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from "react";
+import { useTheme } from "@/contexts/ThemeContext";
+import { AntDesign, Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import React, { useEffect, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   Animated,
   ScrollView,
   StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { ComforterLogo } from "../ComforterLogo";
-import { useTheme } from "@/contexts/ThemeContext";
-import { AntDesign, Ionicons } from "@expo/vector-icons";
 
 interface WelcomeIntroScreenProps {
   onBeginJourney: () => void;

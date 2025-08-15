@@ -3,6 +3,7 @@ import CommentaryModal from "@/components/CommentaryModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useCommentary } from "@/hooks/useCommentary";
 import { saveVerseToPrayers } from "@/services/prayerService";
+import { useBooks, useChapters, useVerses } from "@/hooks/useBibleQueries";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -15,35 +16,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// Dummy data for demonstration
-const scriptureData = {
-  book: "John",
-  chapter: 3,
-  version: "New International Version",
-  verses: [
-    {
-      num: 1,
-      text: "Now there was a Pharisee, a man named Nicodemus who was a member of the Jewish ruling council.",
-    },
-    {
-      num: 2,
-      text: "He came to Jesus at night and said, 'Rabbi, we know that you are a teacher who has come from God. For no one could perform the signs you are doing if God were not with him.'",
-    },
-    {
-      num: 3,
-      text: 'Jesus replied, "Very truly I tell you, no one can see the kingdom of God unless they are born again."',
-    },
-    {
-      num: 4,
-      text: '"How can someone be born when they are old?" Nicodemus asked. "Surely they cannot enter a second time into their mother\'s womb to be born!"',
-    },
-    {
-      num: 5,
-      text: 'Jesus answered, "Very truly I tell you, no one can enter the kingdom of God unless they are born of water and the Spirit."',
-    },
-  ],
-};
+const LAST_READ_KEY = "scripture_last_read";
 
 export default function ScriptureScreen() {
   const { colors } = useTheme();
@@ -51,9 +26,158 @@ export default function ScriptureScreen() {
   const insets = useSafeAreaInsets();
   const [bookModalVisible, setBookModalVisible] = useState(false);
   const [bookSort, setBookSort] = useState<BookSort>("traditional");
-  const [selectedBook, setSelectedBook] = useState(scriptureData.book);
-  const [selectedChapter, setSelectedChapter] = useState(scriptureData.chapter);
+  const {
+    data: booksList,
+    isLoading: loadingBooks,
+    error: booksError,
+  } = useBooks("KJV");
+  const [selectedBook, setSelectedBook] = useState("Genesis");
+  const [selectedChapter, setSelectedChapter] = useState(1);
   const [selectedVerseNum, setSelectedVerseNum] = useState<number | null>(null);
+  const [verses, setVerses] = useState<any[]>([]);
+  const [chapters, setChapters] = useState<number[]>([]);
+  const [loadingVerses, setLoadingVerses] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Load last read position on mount
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const lastRead = await AsyncStorage.getItem(LAST_READ_KEY);
+        if (lastRead) {
+          const { book, chapter } = JSON.parse(lastRead);
+          setSelectedBook(book);
+          // ensure chapter is a number (stored values or older code may have strings)
+          setSelectedChapter(Number(chapter) || 1);
+        }
+      } catch (e) {
+        // ignore, use defaults
+      }
+    })();
+  }, []);
+
+  // Save last read position when book/chapter changes
+  React.useEffect(() => {
+    (async () => {
+      try {
+        await AsyncStorage.setItem(
+          LAST_READ_KEY,
+          JSON.stringify({ book: selectedBook, chapter: selectedChapter })
+        );
+      } catch (e) {
+        // ignore
+      }
+    })();
+  }, [selectedBook, selectedChapter]);
+
+  // Chapters via react-query
+  const { data: chaptersData, isLoading: loadingChapters } = useChapters(
+    selectedBook,
+    "KJV"
+  );
+
+  React.useEffect(() => {
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log("[Scripture] chaptersData received:", chaptersData);
+      console.log("[Scripture] chaptersData type:", typeof chaptersData);
+      console.log("[Scripture] is array?", Array.isArray(chaptersData));
+    }
+
+    if (Array.isArray(chaptersData)) {
+      // Extract actual chapter numbers (not database IDs)
+      const nums = chaptersData.map((c: any) => {
+        // If it's a number, assume it's already a chapter number
+        if (typeof c === "number") return c;
+        // If it's an object, look for chapter field first, then number/id
+        return Number(c.chapter ?? c.number ?? c.id ?? 0);
+      });
+      console.log("[Scripture] normalized chapters:", nums);
+      setChapters(nums);
+    } else if (chaptersData && Array.isArray((chaptersData as any).response)) {
+      // Handle wrapped response like verses
+      const nums = (chaptersData as any).response.map((c: any) => {
+        // If it's a number, assume it's already a chapter number
+        if (typeof c === "number") return c;
+        // If it's an object, look for chapter field first, then number/id
+        return Number(c.chapter ?? c.number ?? c.id ?? 0);
+      });
+      console.log(
+        "[Scripture] normalized chapters from response wrapper:",
+        nums
+      );
+      setChapters(nums);
+    } else {
+      console.log("[Scripture] setting empty chapters");
+      setChapters([]);
+    }
+  }, [chaptersData]);
+
+  // books are provided by useBooks hook above
+
+  // Verses via react-query (with prefetch handled inside hook)
+  const {
+    data: versesData,
+    isLoading: loadingVersesQuery,
+    isError: versesError,
+  } = useVerses(selectedBook, selectedChapter, "KJV");
+
+  React.useEffect(() => {
+    setLoadingVerses(Boolean(loadingVersesQuery));
+    setError(versesError ? "Failed to load verses" : null);
+
+    // Debug logging
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log("[Scripture] versesData:", versesData);
+      console.log("[Scripture] loadingVersesQuery:", loadingVersesQuery);
+      console.log("[Scripture] versesError:", versesError);
+    }
+
+    // Normalize backend verse objects into { num, text }
+    function normalizeArray(arr: any[]): any[] {
+      return arr.map((item: any) => {
+        const num = item.verse ?? item.num ?? item.number ?? item.id ?? 0;
+        const text = item.text ?? item.content ?? item.body ?? "";
+        return { num, text };
+      });
+    }
+
+    if (Array.isArray(versesData)) {
+      const normalized = normalizeArray(versesData);
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        console.log(
+          "[Scripture] normalized from array:",
+          normalized.length,
+          "verses"
+        );
+      }
+      setVerses(normalized);
+    } else if (versesData && Array.isArray((versesData as any).response)) {
+      const normalized = normalizeArray((versesData as any).response);
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        console.log(
+          "[Scripture] normalized from response wrapper:",
+          normalized.length,
+          "verses"
+        );
+      }
+      setVerses(normalized);
+    } else if (versesData && Array.isArray((versesData as any).verses)) {
+      const normalized = normalizeArray((versesData as any).verses);
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        console.log(
+          "[Scripture] normalized from wrapper:",
+          normalized.length,
+          "verses"
+        );
+      }
+      setVerses(normalized);
+    } else if (!loadingVersesQuery && !versesError) {
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        console.log("[Scripture] setting empty verses");
+      }
+      setVerses([]);
+    }
+  }, [versesData, loadingVersesQuery, versesError]);
 
   // Commentary modal logic
   const {
@@ -82,7 +206,7 @@ export default function ScriptureScreen() {
             </Text>
           </TouchableOpacity>
           <Text style={[styles.headerSubtitle, { color: colors.secondary }]}>
-            {scriptureData.version}
+            King James Version
           </Text>
         </View>
         <View style={styles.headerActions}>
@@ -99,13 +223,31 @@ export default function ScriptureScreen() {
       </View>
       {/* Chapter Nav */}
       <View style={styles.chapterNavRow}>
+        {/* Previous Chapter Button - invisible if on first chapter */}
         <TouchableOpacity
-          style={[styles.chapterNavBtn, { borderColor: colors.primary }]}
+          style={[
+            styles.chapterNavBtn,
+            {
+              borderColor: colors.primary,
+              opacity: Number(selectedChapter) > 1 ? 1 : 0,
+            },
+          ]}
+          onPress={() => {
+            if (Number(selectedChapter) > 1) {
+              setSelectedChapter((prev) => Number(prev) - 1);
+            }
+          }}
+          disabled={Number(selectedChapter) <= 1}
         >
           <Text style={[styles.chapterNavText, { color: colors.primary }]}>
-            {"< John 2"}
+            {"< " +
+              selectedBook +
+              " " +
+              Math.max(1, Number(selectedChapter) - 1)}
           </Text>
         </TouchableOpacity>
+
+        {/* Current Chapter Display */}
         <View
           style={[styles.chapterNavBtn, { backgroundColor: colors.primary }]}
         >
@@ -115,110 +257,187 @@ export default function ScriptureScreen() {
               { color: "#fff", fontWeight: "700" },
             ]}
           >
-            Chapter 3
+            Chapter {selectedChapter}
           </Text>
         </View>
+
+        {/* Next Chapter Button - invisible if on last chapter */}
         <TouchableOpacity
-          style={[styles.chapterNavBtn, { borderColor: "transparent" }]}
+          style={[
+            styles.chapterNavBtn,
+            {
+              borderColor: colors.primary,
+              opacity:
+                chapters.length > 0 &&
+                Number(selectedChapter) >= Math.max(...chapters)
+                  ? 0
+                  : 1,
+            },
+          ]}
+          onPress={() => {
+            const isLastChapter =
+              chapters.length > 0 &&
+              Number(selectedChapter) >= Math.max(...chapters);
+            if (isLastChapter) return;
+
+            console.log(
+              "[Next Chapter] Current chapter:",
+              selectedChapter,
+              "Type:",
+              typeof selectedChapter
+            );
+            console.log("[Next Chapter] Chapters array:", chapters);
+
+            if (chapters.length > 0) {
+              // Use actual chapter data when available
+              const maxChapter = Math.max(...chapters);
+              console.log("[Next Chapter] Max chapter from data:", maxChapter);
+              const currentNum = Number(selectedChapter);
+              if (currentNum < maxChapter) {
+                setSelectedChapter((prev) => {
+                  const newChapter = Number(prev) + 1;
+                  console.log("[Next Chapter] Setting chapter to:", newChapter);
+                  return newChapter;
+                });
+              }
+            } else {
+              // When chapters data not loaded yet, allow conservative navigation
+              console.log(
+                "[Next Chapter] Chapters not loaded, allowing conservative navigation"
+              );
+              setSelectedChapter((prev) => {
+                const newChapter = Number(prev) + 1;
+                console.log(
+                  "[Next Chapter] Setting chapter to:",
+                  newChapter,
+                  "(unvalidated)"
+                );
+                return newChapter;
+              });
+            }
+          }}
+          disabled={
+            chapters.length > 0 &&
+            Number(selectedChapter) >= Math.max(...chapters)
+          }
         >
           <Text style={[styles.chapterNavText, { color: colors.primary }]}>
-            {"John 4 >"}
+            {selectedBook + " " + (Number(selectedChapter) + 1) + " >"}
           </Text>
         </TouchableOpacity>
       </View>
       {/* Scripture Content */}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }}>
         <Text style={[styles.chapterTitle, { color: colors.text }]}>
-          John 3
+          {" "}
+          {selectedBook} {selectedChapter}{" "}
         </Text>
         <Text style={[styles.sectionSubtitle, { color: colors.secondary }]}>
-          Jesus Teaches Nicodemus
+          King James Version
         </Text>
-        {scriptureData.verses.map((v) => {
-          const isSelected = selectedVerseNum === v.num;
-          return (
-            <TouchableOpacity
-              key={v.num}
-              activeOpacity={0.8}
-              onPress={() => setSelectedVerseNum(v.num)}
-              style={
-                isSelected
-                  ? [
-                      styles.verseHighlight,
-                      {
-                        borderColor: colors.primary,
-                        backgroundColor: colors.surface + "22",
-                      },
-                    ]
-                  : null
-              }
-            >
-              <Text style={[styles.verse, { color: colors.text }]}>
-                <Text style={styles.verseNum}>{v.num} </Text>
-                {v.text}
-              </Text>
-              {isSelected && (
-                <View style={styles.verseActions}>
-                  <TouchableOpacity
-                    style={[
-                      styles.verseActionBtn,
-                      { borderColor: colors.primary },
-                    ]}
-                    onPress={async () => {
-                      const success = await saveVerseToPrayers({
-                        num: v.num,
-                        text: v.text,
-                        book: selectedBook,
-                        chapter: selectedChapter,
-                      });
-                      Alert.alert(
-                        success ? "Saved to Prayers" : "Error",
-                        success
-                          ? "This verse has been added to your prayers."
-                          : "Could not save."
-                      );
-                    }}
-                  >
-                    <Ionicons
-                      name="bookmark"
-                      size={18}
-                      color={colors.primary}
-                    />
-                    <Text
+        {error && (
+          <Text style={{ color: "red", textAlign: "center", marginBottom: 12 }}>
+            {error}
+          </Text>
+        )}
+        {loadingVerses ? (
+          <Text style={{ color: colors.secondary, textAlign: "center" }}>
+            Loading verses...
+          </Text>
+        ) : (
+          verses.map((v: any) => {
+            const isSelected = selectedVerseNum === v.num;
+            return (
+              <TouchableOpacity
+                key={v.num}
+                activeOpacity={0.8}
+                onPress={() => setSelectedVerseNum(v.num)}
+                style={
+                  isSelected
+                    ? [
+                        styles.verseHighlight,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.surface + "22",
+                        },
+                      ]
+                    : null
+                }
+              >
+                <Text style={[styles.verse, { color: colors.text }]}>
+                  <Text style={styles.verseNum}>{v.num} </Text>
+                  {v.text}
+                </Text>
+                {isSelected && (
+                  <View style={styles.verseActions}>
+                    <TouchableOpacity
                       style={[
-                        styles.verseActionText,
-                        { color: colors.primary },
+                        styles.verseActionBtn,
+                        { borderColor: colors.primary },
                       ]}
+                      onPress={async () => {
+                        const success = await saveVerseToPrayers({
+                          num: v.num,
+                          text: v.text,
+                          book: selectedBook,
+                          chapter: selectedChapter,
+                        });
+                        Alert.alert(
+                          success ? "Saved to Prayers" : "Error",
+                          success
+                            ? "This verse has been added to your prayers."
+                            : "Could not save."
+                        );
+                      }}
                     >
-                      Save to Prayers
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.verseActionBtn,
-                      { borderColor: colors.primary },
-                    ]}
-                    onPress={() => fetchCommentary(v.text)}
-                  >
-                    <MaterialIcons
-                      name="comment"
-                      size={18}
-                      color={colors.primary}
-                    />
-                    <Text
+                      <Ionicons
+                        name="bookmark"
+                        size={18}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.verseActionText,
+                          { color: colors.primary },
+                        ]}
+                      >
+                        Save to Prayers
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
                       style={[
-                        styles.verseActionText,
-                        { color: colors.primary },
+                        styles.verseActionBtn,
+                        { borderColor: colors.primary },
                       ]}
+                      onPress={() =>
+                        fetchCommentary(
+                          v.text,
+                          selectedBook,
+                          selectedChapter,
+                          v.num
+                        )
+                      }
                     >
-                      Commentary
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
+                      <MaterialIcons
+                        name="comment"
+                        size={18}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.verseActionText,
+                          { color: colors.primary },
+                        ]}
+                      >
+                        Commentary
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })
+        )}
       </ScrollView>
       {/* Bottom Actions */}
       <View
@@ -249,12 +468,12 @@ export default function ScriptureScreen() {
             Share
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.bottomAction}>
+        {/* <TouchableOpacity style={styles.bottomAction}>
           <MaterialIcons name="menu-book" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
             Books
           </Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
       <BookModal
         visible={bookModalVisible}
@@ -267,6 +486,12 @@ export default function ScriptureScreen() {
         selectedBook={selectedBook}
         sort={bookSort}
         setSort={setBookSort}
+        books={
+          Array.isArray(booksList)
+            ? (booksList as { name: string; chapters: number }[])
+            : null
+        }
+        loading={loadingBooks}
       />
       {/* Commentary Modal */}
       <CommentaryModal

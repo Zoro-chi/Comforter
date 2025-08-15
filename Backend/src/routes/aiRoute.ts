@@ -33,13 +33,6 @@ const proxyToAI = async (
       endpoint,
     });
 
-    // Extract token from Authorization header
-    const authHeader = req.headers.authorization;
-    let token = null;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      token = authHeader.substring(7); // Remove "Bearer " prefix
-    }
-
     // Ensure user context is added to request body for POST requests
     let requestData = req.body;
     if (method === "POST" && req.user) {
@@ -59,10 +52,9 @@ const proxyToAI = async (
         }),
         "Content-Type": "application/json",
       },
-      // Add token as query parameter for AI service
+      // Forward query parameters without token (AI service uses Authorization header)
       params: {
         ...req.query,
-        ...(token && { token }), // AI service expects token in query params
       },
     };
 
