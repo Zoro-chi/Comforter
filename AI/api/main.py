@@ -425,11 +425,35 @@ async def generate_commentary(
                 response.get("commentary_response", {}) if response else {}
             )
 
+            # Prefer explicit commentary_text, but fall back to other possible fields
+            commentary_text = None
+            if commentary_data:
+                commentary_text = commentary_data.get(
+                    "commentary_text"
+                ) or commentary_data.get("response")
+
+            if not commentary_text and response:
+                # Some agents may return top-level 'response' or 'commentary'
+                commentary_text = (
+                    response.get("response")
+                    or response.get("commentary")
+                    or response.get("commentary_text")
+                )
+
+            if not commentary_text:
+                # Log full orchestration response for debugging to understand why
+                logger.info(
+                    "No commentary_text produced by orchestrator; orchestration response: %s",
+                    json.dumps(response or {}, indent=2)[:2000],
+                )
+                # Fallback: echo the verse reference so the client sees what was requested
+                commentary_text = (
+                    f"No commentary generated for: {request.verse_reference}"
+                )
+
             return CommentaryResponse(
                 verse_reference=request.verse_reference,
-                commentary_text=commentary_data.get(
-                    "commentary_text", "This verse teaches us about God's love."
-                ),
+                commentary_text=commentary_text,
                 commentary_type=request.commentary_type,
                 key_themes=commentary_data.get("key_themes", []),
                 cross_references=commentary_data.get("cross_references", []),

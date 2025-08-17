@@ -1,5 +1,6 @@
 import express, { NextFunction, Request, Response } from "express";
 import axios, { AxiosError } from "axios";
+import jwt from "jsonwebtoken";
 import { logger } from "../utils/logger";
 import { RequestAuthourizer, AuthenticatedRequest } from "../middleware/auth";
 import { AIAuthMiddleware, validateAIUserContext } from "../middleware/aiAuth";
@@ -42,13 +43,68 @@ const proxyToAI = async (
       };
     }
 
+    // Create a backend-signed token for the AI service to consume.
+    // Prefer backend JWT_SECRET, fallback to AI service key if present.
+    const signingSecret = process.env.JWT_SECRET || process.env.JWT_SECRET_KEY;
+    let forwardedAuthorization = req.headers.authorization;
+    try {
+      if (signingSecret && req.user) {
+        const aiPayload = {
+          id: req.user.id,
+          email: req.user.email,
+          name: req.user.name,
+          roles: req.user.roles || ["user"],
+        };
+        // short lived token
+        const aiToken = jwt.sign(aiPayload, signingSecret, { expiresIn: "5m" });
+        forwardedAuthorization = `Bearer ${aiToken}`;
+        logger.debug("Minted backend JWT for AI proxy", {
+          user_id: req.user?.id,
+        });
+      }
+    } catch (mintErr) {
+      logger.warn(
+        "Failed to mint backend JWT for AI proxy, forwarding original Authorization header",
+        {
+          error: String(mintErr),
+        }
+      );
+    }
+
+    // Debug: log the request data we will forward (truncate large payloads)
+    try {
+      logger.debug(
+        "AI proxy - forwarding requestData: %s",
+        JSON.stringify(requestData).slice(0, 2000),
+        {
+          user_id: req.user?.id,
+          endpoint,
+        }
+      );
+    } catch (e) {
+      logger.debug("AI proxy - failed to stringify requestData", {
+        error: String(e),
+      });
+    }
+
+    if (forwardedAuthorization) {
+      logger.debug(
+        "AI proxy - forwarded Authorization prefix: %s",
+        forwardedAuthorization.slice(0, 12),
+        {
+          user_id: req.user?.id,
+          endpoint,
+        }
+      );
+    }
+
     const config = {
       method,
       url: endpoint,
       ...(method === "POST" && { data: requestData }),
       headers: {
-        ...(req.headers.authorization && {
-          Authorization: req.headers.authorization,
+        ...(forwardedAuthorization && {
+          Authorization: forwardedAuthorization,
         }),
         "Content-Type": "application/json",
       },

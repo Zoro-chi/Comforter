@@ -25,9 +25,14 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
       if (book && chapter && verseNumber) {
         verseReference = `${book} ${chapter}:${verseNumber}`;
       } else {
-        // Fallback - just use the verse content or a generic reference
+        // Fallback - prefer the verse content so AI gets the actual text
+        // If verseContent is empty, fall back to a generic label.
         verseReference =
-          book && chapter ? `${book} ${chapter}` : "Scripture Verse";
+          verseContent && verseContent.trim().length > 0
+            ? verseContent.trim()
+            : book && chapter
+            ? `${book} ${chapter}`
+            : "Scripture Verse";
       }
 
       // Use aiService with the correct format the AI service expects
@@ -35,7 +40,38 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
         verse_reference: verseReference,
         commentary_type: "practical", // Default to practical commentary
       });
-      setCommentary(result || "No commentary available.");
+
+      // Normalize the result to a string so the modal can safely render it.
+      const normalizeResultToString = (res: any): string => {
+        if (!res) return "No commentary available.";
+        if (typeof res === "string") return res;
+        if (typeof res === "object") {
+          // Prefer explicit commentary_text field returned by AI service
+          if (typeof res.commentary_text === "string")
+            return res.commentary_text;
+          if (typeof res.response === "string") return res.response;
+
+          // Otherwise build a simple readable summary from object keys
+          try {
+            return Object.entries(res)
+              .map(([k, v]) => {
+                const value =
+                  v == null
+                    ? ""
+                    : typeof v === "string"
+                    ? v
+                    : JSON.stringify(v, null, 2);
+                return `${k.replace(/_/g, " ")}: ${value}`;
+              })
+              .join("\n\n");
+          } catch (e) {
+            return String(res);
+          }
+        }
+        return String(res);
+      };
+
+      setCommentary(normalizeResultToString(result));
     } catch (err) {
       console.error("Commentary error:", err);
       setCommentary("Let's try another path... (Unable to load commentary)");

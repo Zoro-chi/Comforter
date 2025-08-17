@@ -59,16 +59,16 @@ async def verify_token(token: str) -> Dict[str, Any]:
         # Decode and verify token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
-        # Extract user information
-        user_id = payload.get("user_id")
+        # Extract user information (accept either 'user_id' or legacy 'id')
+        user_id = payload.get("user_id") or payload.get("id")
         if user_id is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication credentials - missing user_id",
+                detail="Invalid authentication credentials - missing user identifier",
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # Return user information
+        # Return normalized user information
         return {
             "user_id": user_id,
             "email": payload.get("email"),
@@ -121,10 +121,10 @@ async def verify_websocket_token(token: str) -> Dict[str, Any]:
         # Decode and verify token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
-        # Extract user information
-        user_id = payload.get("user_id")
+        # Extract user information (accept either 'user_id' or legacy 'id')
+        user_id = payload.get("user_id") or payload.get("id")
         if user_id is None:
-            raise Exception("Invalid token - missing user_id")
+            raise Exception("Invalid token - missing user identifier")
 
         return {
             "user_id": user_id,
@@ -197,7 +197,7 @@ def get_user_from_token(token: str) -> Dict[str, Any]:
         payload = jwt.decode(token, options={"verify_signature": False})
 
         return {
-            "user_id": payload.get("user_id"),
+            "user_id": payload.get("user_id") or payload.get("id"),
             "email": payload.get("email"),
             "name": payload.get("name"),
             "roles": payload.get("roles", []),

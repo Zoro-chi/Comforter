@@ -32,7 +32,26 @@ export const AIAuthMiddleware = (
     }
 
     try {
-      // Verify token is still valid (this also checks expiration)
+      // If previous middleware already authenticated the user (e.g. Firebase ID token)
+      // trust that and avoid re-verifying with HS256. This allows RS256 Firebase tokens
+      // to be accepted after verification by RequestAuthourizer.
+      if (req.user && (req.user.id || req.user.firebase)) {
+        // Ensure id is normalized
+        req.user = {
+          ...req.user,
+          id: req.user.id || req.user.user_id || req.user.uid,
+          roles: req.user.roles || ["user"],
+        };
+
+        logger.info("AI authentication trusted from prior middleware", {
+          user_id: req.user.id,
+          endpoint: req.path,
+        });
+
+        return next();
+      }
+
+      // Otherwise, verify token is still valid (this also checks expiration)
       const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
 
       // Ensure required fields for AI service are present
@@ -60,7 +79,7 @@ export const AIAuthMiddleware = (
         endpoint: req.path,
       });
 
-      next();
+      return next();
     } catch (jwtError) {
       if (jwtError instanceof jwt.TokenExpiredError) {
         logger.info("Token expired for AI service access", {

@@ -68,6 +68,9 @@ class AIService {
       throw new Error("No authentication token found");
     }
 
+    // safe debug (show only prefix; remove after debugging)
+    console.log("[debug] auth header prefix:", idToken.slice(0, 12));
+
     return {
       Authorization: `Bearer ${idToken}`,
       "Content-Type": "application/json",
@@ -171,7 +174,8 @@ class AIService {
     }
 
     const data = await response.json();
-    return data.response;
+    // backend may return { response: {...} } or the object directly
+    return data.response ?? data;
   }
 
   /**
