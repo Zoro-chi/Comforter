@@ -140,16 +140,17 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
+            onPress={() => router.push("/toast-demo")}
           >
-            <AntDesign
-              name="heart"
+            <MaterialCommunityIcons
+              name="bell-ring"
               size={32}
               color={primary}
               style={styles.cardIcon}
             />
-            <Text style={[styles.cardTitle, { color: text }]}>Devotionals</Text>
+            <Text style={[styles.cardTitle, { color: text }]}>Toast Demo</Text>
             <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Daily inspiration
+              Test notifications
             </Text>
           </TouchableOpacity>
         </View>

@@ -39,14 +39,33 @@ export const SPIRITUAL_TRADITIONS = [
 ];
 
 export const SCRIPTURE_PREFERENCES = [
-  { value: "niv", label: "NIV", description: "New International Version" },
-  { value: "esv", label: "ESV", description: "English Standard Version" },
-  { value: "nlt", label: "NLT", description: "New Living Translation" },
+  {
+    value: "asv",
+    label: "ASV",
+    description: "American Standard Version (older, literal)",
+  },
+  {
+    value: "bsb",
+    label: "BSB",
+    description: "BSB (modern; similar to ESV/NASB)",
+  },
   { value: "kjv", label: "KJV", description: "King James Version" },
-  { value: "nasb", label: "NASB", description: "New American Standard Bible" },
-  { value: "nrsv", label: "NRSV", description: "New Revised Standard Version" },
-  { value: "msg", label: "MSG", description: "The Message" },
-  { value: "amp", label: "AMP", description: "Amplified Bible" },
+  // Optional extras that are similar/nearby:
+  {
+    value: "esv",
+    label: "ESV",
+    description: "English Standard Version (modern literal)",
+  },
+  {
+    value: "nasb",
+    label: "NASB",
+    description: "New American Standard Bible (very literal)",
+  },
+  {
+    value: "niv",
+    label: "NIV",
+    description: "New International Version (modern, readable)",
+  },
 ];
 
 export const COMMUNICATION_STYLES = [

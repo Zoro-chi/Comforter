@@ -1,7 +1,7 @@
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useTheme } from "@/contexts/ThemeContext";
-import { getSavedPrayers } from "@/services/prayerService";
+import { getSavedPrayers, SavedVerse } from "@/services/prayerService";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
@@ -16,14 +16,6 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-interface SavedVerse {
-  num: number;
-  text: string;
-  book: string;
-  chapter: number;
-  savedAt?: string;
-}
 
 export default function PrayersScreen() {
   const { colors } = useTheme();

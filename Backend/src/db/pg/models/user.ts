@@ -4,7 +4,7 @@ import { sequelize } from "../connection";
 interface UserAttributes {
   id: number;
   firebaseUid: string;
-  email: string;
+  email: string | null;
   name: string;
   themePreference: string;
   notificationsEnabled: boolean;
@@ -33,7 +33,7 @@ class User
 {
   public id!: number;
   public firebaseUid!: string;
-  public email!: string;
+  public email!: string | null;
   public name!: string;
   public themePreference!: string;
   public notificationsEnabled!: boolean;
@@ -60,7 +60,7 @@ User.init(
     },
     email: {
       type: DataTypes.STRING,
-      allowNull: false,
+      allowNull: true,
       unique: true,
     },
     name: {

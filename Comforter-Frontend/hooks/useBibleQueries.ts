@@ -1,37 +1,50 @@
 import React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { bibleService } from "@/services/bibleService";
+import { usePreferredTranslation } from "./useUserPreferences";
 
-export function useBooks(translation = "KJV") {
+export function useBooks(translation?: string) {
+  const preferredTranslation = usePreferredTranslation();
+  const activeTranslation = translation || preferredTranslation;
+
   return useQuery({
-    queryKey: ["books", translation],
-    queryFn: () => bibleService.fetchBooks(translation),
-    staleTime: 1000 * 60 * 60, // books are static-ish
+    queryKey: ["books", activeTranslation],
+    queryFn: () => bibleService.fetchBooks(activeTranslation),
+    staleTime: 1000 * 60 * 10, // 10 minutes
   });
 }
 
-export function useChapters(book: string, translation = "KJV") {
+export function useChapters(book: string, translation?: string) {
+  const preferredTranslation = usePreferredTranslation();
+  const activeTranslation = translation || preferredTranslation;
+
   return useQuery({
-    queryKey: ["chapters", translation, book],
-    queryFn: () => bibleService.fetchChaptersByBook(translation, book),
+    queryKey: ["chapters", activeTranslation, book],
+    queryFn: () => bibleService.fetchChaptersByBook(activeTranslation, book),
     enabled: !!book,
-    staleTime: 1000 * 60 * 60,
+    staleTime: 1000 * 60 * 10, // 10 minutes
   });
 }
 
-export function useVerses(book: string, chapter: number, translation = "KJV") {
+export function useVerses(book: string, chapter: number, translation?: string) {
+  const preferredTranslation = usePreferredTranslation();
+  const activeTranslation = translation || preferredTranslation;
   const qc = useQueryClient();
 
   // Debug logging
   React.useEffect(() => {
     if (typeof __DEV__ !== "undefined" && __DEV__) {
-      console.log("[useVerses] called with:", { book, chapter, translation });
+      console.log("[useVerses] called with:", {
+        book,
+        chapter,
+        activeTranslation,
+      });
       console.log("[useVerses] enabled:", !!book && !!chapter);
     }
-  }, [book, chapter, translation]);
+  }, [book, chapter, activeTranslation]);
 
   // Get chapters data to know valid range for prefetching
-  const { data: chaptersData } = useChapters(book, translation);
+  const { data: chaptersData } = useChapters(book, activeTranslation);
 
   // prefetch adjacent chapters for snappy nav (but only if they exist)
   React.useEffect(() => {
@@ -63,10 +76,10 @@ export function useVerses(book: string, chapter: number, translation = "KJV") {
       if (validChapters.includes(nextChapter)) {
         console.log("[useVerses] prefetching next chapter:", nextChapter);
         qc.prefetchQuery({
-          queryKey: ["verses", translation, book, nextChapter],
+          queryKey: ["verses", activeTranslation, book, nextChapter],
           queryFn: () =>
             bibleService.fetchVersesByBookChapter(
-              translation,
+              activeTranslation,
               book,
               nextChapter
             ),
@@ -76,22 +89,22 @@ export function useVerses(book: string, chapter: number, translation = "KJV") {
       if (prevChapter > 0 && validChapters.includes(prevChapter)) {
         console.log("[useVerses] prefetching prev chapter:", prevChapter);
         qc.prefetchQuery({
-          queryKey: ["verses", translation, book, prevChapter],
+          queryKey: ["verses", activeTranslation, book, prevChapter],
           queryFn: () =>
             bibleService.fetchVersesByBookChapter(
-              translation,
+              activeTranslation,
               book,
               prevChapter
             ),
         });
       }
     }
-  }, [book, chapter, qc, translation, chaptersData]);
+  }, [book, chapter, qc, activeTranslation, chaptersData]);
 
   const result = useQuery({
-    queryKey: ["verses", translation, book, chapter],
+    queryKey: ["verses", activeTranslation, book, chapter],
     queryFn: () =>
-      bibleService.fetchVersesByBookChapter(translation, book, chapter),
+      bibleService.fetchVersesByBookChapter(activeTranslation, book, chapter),
     enabled: !!book && !!chapter,
     staleTime: 1000 * 60 * 5,
   });

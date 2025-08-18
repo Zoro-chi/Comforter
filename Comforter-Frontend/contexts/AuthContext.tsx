@@ -18,6 +18,7 @@ import {
   saveAnonymousUserId,
 } from "../services/anonymousService";
 import { GoogleAuthService } from "../services/googleAuthService";
+import { userDataSyncService } from "../services/userDataSyncService";
 
 // Backend API base URL - replace with your actual backend URL
 const BACKEND_URL =
@@ -55,6 +56,11 @@ interface AuthContextType {
   signInAnonymously: () => Promise<void>;
   updateAnonymousPreferences: (preferences: any) => Promise<void>;
   ensureUserSynced: () => Promise<User>;
+  saveComprehensiveUserData: (data: {
+    userProfile?: any;
+    spiritualPreferences?: any;
+    userPreferences?: any;
+  }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -234,43 +240,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     firebaseUser: FirebaseUser,
     displayName?: string
   ): Promise<User> => {
-    const idToken = await firebaseUser.getIdToken();
-    const response = await fetch(`${BACKEND_URL}/api/auth/sync-user`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        displayName: displayName || firebaseUser.displayName || "Anonymous",
-      }),
-    });
+    console.log("AuthContext: Starting comprehensive user sync with backend");
 
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error("Sync failed response:", errorBody);
-      throw new Error(
-        `Failed to sync user with backend: ${response.status} ${errorBody}`
-      );
-    }
-
-    const responseData = await response.json();
-    const syncedUser = responseData.user; // Extract user from the response
-
-    // Add the idToken to the user data for API calls
-    const userWithToken = {
-      ...syncedUser,
-      idToken,
-    };
-
-    setUser(syncedUser); // Don't store token in state for security
     try {
-      await AsyncStorage.setItem("user", JSON.stringify(userWithToken)); // Store token for API calls
-    } catch (storageError) {
-      console.warn("Failed to save user to AsyncStorage:", storageError);
-      // Continue without saving to storage
+      // Initialize the comprehensive sync service
+      await userDataSyncService.initialize();
+
+      // If this was an anonymous user being upgraded, migrate their data
+      if (firebaseUser.uid && user?.anonUserId) {
+        console.log(
+          "AuthContext: Migrating anonymous user data to authenticated user"
+        );
+        await userDataSyncService.migrateAnonymousUserData(firebaseUser.uid);
+      }
+
+      // Perform traditional backend sync for user account creation
+      const idToken = await firebaseUser.getIdToken();
+      const response = await fetch(`${BACKEND_URL}/api/auth/sync-user`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          displayName: displayName || firebaseUser.displayName || "User",
+        }),
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        console.error("Backend user sync failed response:", errorBody);
+        throw new Error(
+          `Failed to sync user with backend: ${response.status} ${errorBody}`
+        );
+      }
+
+      const responseData = await response.json();
+      const syncedUser = responseData.user;
+
+      // Load comprehensive user data from local storage
+      const comprehensiveData = await userDataSyncService.loadAllLocalData();
+
+      // Merge backend user data with comprehensive local data
+      const enhancedUser = {
+        ...syncedUser,
+        preferences: {
+          ...syncedUser.preferences,
+          userProfile: comprehensiveData.profile,
+          spiritualPreferences: comprehensiveData.spiritualPreferences,
+          userPreferences: comprehensiveData.userPreferences,
+        },
+      };
+
+      // Sync all user data to backend
+      await userDataSyncService.syncWithBackend();
+
+      // Add the idToken to the user data for API calls
+      const userWithToken = {
+        ...enhancedUser,
+        idToken,
+      };
+
+      setUser(enhancedUser);
+      try {
+        await AsyncStorage.setItem("user", JSON.stringify(userWithToken));
+      } catch (storageError) {
+        console.warn("Failed to save user to AsyncStorage:", storageError);
+      }
+
+      console.log(
+        "AuthContext: Comprehensive user sync completed successfully"
+      );
+      return enhancedUser;
+    } catch (error) {
+      console.error("AuthContext: Comprehensive user sync failed:", error);
+      throw error;
     }
-    return syncedUser;
   };
 
   // Ensure user is synced with backend before API operations
@@ -355,7 +400,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signOut = async () => {
     try {
-      console.log("Signing out...");
+      console.log(
+        "AuthContext: Signing out with comprehensive data cleanup..."
+      );
 
       // Sign out from Google if user was signed in with Google
       await GoogleAuthService.signOut();
@@ -364,27 +411,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       await firebaseSignOut(auth);
       setFirebaseUser(null);
       setUser(null);
+
       try {
+        // Clear user data from AsyncStorage
         await AsyncStorage.removeItem("user");
+
+        // Clear anonymous data
         await clearAnonymousData();
+
+        // Clear all comprehensive user data
+        await userDataSyncService.clearAllUserData();
       } catch (storageError) {
         console.warn(
-          "Failed to remove user from AsyncStorage or clear anonymous data:",
+          "Failed to remove user from AsyncStorage or clear user data:",
           storageError
         );
         // Continue without removing from storage
       }
-      console.log("Sign out successful");
+      console.log(
+        "AuthContext: Sign out successful with comprehensive cleanup"
+      );
     } catch (error) {
-      console.error("Sign out error:", error);
+      console.error("AuthContext: Sign out error:", error);
       throw error;
     }
   };
 
-  // Anonymous sign-in
+  // Anonymous sign-in with comprehensive data sync
   const signInAnonymously = async () => {
     try {
-      console.log("Starting anonymous sign-in...");
+      console.log(
+        "AuthContext: Starting anonymous sign-in with comprehensive sync..."
+      );
+
+      // Initialize comprehensive sync service for anonymous user
+      await userDataSyncService.initialize();
 
       // First, try to sign in anonymously with Firebase
       const userCredential = await GoogleAuthService.signInAnonymously();
@@ -409,6 +470,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         await migrateToFirebaseAnonymous(userCredential.user.uid);
       }
 
+      // Save comprehensive user profile for anonymous user
+      await userDataSyncService.saveUserProfile({
+        firebaseUid: userCredential.user.uid,
+        isAnonymous: true,
+        authMethod: "anonymous",
+      });
+
       console.log(
         "Anonymous sign-in completed with Firebase UID:",
         userCredential.user.uid
@@ -425,6 +493,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         anonId = uuid.v4() as string;
         await saveAnonymousUserId(anonId);
       }
+
+      // Initialize comprehensive sync for local anonymous user
+      await userDataSyncService.initialize();
+
+      // Save comprehensive profile for local anonymous user
+      await userDataSyncService.saveUserProfile({
+        firebaseUid: "",
+        isAnonymous: true,
+        authMethod: "anonymous",
+      });
+
       const anonPrefs = await loadAnonymousPreferences();
       setUser({
         id: uuid.v4() as string,
@@ -439,10 +518,101 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  // Save anonymous preferences helper
+  // Enhanced anonymous preferences update with comprehensive sync
   const updateAnonymousPreferences = async (preferences: any) => {
-    await saveAnonymousPreferences(preferences);
-    setUser((prev) => (prev ? { ...prev, preferences } : prev));
+    console.log(
+      "AuthContext: Updating anonymous preferences with comprehensive sync"
+    );
+
+    try {
+      // Save to old anonymous service for backwards compatibility
+      await saveAnonymousPreferences(preferences);
+
+      // Save using comprehensive sync service
+      if (preferences.spiritualPreferences) {
+        await userDataSyncService.saveSpiritualPreferences(
+          preferences.spiritualPreferences
+        );
+      }
+
+      if (preferences.userPreferences) {
+        await userDataSyncService.saveUserPreferences(
+          preferences.userPreferences
+        );
+      }
+
+      // Save any profile updates
+      if (preferences.userProfile) {
+        await userDataSyncService.saveUserProfile(preferences.userProfile);
+      }
+
+      // Update state
+      setUser((prev) => (prev ? { ...prev, preferences } : prev));
+
+      console.log("AuthContext: Anonymous preferences updated successfully");
+    } catch (error) {
+      console.error(
+        "AuthContext: Failed to update anonymous preferences:",
+        error
+      );
+      throw error;
+    }
+  };
+
+  // Save comprehensive user data (for both anonymous and authenticated users)
+  const saveComprehensiveUserData = async (data: {
+    userProfile?: any;
+    spiritualPreferences?: any;
+    userPreferences?: any;
+  }) => {
+    console.log("AuthContext: Saving comprehensive user data");
+
+    try {
+      // Save each data type using comprehensive sync service
+      if (data.userProfile) {
+        await userDataSyncService.saveUserProfile(data.userProfile);
+      }
+
+      if (data.spiritualPreferences) {
+        await userDataSyncService.saveSpiritualPreferences(
+          data.spiritualPreferences
+        );
+      }
+
+      if (data.userPreferences) {
+        await userDataSyncService.saveUserPreferences(data.userPreferences);
+      }
+
+      // For anonymous users, also update the old format for backwards compatibility
+      if (user?.anonUserId) {
+        const combinedPreferences = {
+          userProfile: data.userProfile,
+          spiritualPreferences: data.spiritualPreferences,
+          userPreferences: data.userPreferences,
+        };
+        await saveAnonymousPreferences(combinedPreferences);
+      }
+
+      // Update user state with new data
+      setUser((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          preferences: {
+            ...prev.preferences,
+            ...data,
+          },
+        };
+      });
+
+      console.log("AuthContext: Comprehensive user data saved successfully");
+    } catch (error) {
+      console.error(
+        "AuthContext: Failed to save comprehensive user data:",
+        error
+      );
+      throw error;
+    }
   };
 
   return (
@@ -459,6 +629,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         signInAnonymously,
         updateAnonymousPreferences,
         ensureUserSynced,
+        saveComprehensiveUserData,
       }}
     >
       {children}

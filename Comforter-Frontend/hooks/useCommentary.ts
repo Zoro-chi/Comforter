@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { aiService } from "@/services/aiService";
+import {
+  usePreferredTranslation,
+  useSpiritualPreferences,
+} from "./useUserPreferences";
 
 interface UseCommentaryProps {
   // Remove apiEndpoint since we're using aiService
@@ -9,6 +13,9 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
   const [showCommentaryModal, setShowCommentaryModal] = useState(false);
   const [commentary, setCommentary] = useState("");
   const [commentaryLoading, setCommentaryLoading] = useState(false);
+
+  const preferredTranslation = usePreferredTranslation();
+  const { spiritualPreferences } = useSpiritualPreferences();
 
   const fetchCommentary = async (
     verseContent: string,
@@ -35,10 +42,19 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
             : "Scripture Verse";
       }
 
+      // Include user preferences in the commentary request
+      const userPreferences = {
+        translation: preferredTranslation,
+        denomination: spiritualPreferences.tradition || "non-denominational",
+        communication_style:
+          spiritualPreferences.communicationStyle || "conversational",
+      };
+
       // Use aiService with the correct format the AI service expects
       const result = await aiService.generateCommentary({
         verse_reference: verseReference,
         commentary_type: "practical", // Default to practical commentary
+        user_preferences: userPreferences,
       });
 
       // Normalize the result to a string so the modal can safely render it.

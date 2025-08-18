@@ -31,6 +31,7 @@ interface PrayerRequest {
 interface CommentaryRequest {
   verse_reference: string;
   commentary_type: string;
+  user_preferences?: object;
   user_id?: string; // Optional since aiService will add it
 }
 

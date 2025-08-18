@@ -2,6 +2,11 @@ import { BookModal, BookSort } from "@/components/BookModal";
 import CommentaryModal from "@/components/CommentaryModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useCommentary } from "@/hooks/useCommentary";
+import { useToast } from "@/hooks/useToast";
+import {
+  usePreferredTranslation,
+  getTranslationDisplayName,
+} from "@/hooks/useUserPreferences";
 import { saveVerseToPrayers } from "@/services/prayerService";
 import { useBooks, useChapters, useVerses } from "@/hooks/useBibleQueries";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
@@ -17,20 +22,24 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useQueryClient } from "@tanstack/react-query";
 
 const LAST_READ_KEY = "scripture_last_read";
 
 export default function ScriptureScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const preferredTranslation = usePreferredTranslation();
   const [bookModalVisible, setBookModalVisible] = useState(false);
   const [bookSort, setBookSort] = useState<BookSort>("traditional");
   const {
     data: booksList,
     isLoading: loadingBooks,
     error: booksError,
-  } = useBooks("KJV");
+  } = useBooks(); // Will use preferred translation
   const [selectedBook, setSelectedBook] = useState("Genesis");
   const [selectedChapter, setSelectedChapter] = useState(1);
   const [selectedVerseNum, setSelectedVerseNum] = useState<number | null>(null);
@@ -38,6 +47,11 @@ export default function ScriptureScreen() {
   const [chapters, setChapters] = useState<number[]>([]);
   const [loadingVerses, setLoadingVerses] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previousTranslation, setPreviousTranslation] =
+    useState<string>(preferredTranslation);
+  const [previousBook, setPreviousBook] = useState<string>(selectedBook);
+  const [previousChapter, setPreviousChapter] =
+    useState<number>(selectedChapter);
 
   // Load last read position on mount
   React.useEffect(() => {
@@ -56,6 +70,96 @@ export default function ScriptureScreen() {
     })();
   }, []);
 
+  // Invalidate books query when translation changes
+  React.useEffect(() => {
+    if (previousTranslation !== preferredTranslation) {
+      console.log(
+        "[Scripture] Translation changed from",
+        previousTranslation,
+        "to",
+        preferredTranslation,
+        "- invalidating books query"
+      );
+
+      queryClient.invalidateQueries({
+        queryKey: ["books", preferredTranslation],
+      });
+
+      setPreviousTranslation(preferredTranslation);
+    }
+  }, [preferredTranslation, previousTranslation, queryClient]);
+
+  // Invalidate chapters query when translation or book changes
+  React.useEffect(() => {
+    if (
+      previousTranslation !== preferredTranslation ||
+      previousBook !== selectedBook
+    ) {
+      console.log(
+        "[Scripture] Book or translation changed - invalidating chapters query for",
+        selectedBook,
+        preferredTranslation
+      );
+
+      queryClient.invalidateQueries({
+        queryKey: ["chapters", preferredTranslation, selectedBook],
+      });
+
+      setPreviousBook(selectedBook);
+    }
+  }, [
+    preferredTranslation,
+    selectedBook,
+    previousTranslation,
+    previousBook,
+    queryClient,
+  ]);
+
+  // Invalidate verses query when translation, book, or chapter changes
+  React.useEffect(() => {
+    if (
+      previousTranslation !== preferredTranslation ||
+      previousBook !== selectedBook ||
+      previousChapter !== selectedChapter
+    ) {
+      console.log(
+        "[Scripture] Book, chapter, or translation changed - invalidating verses query for",
+        selectedBook,
+        selectedChapter,
+        preferredTranslation
+      );
+
+      queryClient.invalidateQueries({
+        queryKey: [
+          "verses",
+          preferredTranslation,
+          selectedBook,
+          selectedChapter,
+        ],
+      });
+
+      setPreviousChapter(selectedChapter);
+    }
+  }, [
+    preferredTranslation,
+    selectedBook,
+    selectedChapter,
+    previousTranslation,
+    previousBook,
+    previousChapter,
+    queryClient,
+  ]);
+
+  // Debug: Log preferred translation changes
+  React.useEffect(() => {
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log(
+        "[Scripture] preferredTranslation changed:",
+        preferredTranslation
+      );
+    }
+  }, [preferredTranslation]);
+
   // Save last read position when book/chapter changes
   React.useEffect(() => {
     (async () => {
@@ -71,10 +175,8 @@ export default function ScriptureScreen() {
   }, [selectedBook, selectedChapter]);
 
   // Chapters via react-query
-  const { data: chaptersData, isLoading: loadingChapters } = useChapters(
-    selectedBook,
-    "KJV"
-  );
+  const { data: chaptersData, isLoading: loadingChapters } =
+    useChapters(selectedBook); // Will use preferred translation
 
   React.useEffect(() => {
     if (typeof __DEV__ !== "undefined" && __DEV__) {
@@ -119,7 +221,7 @@ export default function ScriptureScreen() {
     data: versesData,
     isLoading: loadingVersesQuery,
     isError: versesError,
-  } = useVerses(selectedBook, selectedChapter, "KJV");
+  } = useVerses(selectedBook, selectedChapter); // Will use preferred translation
 
   React.useEffect(() => {
     setLoadingVerses(Boolean(loadingVersesQuery));
@@ -206,7 +308,7 @@ export default function ScriptureScreen() {
             </Text>
           </TouchableOpacity>
           <Text style={[styles.headerSubtitle, { color: colors.secondary }]}>
-            King James Version
+            {getTranslationDisplayName(preferredTranslation)}
           </Text>
         </View>
         <View style={styles.headerActions}>
@@ -333,7 +435,7 @@ export default function ScriptureScreen() {
           {selectedBook} {selectedChapter}{" "}
         </Text>
         <Text style={[styles.sectionSubtitle, { color: colors.secondary }]}>
-          King James Version
+          {getTranslationDisplayName(preferredTranslation)}
         </Text>
         {error && (
           <Text style={{ color: "red", textAlign: "center", marginBottom: 12 }}>
@@ -376,18 +478,32 @@ export default function ScriptureScreen() {
                         { borderColor: colors.primary },
                       ]}
                       onPress={async () => {
-                        const success = await saveVerseToPrayers({
+                        const result = await saveVerseToPrayers({
                           num: v.num,
                           text: v.text,
                           book: selectedBook,
                           chapter: selectedChapter,
                         });
-                        Alert.alert(
-                          success ? "Saved to Prayers" : "Error",
-                          success
-                            ? "This verse has been added to your prayers."
-                            : "Could not save."
-                        );
+
+                        if (result.success) {
+                          toast.success(
+                            result.message ||
+                              "Verse saved to prayers successfully",
+                            "Saved to Prayers"
+                          );
+                        } else if (result.alreadyExists) {
+                          toast.warning(
+                            result.message ||
+                              "This verse is already saved to your prayers",
+                            "Already Saved"
+                          );
+                        } else {
+                          toast.error(
+                            result.message ||
+                              "Could not save verse. Please try again.",
+                            "Save Failed"
+                          );
+                        }
                       }}
                     >
                       <Ionicons

@@ -404,6 +404,14 @@ async def generate_commentary(
 ):
     """Generate commentary for a Bible verse"""
     try:
+        # Log incoming request for debugging (truncate to avoid huge logs)
+        try:
+            logger.info(
+                "Incoming commentary request: %s",
+                json.dumps(request.__dict__, default=str)[:2000],
+            )
+        except Exception:
+            logger.debug("Failed to stringify incoming commentary request")
         # Rate limiting
         rate_info = await check_rate_limit(request.user_id, "commentary")
 
@@ -412,6 +420,7 @@ async def generate_commentary(
             # Create orchestrator request
             orchestrator_request = {
                 "type": RequestType.COMMENTARY,
+                "query": request.verse_reference,  # Use verse_reference as the query so orchestrator can extract it
                 "verse_reference": request.verse_reference,
                 "commentary_type": request.commentary_type,
                 "user_id": request.user_id,
@@ -451,12 +460,20 @@ async def generate_commentary(
                     f"No commentary generated for: {request.verse_reference}"
                 )
 
+            # Convert cross_references from dictionaries to strings if needed
+            cross_refs = commentary_data.get("cross_references", [])
+            if cross_refs and isinstance(cross_refs[0], dict):
+                # Convert from [{"reference": "Gen 1:27", "description": "..."}] to ["Gen 1:27"]
+                cross_refs = [
+                    ref.get("reference", str(ref)) for ref in cross_refs if ref
+                ]
+
             return CommentaryResponse(
                 verse_reference=request.verse_reference,
                 commentary_text=commentary_text,
                 commentary_type=request.commentary_type,
                 key_themes=commentary_data.get("key_themes", []),
-                cross_references=commentary_data.get("cross_references", []),
+                cross_references=cross_refs,
                 historical_context=commentary_data.get("historical_context", ""),
                 practical_application=commentary_data.get("practical_application", ""),
                 created_at=time.time(),

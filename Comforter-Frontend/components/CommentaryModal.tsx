@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Markdown from "react-native-markdown-display";
 
 interface CommentaryModalProps {
   visible: boolean;
@@ -70,9 +71,13 @@ const CommentaryModal = ({
                 </Text>
               </View>
             ) : (
-              <Text style={[styles.modalText, { color: text }]}>
+              <Markdown
+                style={{
+                  body: { ...styles.modalText, color: text },
+                }}
+              >
                 {commentary}
-              </Text>
+              </Markdown>
             )}
           </ScrollView>
 

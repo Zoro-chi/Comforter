@@ -72,8 +72,30 @@ const proxyToAI = async (
     }
 
     // Debug: log the request data we will forward (truncate large payloads)
+    // Ensure verse_reference is present for the AI agent: prefer explicit verse_reference,
+    // otherwise fall back to verse_text or verse_id when available (helps frontend shape differences).
     try {
-      logger.debug(
+      const rd: any = requestData as any;
+      const hadVerseRef = Boolean(
+        rd && (rd.verse_reference || rd.verse_id || rd.verse_text)
+      );
+      if (!rd.verse_reference) {
+        rd.verse_reference = rd.verse_text || rd.verse_id || rd.verse_reference;
+        if (rd.verse_reference) {
+          logger.info("AI proxy - populated verse_reference from fallback", {
+            user_id: req.user?.id,
+            endpoint,
+            verse_reference_preview: String(rd.verse_reference).slice(0, 120),
+          });
+        }
+      }
+    } catch (e) {
+      logger.debug("AI proxy - failed to populate verse_reference fallback", {
+        error: String(e),
+      });
+    }
+    try {
+      logger.info(
         "AI proxy - forwarding requestData: %s",
         JSON.stringify(requestData).slice(0, 2000),
         {
@@ -82,13 +104,13 @@ const proxyToAI = async (
         }
       );
     } catch (e) {
-      logger.debug("AI proxy - failed to stringify requestData", {
+      logger.info("AI proxy - failed to stringify requestData", {
         error: String(e),
       });
     }
 
     if (forwardedAuthorization) {
-      logger.debug(
+      logger.info(
         "AI proxy - forwarded Authorization prefix: %s",
         forwardedAuthorization.slice(0, 12),
         {
@@ -114,7 +136,35 @@ const proxyToAI = async (
       },
     };
 
-    const response = await aiServiceClient.request(config);
+    // Attempt request with one retry for transient network errors
+    let response;
+
+    logger.info(`Attempting request to: ${AI_SERVICE_URL}${endpoint}`, {
+      user_id: req.user?.id,
+      endpoint,
+      method,
+    });
+
+    try {
+      response = await aiServiceClient.request(config);
+    } catch (err) {
+      // If transient (ECONNREFUSED / ETIMEDOUT) try once after short delay
+      const code = (err as any)?.code;
+      const transient = code === "ECONNREFUSED" || code === "ETIMEDOUT";
+      if (transient) {
+        logger.warn(
+          "Transient network error to AI service, retrying once after 250ms",
+          {
+            endpoint,
+            code,
+          }
+        );
+        await new Promise((r) => setTimeout(r, 250));
+        response = await aiServiceClient.request(config);
+      } else {
+        throw err;
+      }
+    }
 
     logger.info(`AI service response: ${response.status}`, {
       user_id: req.user?.id,

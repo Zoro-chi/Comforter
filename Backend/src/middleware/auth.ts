@@ -29,10 +29,15 @@ export const RequestAuthourizer = async (
     try {
       const fbUser = await verifyTokenDirectly(token);
       // normalize to req.user shape expected elsewhere
+      const fb: any = fbUser;
       req.user = {
-        id: fbUser.uid || fbUser.uid || fbUser.uid,
-        email: fbUser.email,
+        // keep any pre-existing id if present (from custom claims), otherwise include firebase uid
+        id: fb.customClaims?.id || fb.id || fb.uid || undefined,
+        firebaseUid: fb.uid,
+        email: fb.email,
         firebase: true,
+        // include raw firebase token claims for downstream use if needed
+        firebaseClaims: fb,
       };
       return next();
     } catch (fbErr) {

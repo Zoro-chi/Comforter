@@ -7,7 +7,7 @@ const BACKEND_URL =
 interface User {
   id: number;
   firebaseUid: string;
-  email: string;
+  email: string | null;
   name: string;
   themePreference: string;
   notificationsEnabled: boolean;

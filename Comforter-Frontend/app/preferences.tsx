@@ -11,6 +11,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { userService } from "@/services/userService";
 import { Stack, useRouter } from "expo-router";
 import React, { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ScrollView,
   StyleSheet,
@@ -23,6 +24,7 @@ export default function PreferencesScreen() {
   const { user, updateAnonymousPreferences, signOut } = useAuth();
   const { colors } = useTheme();
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   // Defensive: ensure preferences object exists
   const preferences = (user?.preferences as any) || {};
@@ -32,7 +34,7 @@ export default function PreferencesScreen() {
   // State for all fields
   const [tradition, setTradition] = useState<string>(spiritual.tradition || "");
   const [scriptureVersion, setScriptureVersion] = useState<string>(
-    spiritual.scriptureVersion || ""
+    spiritual.scriptureVersion || "kjv"
   );
   const [communicationStyle, setCommunicationStyle] = useState<string>(
     spiritual.communicationStyle || ""
@@ -79,8 +81,16 @@ export default function PreferencesScreen() {
       };
       if (user && user.anonUserId) {
         await updateAnonymousPreferences(newPrefs);
+        // Invalidate Bible queries so UI updates immediately
+        queryClient.invalidateQueries({ queryKey: ["books"] });
+        queryClient.invalidateQueries({ queryKey: ["chapters"] });
+        queryClient.invalidateQueries({ queryKey: ["verses"] });
       } else if (user) {
         await userService.updateUserPreferences({ preferences: newPrefs });
+        // Invalidate Bible queries so UI updates immediately
+        queryClient.invalidateQueries({ queryKey: ["books"] });
+        queryClient.invalidateQueries({ queryKey: ["chapters"] });
+        queryClient.invalidateQueries({ queryKey: ["verses"] });
       }
       setToast({
         message: "Your preferences have been updated.",

@@ -34,14 +34,17 @@ router.post(
 
       if (!user) {
         // Create new user in PostgreSQL
+        // For anonymous users (no email), use NULL instead of empty string to avoid unique constraint issues
+        const userEmail = email || null;
+
         user = await User.create({
           firebaseUid: uid,
-          email: email || "",
+          email: userEmail,
           name: displayName || "User",
           verified: req.user?.emailVerified || false,
         });
 
-        console.log(`Created new user: ${uid} (${email})`);
+        console.log(`Created new user: ${uid} (${email || "anonymous"})`);
       } else {
         // Update existing user data if needed
         await user.update({
@@ -50,7 +53,7 @@ router.post(
           verified: req.user?.emailVerified || user.verified,
         });
 
-        console.log(`Updated existing user: ${uid} (${email})`);
+        console.log(`Updated existing user: ${uid} (${email || "anonymous"})`);
       }
 
       res.json({
