@@ -4,6 +4,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, FontAwesome5, MaterialIcons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
 import useDisplayName from "@/hooks/useDisplayName";
+import { aiService } from "@/services/aiService";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -61,10 +62,12 @@ export default function ChatScreen() {
   const sendMessage = () => {
     if (!input.trim()) return;
 
+    const text = input.trim();
+
     const userMessage: Message = {
       id: Date.now(),
       from: "user",
-      text: input.trim(),
+      text,
       timestamp: new Date(),
     };
 
@@ -72,17 +75,106 @@ export default function ChatScreen() {
     setInput("");
     setIsTyping(true);
 
-    // Simulate AI response
-    setTimeout(() => {
-      const aiResponse: Message = {
-        id: Date.now() + 1,
-        from: "ai",
-        text: 'I understand your concern. Let me share a comforting verse with you:\n\n"For I know the plans I have for you," declares the Lord, "plans to prosper you and not to harm you, to give you hope and a future."\n\n- Jeremiah 29:11\n\nRemember, God has a plan for your life. Would you like me to guide you through a prayer for peace?',
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, aiResponse]);
-      setIsTyping(false);
-    }, 1500);
+    (async () => {
+      try {
+        // Convert frontend messages to conversation history format (excluding the initial AI greeting)
+        const conversation_history = messages
+          .filter((msg) => !(msg.id === 1 && msg.from === "ai")) // Exclude initial greeting
+          .map((msg) => ({
+            role: msg.from === "user" ? "user" : "assistant",
+            content: msg.text,
+          }));
+
+        // Provide light context to help personalization
+        const payload = {
+          message: text,
+          context: { userName },
+          conversation_history,
+        } as any;
+
+        const response = await aiService.sendChatMessage(payload);
+
+        // Debug: log the actual response structure
+        console.log(
+          "Chat response received:",
+          JSON.stringify(response, null, 2)
+        );
+
+        // Normalize response shapes - AI service returns ChatResponse with 'message' field
+        let replyText = "";
+        if (!response) {
+          replyText = "No response from server.";
+        } else if (typeof response === "string") {
+          replyText = response;
+        } else if (response?.message) {
+          // Check if the message contains an error about function calls
+          if (
+            response.message.includes("I'm sorry, I encountered an error") ||
+            response.message.includes("failed_generation")
+          ) {
+            // Extract the actual generated content from the error
+            try {
+              const errorMatch = response.message.match(
+                /'failed_generation': '([^']+)'/
+              );
+              if (errorMatch && errorMatch[1]) {
+                // Clean up escaped quotes and remove function call syntax
+                let extractedText = errorMatch[1]
+                  .replace(/\\'/g, "'")
+                  .replace(/\\n/g, "\n")
+                  .replace(/<generate_prayer>.*?<\/generate_prayer>/g, "")
+                  .trim();
+
+                if (extractedText) {
+                  replyText = extractedText;
+                } else {
+                  replyText =
+                    "I apologize, but I encountered a technical issue while generating my response. Please try asking your question again.";
+                }
+              } else {
+                replyText =
+                  "I apologize, but I encountered a technical issue while generating my response. Please try asking your question again.";
+              }
+            } catch (e) {
+              console.warn("Failed to extract content from error response:", e);
+              replyText =
+                "I apologize, but I encountered a technical issue while generating my response. Please try asking your question again.";
+            }
+          } else {
+            replyText = response.message;
+          }
+        } else if (response?.text) {
+          replyText = response.text;
+        } else if (response?.response) {
+          replyText =
+            typeof response.response === "string"
+              ? response.response
+              : JSON.stringify(response.response);
+        } else {
+          replyText = JSON.stringify(response);
+        }
+
+        const aiResponse: Message = {
+          id: Date.now() + 1,
+          from: "ai",
+          text: replyText,
+          timestamp: new Date(),
+        };
+
+        setMessages((prev) => [...prev, aiResponse]);
+      } catch (error) {
+        console.error("Failed to send chat message:", error);
+        const errMsg: Message = {
+          id: Date.now() + 2,
+          from: "ai",
+          text: "Sorry — I couldn't reach the server. Please try again.",
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, errMsg]);
+      } finally {
+        setIsTyping(false);
+      }
+    })();
   };
 
   const sendQuickMessage = (message: string) => {

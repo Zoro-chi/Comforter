@@ -14,6 +14,13 @@ interface ChatRequest {
   message: string;
   conversationId?: string;
   context?: object;
+  conversation_history?: Array<{
+    role: string;
+    content: string;
+    tool_calls?: any;
+    tool_call_id?: string;
+    name?: string;
+  }>;
 }
 
 interface DevotionalRequest {
@@ -103,19 +110,53 @@ class AIService {
    */
   async sendChatMessage(request: ChatRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
+    // Ensure user_id is present for AI service validation
+    const stored = await AsyncStorage.getItem("user");
+    const storedUser = stored ? JSON.parse(stored) : null;
+    const inferredUserId =
+      storedUser?.id || storedUser?.firebaseUid || storedUser?.user_id;
+
+    const rawUserId = (request as any).user_id || inferredUserId;
+    const userIdString =
+      rawUserId !== undefined && rawUserId !== null
+        ? String(rawUserId)
+        : undefined;
+    if (!userIdString) {
+      console.warn(
+        "aiService.sendChatMessage: no user_id could be inferred - AI service may reject the request"
+      );
+    }
+
+    const payload = {
+      ...request,
+      user_id: userIdString,
+    };
 
     const response = await fetch(`${BACKEND_URL}/api/ai/chat`, {
       method: "POST",
       headers,
-      body: JSON.stringify(request),
+      body: JSON.stringify(payload),
     });
 
+    // Better error diagnostics: include response body when available
     if (!response.ok) {
-      throw new Error("Failed to send chat message");
+      let errText = `Failed to send chat message: ${response.status}`;
+      try {
+        const errBody = await response.text();
+        errText += ` - ${errBody}`;
+      } catch (e) {
+        // ignore
+      }
+      throw new Error(errText);
     }
 
     const data = await response.json();
-    return data.response;
+
+    // Debug: log what the backend actually returns
+    console.log("Backend response data:", JSON.stringify(data, null, 2));
+
+    // The AI service returns ChatResponse directly, not wrapped in { response: ... }
+    return data;
   }
 
   /**

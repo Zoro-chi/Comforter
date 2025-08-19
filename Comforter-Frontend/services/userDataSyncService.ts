@@ -283,21 +283,47 @@ class UserDataSyncService {
   }
 
   /**
+   * Load anonymous user preferences from localStorage (legacy support)
+   */
+  async loadAnonymousUserPreferences(): Promise<UserPreferencesData> {
+    try {
+      const anonymousPrefsJson = await AsyncStorage.getItem(
+        "anonymousUserPreferences"
+      );
+      return anonymousPrefsJson ? JSON.parse(anonymousPrefsJson) : {};
+    } catch (error) {
+      console.warn(
+        "UserDataSyncService: Failed to load anonymous user preferences",
+        error
+      );
+      return {};
+    }
+  }
+
+  /**
    * Load all user data from localStorage
    */
   async loadAllLocalData(): Promise<ComprehensiveUserData> {
     try {
-      const [profile, spiritualPrefs, userPrefs, metadata] = await Promise.all([
-        this.loadUserProfile(),
-        this.loadSpiritualPreferences(),
-        this.loadUserPreferences(),
-        this.loadSyncMetadata(),
-      ]);
+      const [profile, spiritualPrefs, userPrefs, anonymousPrefs, metadata] =
+        await Promise.all([
+          this.loadUserProfile(),
+          this.loadSpiritualPreferences(),
+          this.loadUserPreferences(),
+          this.loadAnonymousUserPreferences(),
+          this.loadSyncMetadata(),
+        ]);
+
+      // Merge anonymous preferences with regular user preferences
+      const mergedUserPreferences = {
+        ...userPrefs,
+        ...anonymousPrefs,
+      };
 
       return {
         profile,
         spiritualPreferences: spiritualPrefs,
-        userPreferences: userPrefs,
+        userPreferences: mergedUserPreferences,
         metadata,
       };
     } catch (error) {
@@ -316,9 +342,9 @@ class UserDataSyncService {
     }
 
     const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.isAnonymous) {
+    if (!currentUser) {
       console.log(
-        "UserDataSyncService: User not authenticated, skipping backend sync"
+        "UserDataSyncService: No user authenticated, skipping backend sync"
       );
       return;
     }
@@ -500,7 +526,24 @@ class UserDataSyncService {
 
   private async attemptBackendSync(): Promise<void> {
     const currentUser = auth.currentUser;
-    if (currentUser && !currentUser.isAnonymous) {
+    if (currentUser) {
+      // For anonymous users, only sync if they have meaningful preferences data
+      if (currentUser.isAnonymous) {
+        const localData = await this.loadAllLocalData();
+        const hasPreferencesData =
+          (localData.spiritualPreferences &&
+            Object.keys(localData.spiritualPreferences).length > 0) ||
+          (localData.userPreferences &&
+            Object.keys(localData.userPreferences).length > 0);
+
+        if (!hasPreferencesData) {
+          console.log(
+            "UserDataSyncService: Skipping sync for anonymous user with no preferences data"
+          );
+          return;
+        }
+      }
+
       try {
         await this.syncWithBackend();
       } catch (error) {

@@ -200,6 +200,7 @@ async def chat(request: ChatRequest, token_data: dict = Depends(verify_token)):
                 "user_id": request.user_id,
                 "conversation_id": request.conversation_id,
                 "context": request.context or {},
+                "conversation_history": request.conversation_history or [],
             }
 
             # Process through orchestrator

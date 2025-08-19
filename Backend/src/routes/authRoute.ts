@@ -27,33 +27,95 @@ router.post(
       const { uid, email } = req.user!;
       const { displayName } = req.body;
 
-      // Check if user exists in PostgreSQL
-      let user = await User.findOne({
-        where: { firebaseUid: uid },
-      });
+      // For anonymous users (no email), use NULL instead of empty string to avoid unique constraint issues
+      const userEmail = email || null;
+
+      // First, try to find existing user by Firebase UID (most reliable)
+      let user = await User.findOne({ where: { firebaseUid: uid } });
 
       if (!user) {
-        // Create new user in PostgreSQL
-        // For anonymous users (no email), use NULL instead of empty string to avoid unique constraint issues
-        const userEmail = email || null;
+        // If no user found by UID, try to find by email (in case of existing user)
+        if (email) {
+          user = await User.findOne({ where: { email } });
+          if (user) {
+            // Update the Firebase UID for the existing user
+            await user.update({
+              firebaseUid: uid,
+              verified: req.user?.emailVerified || user.verified,
+              ...(displayName &&
+                displayName !== user.name && { name: displayName }),
+            });
+            console.log(
+              `Updated existing user with new Firebase UID: ${uid} (${email})`
+            );
+          }
+        }
 
-        user = await User.create({
-          firebaseUid: uid,
-          email: userEmail,
-          name: displayName || "User",
-          verified: req.user?.emailVerified || false,
-        });
-
-        console.log(`Created new user: ${uid} (${email || "anonymous"})`);
+        // If still no user, create new one
+        if (!user) {
+          try {
+            user = await User.create({
+              firebaseUid: uid,
+              email: userEmail,
+              name: displayName || "User",
+              verified: req.user?.emailVerified || false,
+            });
+            console.log(`Created new user: ${uid} (${email || "anonymous"})`);
+          } catch (createError) {
+            // Handle unique constraint error on create
+            if (
+              createError instanceof Error &&
+              "name" in createError &&
+              createError.name === "SequelizeUniqueConstraintError"
+            ) {
+              // Race condition: user was created between our checks
+              user = await User.findOne({
+                where: email ? { email } : { firebaseUid: uid },
+              });
+              if (!user) {
+                throw new Error("Failed to find user after constraint error");
+              }
+              console.log(
+                `Found user after constraint error: ${uid} (${
+                  email || "anonymous"
+                })`
+              );
+            } else {
+              throw createError;
+            }
+          }
+        }
       } else {
         // Update existing user data if needed
-        await user.update({
-          email: email || user.email,
-          name: displayName || user.name,
+        const updateData: any = {
           verified: req.user?.emailVerified || user.verified,
-        });
+        };
 
-        console.log(`Updated existing user: ${uid} (${email || "anonymous"})`);
+        // Only update email if it's not null and different from current
+        if (email && email !== user.email) {
+          updateData.email = email;
+        }
+
+        // Only update name if provided and different from current
+        if (displayName && displayName !== user.name) {
+          updateData.name = displayName;
+        }
+
+        // Only update if there are changes
+        const hasChanges = Object.keys(updateData).some(
+          (key) => updateData[key] !== user![key as keyof typeof user]
+        );
+
+        if (hasChanges) {
+          await user.update(updateData);
+          console.log(
+            `Updated existing user: ${uid} (${email || "anonymous"})`
+          );
+        } else {
+          console.log(
+            `User already up to date: ${uid} (${email || "anonymous"})`
+          );
+        }
       }
 
       res.json({
@@ -73,7 +135,7 @@ router.post(
       console.error("Sync user error:", error);
       res.status(500).json({
         error: "Failed to sync user",
-        details: error instanceof Error ? error.message : "Unknown error",
+        details: error instanceof Error ? error.message : "Validation error",
       });
     }
   }

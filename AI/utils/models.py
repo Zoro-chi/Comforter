@@ -48,6 +48,9 @@ class ChatRequest(BaseModel):
     context: Optional[Dict[str, Any]] = Field(
         None, description="Additional context for the conversation"
     )
+    conversation_history: Optional[List[Dict[str, Any]]] = Field(
+        default_factory=list, description="Previous conversation messages"
+    )
 
     class Config:
         schema_extra = {

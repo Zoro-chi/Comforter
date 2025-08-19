@@ -178,7 +178,7 @@ class ChatbotAgent(BaseAgent):
     def __init__(self, config: Dict[str, Any] = None):
         # Set default configuration
         default_config = {
-            "model": "meta-llama/llama-4-scout-17b-16e-instruct",  # Default to Groq model
+            "model": "meta-llama/llama-4-scout-17b-16e-instruct",  # Cost-efficient model with function calling support
             "temperature": 0.7,
             "max_tokens": 4096,
             "cache_ttl": 3600,  # 1 hour
@@ -556,14 +556,7 @@ IMPORTANT: Never mention the tools you use in your responses. Present the inform
 You are conversational, warm, and engage with users in a personal manner. Avoid being overly
 formal or robotic. Your tone should be supportive and encouraging.
 
-TOOL CALLING FORMAT: When you need to use a tool, format your tool calls as XML tags with the exact tool name, like this:
-<tool_name>{"parameter": "value", "another_parameter": "value"}</tool_name>
-
-Examples:
-- <scripture_search>{"query": "love", "translation": "ESV", "limit": 5}</scripture_search>
-- <generate_prayer>{"prayer_type": "healing", "topics": ["healing", "hope"]}</generate_prayer>
-- <web_search>{"query": "archaeological discovery"}</web_search>
-- <user_profile>{"operation_type": "GET_PROFILE", "user_id": "123"}</user_profile>
+You have access to several tools that can help you provide better responses. When you determine that a tool would be helpful, the system will automatically handle the tool calling for you using the standard function calling format.
 
 Available tools:
 """
@@ -1009,9 +1002,8 @@ Available tools:
             logger.info(f"Raw response object: {response}")
             logger.info("=== LLM RESPONSE DEBUG END ===")
 
-            # Handle tool calls if present (check both standard format and XML format)
-            xml_tool_calls = self._parse_xml_tool_calls(assistant_message.content or "")
-
+            # Handle tool calls if present (using standard OpenAI format)
+            tool_calls = None
             if (
                 hasattr(assistant_message, "tool_calls")
                 and assistant_message.tool_calls
@@ -1019,12 +1011,6 @@ Available tools:
                 # Standard OpenAI format tool calls
                 tool_calls = assistant_message.tool_calls
                 logger.info("Using standard OpenAI format tool calls")
-            elif xml_tool_calls:
-                # XML format tool calls (Llama models)
-                logger.info(f"Detected {len(xml_tool_calls)} XML format tool calls")
-                tool_calls = xml_tool_calls
-            else:
-                tool_calls = None
 
             # Handle tool calls if present
             if tool_calls:
@@ -1526,48 +1512,3 @@ Available tools:
 
         # Default: assume tool selection is appropriate
         return True
-
-    def _parse_xml_tool_calls(self, content: str) -> List[Any]:
-        """
-        Parse XML format tool calls from LLM response.
-
-        Llama models sometimes return tool calls in XML format like:
-        <scripture_search>{"query": "love", "limit": 5}</scripture_search>
-
-        Args:
-            content: The LLM response content
-
-        Returns:
-            List of parsed tool calls in OpenAI format
-        """
-        import re
-        import json
-        from types import SimpleNamespace
-
-        tool_calls = []
-
-        # Find all XML tool call patterns
-        pattern = r"<(\w+)>(.*?)</\1>"
-        matches = re.findall(pattern, content, re.DOTALL)
-
-        for i, (tool_name, args_json) in enumerate(matches):
-            try:
-                # Parse the JSON arguments
-                args_dict = json.loads(args_json.strip())
-
-                # Create a mock tool call object in OpenAI format
-                tool_call = SimpleNamespace()
-                tool_call.id = f"call_{tool_name}_{i}"
-                tool_call.type = "function"
-                tool_call.function = SimpleNamespace()
-                tool_call.function.name = tool_name
-                tool_call.function.arguments = json.dumps(args_dict)
-
-                tool_calls.append(tool_call)
-                logger.info(f"Parsed XML tool call: {tool_name} with args: {args_dict}")
-
-            except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse JSON in XML tool call {tool_name}: {e}")
-                continue
-
-        return tool_calls

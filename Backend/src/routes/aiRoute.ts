@@ -120,6 +120,28 @@ const proxyToAI = async (
       );
     }
 
+    // Build params to forward to AI service. Some AI endpoints expect a
+    // `token` query parameter (WebSocket or specific token handling), so when
+    // we forward Authorization we also add the raw token into the query params
+    // to preserve compatibility.
+    const params: any = {
+      ...req.query,
+    };
+    if (forwardedAuthorization) {
+      try {
+        const tokenOnly = String(forwardedAuthorization).replace(
+          /^Bearer\s+/i,
+          ""
+        );
+        params.token = tokenOnly;
+      } catch (e) {
+        // if something goes wrong, skip adding token param but continue
+        logger.debug("AI proxy - failed to extract token for query param", {
+          error: String(e),
+        });
+      }
+    }
+
     const config = {
       method,
       url: endpoint,
@@ -130,10 +152,8 @@ const proxyToAI = async (
         }),
         "Content-Type": "application/json",
       },
-      // Forward query parameters without token (AI service uses Authorization header)
-      params: {
-        ...req.query,
-      },
+      // Forward assembled query parameters (includes token when available)
+      params,
     };
 
     // Attempt request with one retry for transient network errors

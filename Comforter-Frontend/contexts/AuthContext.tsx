@@ -78,6 +78,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [pendingDisplayName, setPendingDisplayName] = useState<string | null>(
+    null
+  );
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -101,7 +104,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
                 // Try to sync with backend, but continue with Firebase user if it fails
                 try {
-                  const backendUser = await syncUserWithBackend(user);
+                  // Use pending display name if available, then clear it
+                  const displayName = pendingDisplayName || undefined;
+                  if (pendingDisplayName) {
+                    setPendingDisplayName(null);
+                  }
+
+                  const backendUser = await syncUserWithBackend(
+                    user,
+                    displayName
+                  );
                   setUser(backendUser);
                 } catch (error) {
                   console.warn(
@@ -246,6 +258,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       // Initialize the comprehensive sync service
       await userDataSyncService.initialize();
 
+      // Load user profile to get nickname for anonymous users
+      const userProfile = await userDataSyncService.loadUserProfile();
+
       // If this was an anonymous user being upgraded, migrate their data
       if (firebaseUser.uid && user?.anonUserId) {
         console.log(
@@ -253,6 +268,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         );
         await userDataSyncService.migrateAnonymousUserData(firebaseUser.uid);
       }
+
+      // Determine the best display name to use
+      const bestDisplayName =
+        displayName ||
+        userProfile.nickname ||
+        firebaseUser.displayName ||
+        userProfile.name ||
+        "User";
 
       // Perform traditional backend sync for user account creation
       const idToken = await firebaseUser.getIdToken();
@@ -263,7 +286,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          displayName: displayName || firebaseUser.displayName || "User",
+          displayName: bestDisplayName,
         }),
       });
 
@@ -292,8 +315,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         },
       };
 
-      // Sync all user data to backend
-      await userDataSyncService.syncWithBackend();
+      // For anonymous users, only sync if they have meaningful preferences data
+      // This prevents syncing empty preferences before onboarding is completed
+      const hasPreferencesData =
+        (comprehensiveData.spiritualPreferences &&
+          Object.keys(comprehensiveData.spiritualPreferences).length > 0) ||
+        (comprehensiveData.userPreferences &&
+          Object.keys(comprehensiveData.userPreferences).length > 0);
+
+      if (!firebaseUser.isAnonymous || hasPreferencesData) {
+        console.log("AuthContext: Syncing comprehensive user data to backend");
+        await userDataSyncService.syncWithBackend();
+      } else {
+        console.log(
+          "AuthContext: Skipping preferences sync for new anonymous user (no onboarding data yet)"
+        );
+      }
 
       // Add the idToken to the user data for API calls
       const userWithToken = {
@@ -367,6 +404,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   ) => {
     try {
       console.log("Attempting to sign up...");
+
+      // Store the display name to be used when auth state changes
+      if (displayName) {
+        setPendingDisplayName(displayName);
+      }
+
       const userCredential = await createUserWithEmailAndPassword(
         auth,
         email,
@@ -379,6 +422,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       // No need to call syncUserWithBackend here as it will be called automatically
     } catch (error) {
       console.error("Sign up error:", error);
+      // Clear pending display name on error
+      setPendingDisplayName(null);
       throw error;
     }
   };

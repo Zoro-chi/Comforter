@@ -77,6 +77,8 @@ export default function AuthMethodScreen({
   const { colors, isDark } = useTheme();
   const { onboardingData, setAuthMethod, setAnonymousMode } = useOnboarding();
   const {
+    user,
+    firebaseUser,
     signInWithGoogle,
     signUp,
     signIn,
@@ -146,6 +148,15 @@ export default function AuthMethodScreen({
     }
   }, [selectedMethod]);
 
+  // Monitor auth state changes and auto-proceed when authentication is successful
+  useEffect(() => {
+    if (firebaseUser && (user || firebaseUser.isAnonymous)) {
+      console.log("Authentication detected, proceeding to next step");
+      setIsLoading(false);
+      onAuthSuccess();
+    }
+  }, [firebaseUser, user, onAuthSuccess]);
+
   // Create gradient colors
   const gradientColors = isDark
     ? ([colors.gradientStart, colors.gradientMid, colors.gradientEnd] as const)
@@ -206,19 +217,23 @@ export default function AuthMethodScreen({
     setIsLoading(true);
     try {
       if (isSignUp) {
-        await signUp(email, password);
+        // Get the user's chosen name from onboarding data
+        const displayName =
+          onboardingData.userProfile.nickname ||
+          onboardingData.userProfile.name ||
+          "User";
+        await signUp(email, password, displayName);
       } else {
         await signIn(email, password);
       }
-      onAuthSuccess();
+      // Don't call onAuthSuccess() here - let the useEffect handle it when auth state changes
     } catch (error: any) {
       console.error("Email auth error:", error);
+      setIsLoading(false); // Reset loading state on error
       Alert.alert(
         "Authentication Error",
         error.message || "Something went wrong. Please try again."
       );
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -231,16 +246,15 @@ export default function AuthMethodScreen({
     setIsLoading(true);
     try {
       await signInWithGoogle();
-      onAuthSuccess();
+      // Don't call onAuthSuccess() here - let the useEffect handle it when auth state changes
     } catch (error: any) {
       console.error("Google sign-in error:", error);
+      setIsLoading(false); // Reset loading state on error
       Alert.alert(
         "Let's try connecting again",
         error.message ||
           "We couldn't connect with Google right now. Please try another way to join us."
       );
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -269,9 +283,18 @@ export default function AuthMethodScreen({
 
         case "anonymous":
           setIsLoading(true);
-          await signInAnonymously();
-          setAnonymousMode(true);
-          onAuthSuccess();
+          try {
+            await signInAnonymously();
+            setAnonymousMode(true);
+            // Don't call onAuthSuccess() here - let the useEffect handle it when auth state changes
+          } catch (error) {
+            setIsLoading(false);
+            console.error("Anonymous sign-in error:", error);
+            Alert.alert(
+              "Error",
+              "Failed to sign in anonymously. Please try again."
+            );
+          }
           break;
 
         case "email":
