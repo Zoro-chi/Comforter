@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Feather, FontAwesome5, MaterialIcons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import useDisplayName from "@/hooks/useDisplayName";
 import { aiService } from "@/services/aiService";
 import {
@@ -58,6 +59,32 @@ export default function ChatScreen() {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // On mount, try to restore conversation from saved conversation_id
+  useEffect(() => {
+    (async () => {
+      try {
+        const savedConvId = await AsyncStorage.getItem("conversation_id");
+        if (savedConvId) {
+          const convResp = await aiService.getConversation(savedConvId);
+          if (convResp && Array.isArray(convResp.conversation)) {
+            // convert to local Message[] shape
+            const restored: Message[] = convResp.conversation.map(
+              (m: any, idx: number) => ({
+                id: Date.now() + idx + 1,
+                from: m.role === "user" ? "user" : "ai",
+                text: m.content || "",
+                timestamp: new Date(m.ts || Date.now()),
+              })
+            );
+            setMessages(restored.length ? restored : []);
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to restore conversation", e);
+      }
+    })();
+  }, []);
 
   const sendMessage = () => {
     if (!input.trim()) return;
@@ -160,6 +187,19 @@ export default function ChatScreen() {
           text: replyText,
           timestamp: new Date(),
         };
+
+        // Persist conversation_id if present in backend response
+        try {
+          const convId =
+            response?.conversation_id ||
+            response?.conversationId ||
+            response?.conversation?.conversation_id;
+          if (convId) {
+            await AsyncStorage.setItem("conversation_id", String(convId));
+          }
+        } catch (e) {
+          console.warn("Failed to persist conversation_id", e);
+        }
 
         setMessages((prev) => [...prev, aiResponse]);
       } catch (error) {

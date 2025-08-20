@@ -86,16 +86,78 @@ class AIService {
   }
 
   /**
+   * Helper to perform fetch with automatic token-refresh + retry
+   * when backend indicates the Firebase token was expired.
+   */
+  private async fetchWithAuthRetry(
+    input: RequestInfo,
+    init: RequestInit
+  ): Promise<Response> {
+    const headers = await this.getAuthHeaders();
+    init.headers = { ...(init.headers || {}), ...headers } as any;
+
+    let res = await fetch(input, init);
+
+    // If backend indicates token expired, try refreshing the Firebase ID token once
+    if (res.status === 401) {
+      try {
+        const bodyText = await res.text();
+        let bodyJson: any = null;
+        try {
+          bodyJson = JSON.parse(bodyText);
+        } catch (e) {
+          // ignore
+        }
+
+        if (bodyJson?.error === "INVALID_OR_EXPIRED_FIREBASE_TOKEN") {
+          const currentUser = auth.currentUser;
+          if (currentUser) {
+            // force refresh the ID token
+            const newToken = await currentUser.getIdToken(true);
+            // persist the new token in AsyncStorage user object if present
+            try {
+              const stored = await AsyncStorage.getItem("user");
+              const storedUser = stored ? JSON.parse(stored) : {};
+              storedUser.idToken = newToken;
+              await AsyncStorage.setItem("user", JSON.stringify(storedUser));
+            } catch (e) {
+              // ignore storage errors
+            }
+
+            // retry the original request with refreshed token
+            const refreshedHeaders = await this.getAuthHeaders();
+            init.headers = {
+              ...(init.headers || {}),
+              ...refreshedHeaders,
+            } as any;
+            res = await fetch(input, init);
+          }
+        }
+      } catch (e) {
+        // If anything goes wrong, just fall through and return the original response
+        console.warn(
+          "fetchWithAuthRetry: error while attempting token refresh",
+          e
+        );
+      }
+    }
+
+    return res;
+  }
+
+  /**
    * Search for Bible verses using AI
    */
   async searchScripture(request: ScriptureSearchRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/scripture/search`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(request),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/scripture/search`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to search scripture");
@@ -132,11 +194,13 @@ class AIService {
       user_id: userIdString,
     };
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/chat`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/chat`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
 
     // Better error diagnostics: include response body when available
     if (!response.ok) {
@@ -165,11 +229,13 @@ class AIService {
   async generateDevotional(request: DevotionalRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/devotionals/generate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(request),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/devotionals/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to generate devotional");
@@ -185,11 +251,13 @@ class AIService {
   async generatePrayer(request: PrayerRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/prayers/generate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(request),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/prayers/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to generate prayer");
@@ -205,11 +273,13 @@ class AIService {
   async generateCommentary(request: CommentaryRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/commentary/generate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(request),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/commentary/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to generate commentary");
@@ -226,11 +296,10 @@ class AIService {
   async generateStudyGuide(request: StudyGuideRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(
+    const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/study-guides/generate`,
       {
         method: "POST",
-        headers,
         body: JSON.stringify(request),
       }
     );
@@ -249,11 +318,13 @@ class AIService {
   async orchestrate(request: OrchestrationRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/orchestrate`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(request),
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/orchestrate`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    );
 
     if (!response.ok) {
       throw new Error("Failed to orchestrate AI request");
@@ -269,10 +340,12 @@ class AIService {
   async checkHealth(): Promise<any> {
     const headers = await this.getAuthHeaders();
 
-    const response = await fetch(`${BACKEND_URL}/api/ai/health`, {
-      method: "GET",
-      headers,
-    });
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/health`,
+      {
+        method: "GET",
+      }
+    );
 
     if (!response.ok) {
       throw new Error("AI service health check failed");
@@ -280,6 +353,27 @@ class AIService {
 
     const data = await response.json();
     return data.response;
+  }
+
+  /**
+   * Fetch a stored conversation by id from backend
+   */
+  async getConversation(conversationId: string): Promise<any> {
+    const headers = await this.getAuthHeaders();
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/conversations/${conversationId}`,
+      {
+        method: "GET",
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to fetch conversation");
+    }
+
+    const data = await response.json();
+    // returns { conversation_id, conversation }
+    return data;
   }
 
   /**

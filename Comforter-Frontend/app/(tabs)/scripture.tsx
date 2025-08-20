@@ -42,7 +42,10 @@ export default function ScriptureScreen() {
   } = useBooks(); // Will use preferred translation
   const [selectedBook, setSelectedBook] = useState("Genesis");
   const [selectedChapter, setSelectedChapter] = useState(1);
-  const [selectedVerseNum, setSelectedVerseNum] = useState<number | null>(null);
+  const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
+  const [lastSelectedVerse, setLastSelectedVerse] = useState<number | null>(
+    null
+  );
   const [verses, setVerses] = useState<any[]>([]);
   const [chapters, setChapters] = useState<number[]>([]);
   const [loadingVerses, setLoadingVerses] = useState(false);
@@ -172,6 +175,9 @@ export default function ScriptureScreen() {
         // ignore
       }
     })();
+    // Clear any selected verses when navigating to a different chapter/book
+    setSelectedVerses([]);
+    setLastSelectedVerse(null);
   }, [selectedBook, selectedChapter]);
 
   // Chapters via react-query
@@ -310,6 +316,11 @@ export default function ScriptureScreen() {
           <Text style={[styles.headerSubtitle, { color: colors.secondary }]}>
             {getTranslationDisplayName(preferredTranslation)}
           </Text>
+          {selectedVerses.length > 0 && (
+            <Text style={[styles.headerSubtitle, { color: colors.primary }]}>
+              {selectedVerses.length} selected
+            </Text>
+          )}
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerIcon}>
@@ -448,12 +459,29 @@ export default function ScriptureScreen() {
           </Text>
         ) : (
           verses.map((v: any) => {
-            const isSelected = selectedVerseNum === v.num;
+            const isSelected = selectedVerses.includes(v.num);
             return (
               <TouchableOpacity
                 key={v.num}
                 activeOpacity={0.8}
-                onPress={() => setSelectedVerseNum(v.num)}
+                onPress={() => {
+                  // toggle selection for multi-select and track last-selected
+                  setSelectedVerses((prev) => {
+                    if (prev.includes(v.num)) {
+                      const next = prev.filter((n) => n !== v.num);
+                      // if we removed the lastSelectedVerse, update it to the last item in next
+                      if (lastSelectedVerse === v.num) {
+                        setLastSelectedVerse(
+                          next.length ? next[next.length - 1] : null
+                        );
+                      }
+                      return next;
+                    }
+                    // selecting: append and mark as last selected
+                    setLastSelectedVerse(v.num);
+                    return [...prev, v.num];
+                  });
+                }}
                 style={
                   isSelected
                     ? [
@@ -470,86 +498,7 @@ export default function ScriptureScreen() {
                   <Text style={styles.verseNum}>{v.num} </Text>
                   {v.text}
                 </Text>
-                {isSelected && (
-                  <View style={styles.verseActions}>
-                    <TouchableOpacity
-                      style={[
-                        styles.verseActionBtn,
-                        { borderColor: colors.primary },
-                      ]}
-                      onPress={async () => {
-                        const result = await saveVerseToPrayers({
-                          num: v.num,
-                          text: v.text,
-                          book: selectedBook,
-                          chapter: selectedChapter,
-                        });
-
-                        if (result.success) {
-                          toast.success(
-                            result.message ||
-                              "Verse saved to prayers successfully",
-                            "Saved to Prayers"
-                          );
-                        } else if (result.alreadyExists) {
-                          toast.warning(
-                            result.message ||
-                              "This verse is already saved to your prayers",
-                            "Already Saved"
-                          );
-                        } else {
-                          toast.error(
-                            result.message ||
-                              "Could not save verse. Please try again.",
-                            "Save Failed"
-                          );
-                        }
-                      }}
-                    >
-                      <Ionicons
-                        name="bookmark"
-                        size={18}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.verseActionText,
-                          { color: colors.primary },
-                        ]}
-                      >
-                        Save to Prayers
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.verseActionBtn,
-                        { borderColor: colors.primary },
-                      ]}
-                      onPress={() =>
-                        fetchCommentary(
-                          v.text,
-                          selectedBook,
-                          selectedChapter,
-                          v.num
-                        )
-                      }
-                    >
-                      <MaterialIcons
-                        name="comment"
-                        size={18}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.verseActionText,
-                          { color: colors.primary },
-                        ]}
-                      >
-                        Commentary
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                {/* per-verse inline actions removed in favor of bottom-bar actions */}
               </TouchableOpacity>
             );
           })
@@ -568,20 +517,81 @@ export default function ScriptureScreen() {
             Highlight
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.bottomAction}>
-          <MaterialIcons
-            name="sticky-note-2"
-            size={22}
-            color={colors.primary}
-          />
-          <Text style={[styles.bottomActionText, { color: colors.primary }]}>
-            Note
-          </Text>
-        </TouchableOpacity>
+        {/* Note action removed - use dedicated notes UI elsewhere */}
         <TouchableOpacity style={styles.bottomAction}>
           <Ionicons name="share-outline" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
             Share
+          </Text>
+        </TouchableOpacity>
+
+        {/* Save Selected Verses (multi-select) */}
+        <TouchableOpacity
+          style={styles.bottomAction}
+          onPress={async () => {
+            if (!selectedVerses || selectedVerses.length === 0) {
+              toast.info("No verses selected", "Select verses");
+              return;
+            }
+
+            // Find verse objects for selected numbers
+            const toSave = verses.filter((v) => selectedVerses.includes(v.num));
+            let saved = 0;
+            for (const vs of toSave) {
+              try {
+                const result = await saveVerseToPrayers({
+                  num: vs.num,
+                  text: vs.text,
+                  book: selectedBook,
+                  chapter: selectedChapter,
+                });
+                if (result.success) saved += 1;
+              } catch (e) {
+                // ignore individual save errors
+              }
+            }
+            if (saved > 0) {
+              toast.success(`${saved} verse(s) saved`, "Saved");
+              // clear selection
+              setSelectedVerses([]);
+              setLastSelectedVerse(null);
+            } else {
+              toast.error("No verses were saved", "Save Failed");
+            }
+          }}
+        >
+          <MaterialIcons name="bookmark" size={22} color={colors.primary} />
+          <Text style={[styles.bottomActionText, { color: colors.primary }]}>
+            Save
+          </Text>
+        </TouchableOpacity>
+        {/* Commentary for selected verses */}
+        <TouchableOpacity
+          style={styles.bottomAction}
+          onPress={() => {
+            if (!selectedVerses || selectedVerses.length === 0) {
+              toast.info("No verses selected", "Select verses");
+              return;
+            }
+
+            const selectedNums = selectedVerses.slice();
+            const ref = `${selectedBook} ${selectedChapter}:${selectedNums.join(
+              ","
+            )}`;
+            const combinedText = selectedNums
+              .map((n) => {
+                const found = verses.find((x) => x.num === n);
+                return found ? `${n}. ${found.text}` : "";
+              })
+              .filter(Boolean)
+              .join("\n\n");
+
+            fetchCommentary(`${ref}\n\n${combinedText}`);
+          }}
+        >
+          <MaterialIcons name="menu-book" size={22} color={colors.primary} />
+          <Text style={[styles.bottomActionText, { color: colors.primary }]}>
+            Commentary
           </Text>
         </TouchableOpacity>
         {/* <TouchableOpacity style={styles.bottomAction}>

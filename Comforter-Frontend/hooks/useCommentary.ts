@@ -27,19 +27,38 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
     setCommentaryLoading(true);
     setCommentary(""); // Clear previous
     try {
-      // Construct verse reference - if we have book/chapter/verse, use that format
+      // Construct verse reference and content. Prefer explicit reference
+      // (book/chapter/verseNumber) when available. When multiple verses are
+      // provided via a combined verseContent (e.g. "Genesis 7:15,16\n\n15. ..."),
+      // split into a compact reference and a verse_content payload so the AI
+      // backend can clearly see both the short ref and the full texts.
       let verseReference = "";
+      let verse_content: string | undefined = undefined;
+
       if (book && chapter && verseNumber) {
         verseReference = `${book} ${chapter}:${verseNumber}`;
+        if (verseContent && verseContent.trim().length > 0) {
+          verse_content = verseContent.trim();
+        }
+      } else if (verseContent && verseContent.trim().length > 0) {
+        const trimmed = verseContent.trim();
+
+        // Detect a leading compact ref like "Genesis 7:15,16,17" on the first line
+        const firstLine = trimmed.split(/\r?\n/)[0] || "";
+        const refLike = /^[A-Za-z\s]+\s\d+:\d+(?:,\d+)*(?:-\d+)?$/;
+
+        if (refLike.test(firstLine)) {
+          verseReference = firstLine;
+          // Use the rest as verse_content if present
+          const rest = trimmed.split(/\r?\n/).slice(1).join("\n").trim();
+          verse_content = rest.length > 0 ? rest : undefined;
+        } else {
+          // No explicit compact ref found; treat the whole payload as verseReference
+          verseReference = trimmed;
+        }
       } else {
-        // Fallback - prefer the verse content so AI gets the actual text
-        // If verseContent is empty, fall back to a generic label.
         verseReference =
-          verseContent && verseContent.trim().length > 0
-            ? verseContent.trim()
-            : book && chapter
-            ? `${book} ${chapter}`
-            : "Scripture Verse";
+          book && chapter ? `${book} ${chapter}` : "Scripture Verse";
       }
 
       // Include user preferences in the commentary request
@@ -51,11 +70,32 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
       };
 
       // Use aiService with the correct format the AI service expects
-      const result = await aiService.generateCommentary({
+      // Build request, include verse_content when available so the backend
+      // AI receives both a short reference and full verse texts for multi-verse
+      // commentary requests.
+      const requestPayload: any = {
         verse_reference: verseReference,
-        commentary_type: "practical", // Default to practical commentary
+        commentary_type: "practical",
         user_preferences: userPreferences,
-      });
+      };
+      if (verse_content) {
+        // When multiple verses are included, prepend a short instruction so the
+        // AI returns separate commentary for each verse instead of focusing
+        // only on the first one.
+        const multiVerseDetected =
+          (verseReference && verseReference.includes(",")) ||
+          (verse_content.match(/^\s*\d+\./gm) || []).length > 1;
+
+        if (multiVerseDetected) {
+          requestPayload.verse_content =
+            "Please provide a short, separate commentary for each numbered verse below, and label each section with the verse number (for example: 'Verse 3:').\n\n" +
+            verse_content;
+        } else {
+          requestPayload.verse_content = verse_content;
+        }
+      }
+
+      const result = await aiService.generateCommentary(requestPayload);
 
       // Normalize the result to a string so the modal can safely render it.
       const normalizeResultToString = (res: any): string => {

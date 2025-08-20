@@ -41,7 +41,12 @@ export const RequestAuthourizer = async (
       };
       return next();
     } catch (fbErr) {
-      return res.status(400).json({ message: "Invalid token." });
+      // Return a clear, retryable 401 so clients know they should try
+      // refreshing their Firebase ID token and retry the request.
+      return res.status(401).json({
+        error: "INVALID_OR_EXPIRED_FIREBASE_TOKEN",
+        message: (fbErr as any)?.message || "Invalid or expired token",
+      });
     }
   }
 };

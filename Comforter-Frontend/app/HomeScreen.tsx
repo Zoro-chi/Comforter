@@ -54,15 +54,16 @@ export default function HomeScreen() {
     "Sacred",
     "Holy",
   ];
-  let word = greetings[Math.floor(Math.random() * greetings.length)];
-  let greeting = `${word} Morning`;
-  if (hour >= 12 && hour < 18) {
+
+  const word = greetings[Math.floor(Math.random() * greetings.length)];
+  let greeting: string;
+  if (hour < 12) {
+    greeting = `${word} Morning`;
+  } else if (hour < 18) {
     greeting = `${word} Afternoon`;
-  } else if (hour >= 18 || hour <= 23) {
+  } else {
     greeting = `${word} Evening`;
   }
-
-  // displayName is provided by the shared hook
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: background }}>
