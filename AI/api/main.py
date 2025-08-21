@@ -162,6 +162,15 @@ async def search_scripture(
             # Process through orchestrator
             response = await orchestrator.process_request(orchestrator_request)
 
+            # Debug: log the exact orchestrator response for commentary requests (truncated)
+            try:
+                logger.debug(
+                    "Orchestrator response for commentary (truncated): %s",
+                    json.dumps(response or {}, default=str)[:4000],
+                )
+            except Exception:
+                logger.debug("Failed to stringify orchestrator response for commentary")
+
             # Format response
             verses = []
             if response and "scripture_results" in response:
@@ -423,6 +432,8 @@ async def generate_commentary(
                 "type": RequestType.COMMENTARY,
                 "query": request.verse_reference,  # Use verse_reference as the query so orchestrator can extract it
                 "verse_reference": request.verse_reference,
+                # Include raw verse_content when provided by the frontend so agents can use it
+                "verse_content": getattr(request, "verse_content", None),
                 "commentary_type": request.commentary_type,
                 "user_id": request.user_id,
             }

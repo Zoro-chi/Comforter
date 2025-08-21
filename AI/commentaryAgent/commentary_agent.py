@@ -330,6 +330,21 @@ class CommentaryAgent(BaseAgent):
         if not request.parsed_verses:
             request.parsed_verses = []
 
+        # Check if frontend provided verse_content directly - use it if available
+        verse_content = getattr(request, "verse_content", None)
+        if not verse_content and getattr(request, "additional_context", None):
+            verse_content = request.additional_context.get("verse_content")
+
+        if verse_content:
+            # If verse_content is provided, parse it directly instead of fetching from APIs
+            request.parsed_verses = await self._parse_verse_content(
+                verse_content, request.verse_reference
+            )
+            logger.info(
+                f"Parsed {len(request.parsed_verses)} verses from provided verse_content"
+            )
+            return request
+
         # Priority: verse_reference > verse_id > verse_text
         if request.verse_reference:
             # This could be a single verse or multiple verses - the _fetch_verse_by_reference handles both
@@ -375,10 +390,80 @@ class CommentaryAgent(BaseAgent):
                 }
             ]
 
-        # No need for backward compatibility flag setting - we determine
-        # is_multi_verse in the process method by checking len(request.parsed_verses)
-
         return request
+
+    async def _parse_verse_content(
+        self, verse_content: str, verse_reference: str = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Parse verse_content provided by the frontend into structured verse data.
+
+        Args:
+            verse_content: Raw verse content with numbered verses
+            verse_reference: Original verse reference for context
+
+        Returns:
+            List of verse dictionaries with id, text, and reference
+        """
+        try:
+            # Extract base reference (book and chapter) from verse_reference
+            base_book_chapter = None
+            if verse_reference:
+                base_ref_match = re.match(r"^(.*?)(\d+):(\d+)", verse_reference)
+                if base_ref_match:
+                    base_book_chapter = (
+                        f"{base_ref_match.group(1).strip()} {base_ref_match.group(2)}"
+                    )
+
+            # Split by double newlines to separate verses
+            parts = [
+                p.strip() for p in re.split(r"\n\s*\n", verse_content) if p.strip()
+            ]
+            parsed_verses = []
+
+            for part in parts:
+                # Skip instruction lines (lines that contain "provide", "commentary", etc.)
+                if any(
+                    word in part.lower()
+                    for word in ["provide", "commentary", "label", "section", "example"]
+                ):
+                    continue
+
+                # Extract verse number and text
+                verse_match = re.match(r"^\s*(\d+)\.\s*(.*)", part, re.DOTALL)
+                if verse_match:
+                    verse_num = verse_match.group(1)
+                    verse_text = verse_match.group(2).strip()
+
+                    # Construct proper reference
+                    if base_book_chapter:
+                        reference = f"{base_book_chapter}:{verse_num}"
+                    else:
+                        reference = f"Verse {verse_num}"
+
+                    parsed_verses.append(
+                        {
+                            "id": None,
+                            "text": verse_text,
+                            "reference": reference,
+                        }
+                    )
+
+            logger.info(
+                f"Successfully parsed {len(parsed_verses)} verses from verse_content"
+            )
+            return parsed_verses
+
+        except Exception as e:
+            logger.error(f"Error parsing verse_content: {e}")
+            # Fallback: treat entire content as single verse
+            return [
+                {
+                    "id": None,
+                    "text": verse_content,
+                    "reference": verse_reference or "Unknown",
+                }
+            ]
 
     async def process(self, request: CommentaryRequest) -> CommentaryResponse:
         """
@@ -920,9 +1005,30 @@ class CommentaryAgent(BaseAgent):
                 max_tokens=2000,
             )
 
+            # Log raw tool call objects for debugging (helps determine if the LLM
+            # returned per-verse JSON or collapsed output focusing on first verse)
+            try:
+                logger.debug(
+                    "LLM completion (choices[0].message): %s",
+                    getattr(
+                        completion.choices[0].message,
+                        "__dict__",
+                        str(completion.choices[0].message),
+                    ),
+                )
+            except Exception:
+                logger.debug("LLM completion object logging skipped - non-serializable")
+
             # Extract the function call result
             function_call_json = (
                 completion.choices[0].message.tool_calls[0].function.arguments
+            )
+
+            # Log the raw JSON string returned by the model for inspection
+            logger.debug(
+                "LLM function_call_json for verse %s: %s",
+                verse_reference,
+                function_call_json,
             )
 
             # Convert to Python dictionary
@@ -1098,9 +1204,31 @@ class CommentaryAgent(BaseAgent):
                 max_tokens=2500,  # Larger token limit for multi-verse commentary
             )
 
+            # Log raw tool call objects for debugging multi-verse responses
+            try:
+                logger.debug(
+                    "LLM completion (multi-verse) message: %s",
+                    getattr(
+                        completion.choices[0].message,
+                        "__dict__",
+                        str(completion.choices[0].message),
+                    ),
+                )
+            except Exception:
+                logger.debug(
+                    "LLM multi-verse completion object logging skipped - non-serializable"
+                )
+
             # Extract the function call result
             function_call_json = (
                 completion.choices[0].message.tool_calls[0].function.arguments
+            )
+
+            # Log the raw JSON string returned by the model for inspection (include refs)
+            logger.debug(
+                "LLM function_call_json for refs %s: %s",
+                references_str,
+                function_call_json,
             )
 
             # Convert to Python dictionary

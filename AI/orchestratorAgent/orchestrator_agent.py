@@ -492,7 +492,7 @@ class OrchestratorAgent(BaseAgent):
             agent_class="webSearchAgent.web_search_agent.WebSearchAgent",
             priority=2,
         )
-        
+
         # Chatbot Agent
         self.agent_registry["chatbot"] = AgentCapability(
             name="chatbot",
@@ -861,6 +861,7 @@ class OrchestratorAgent(BaseAgent):
             return CommentaryRequest(
                 verse_reference=verse_ref,
                 user_preferences=orchestrator_request.user_preferences,
+                additional_context=orchestrator_request.additional_context,
             )
 
         elif agent_name == "prayer_assistant":
@@ -901,27 +902,29 @@ class OrchestratorAgent(BaseAgent):
             return WebSearchRequest(
                 query=orchestrator_request.query, user_id=orchestrator_request.user_id
             )
-        
+
         elif agent_name == "chatbot":
             from chatbotAgent.chatbot_agent import ChatbotRequest, Message
-            
+
             # Convert conversation history to ChatbotAgent Message format
             conversation_history = []
             for msg in orchestrator_request.conversation_history:
                 if isinstance(msg, dict):
-                    conversation_history.append(Message(
-                        role=msg.get("role", "user"),
-                        content=msg.get("content", ""),
-                        tool_calls=msg.get("tool_calls"),
-                        tool_call_id=msg.get("tool_call_id"),
-                        name=msg.get("name")
-                    ))
-            
+                    conversation_history.append(
+                        Message(
+                            role=msg.get("role", "user"),
+                            content=msg.get("content", ""),
+                            tool_calls=msg.get("tool_calls"),
+                            tool_call_id=msg.get("tool_call_id"),
+                            name=msg.get("name"),
+                        )
+                    )
+
             return ChatbotRequest(
                 message=orchestrator_request.query,
                 conversation_history=conversation_history,
                 user_id=orchestrator_request.user_id,
-                user_preferences=orchestrator_request.user_preferences
+                user_preferences=orchestrator_request.user_preferences,
             )
 
         else:
@@ -1169,19 +1172,19 @@ class OrchestratorAgent(BaseAgent):
                             snippet = result.get("snippet", "")
                             if title and snippet:
                                 response_parts.append(f"**{title}**: {snippet}\n")
-            
+
             elif agent_name == "chatbot" and agent_response:
                 if agent_response.get("success"):
                     # ChatbotAgent provides a complete conversational response
                     chatbot_message = agent_response.get("message", "")
                     if chatbot_message:
                         response_parts.append(chatbot_message)
-                    
+
                     # Extract any additional context from chatbot response
                     context = agent_response.get("context", {})
                     if context:
                         additional_resources.update(context)
-                    
+
                     # Extract tools used by the chatbot
                     tools_used = agent_response.get("tools_used", [])
                     if tools_used:
@@ -1312,16 +1315,18 @@ class OrchestratorAgent(BaseAgent):
         self.initialized_agents.clear()
         logger.info("OrchestratorAgent cleanup completed")
 
-    async def process_request(self, request_data: Union[Dict[str, Any], OrchestratorRequest]) -> Dict[str, Any]:
+    async def process_request(
+        self, request_data: Union[Dict[str, Any], OrchestratorRequest]
+    ) -> Dict[str, Any]:
         """
         Process a request from the API layer.
-        
+
         This method serves as the main entry point for API requests, handling both
         dictionary-based requests and OrchestratorRequest objects.
-        
+
         Args:
             request_data: Either a dictionary with request data or an OrchestratorRequest object
-            
+
         Returns:
             Dictionary containing the response data for API consumption
         """
@@ -1331,38 +1336,38 @@ class OrchestratorAgent(BaseAgent):
                 orchestrator_request = self._convert_api_request(request_data)
             else:
                 orchestrator_request = request_data
-                
+
             # Process the request through the orchestrator
             response = await self.process(orchestrator_request)
-            
+
             # Convert response to API format
             api_response = self._convert_to_api_response(response, request_data)
-            
+
             return api_response
-            
+
         except Exception as e:
             logger.error(f"Error in process_request: {str(e)}")
             return {
                 "success": False,
                 "error": str(e),
                 "response": "I apologize, but I encountered an error while processing your request. Please try again.",
-                "timestamp": time.time()
+                "timestamp": time.time(),
             }
-    
+
     def _convert_api_request(self, request_data: Dict[str, Any]) -> OrchestratorRequest:
         """
         Convert API request dictionary to OrchestratorRequest object.
-        
+
         Args:
             request_data: Dictionary containing request data from API
-            
+
         Returns:
             OrchestratorRequest object
         """
         try:
             # Extract the main query/message
             query = request_data.get("message", request_data.get("query", ""))
-            
+
             # Determine request type if specified
             request_type = None
             if "type" in request_data:
@@ -1370,7 +1375,7 @@ class OrchestratorAgent(BaseAgent):
                     request_type = RequestType(request_data["type"])
                 except ValueError:
                     logger.warning(f"Unknown request type: {request_data['type']}")
-            
+
             # Build the orchestrator request
             orchestrator_request = OrchestratorRequest(
                 query=query,
@@ -1381,27 +1386,46 @@ class OrchestratorAgent(BaseAgent):
                 preferred_agents=request_data.get("preferred_agents", []),
                 format_preference=request_data.get("format_preference", "standard"),
                 enable_multi_agent=request_data.get("enable_multi_agent", True),
-                additional_context=request_data.get("context", request_data.get("additional_context", {}))
+                additional_context=request_data.get(
+                    "context", request_data.get("additional_context", {})
+                ),
             )
-            
+
+            # If the API provided raw verse_content (e.g., combined verse texts),
+            # make sure it's available to agents via additional_context
+            try:
+                verse_content = request_data.get("verse_content")
+                if verse_content:
+                    if not orchestrator_request.additional_context:
+                        orchestrator_request.additional_context = {}
+                    orchestrator_request.additional_context["verse_content"] = (
+                        verse_content
+                    )
+            except Exception:
+                logger.debug(
+                    "Failed to attach verse_content to orchestrator_request.additional_context"
+                )
+
             return orchestrator_request
-            
+
         except Exception as e:
             logger.error(f"Error converting API request: {str(e)}")
             # Return a minimal valid request
             return OrchestratorRequest(
                 query=request_data.get("message", request_data.get("query", "Hello")),
-                user_id=request_data.get("user_id")
+                user_id=request_data.get("user_id"),
             )
-    
-    def _convert_to_api_response(self, response: OrchestratorResponse, original_request: Dict[str, Any]) -> Dict[str, Any]:
+
+    def _convert_to_api_response(
+        self, response: OrchestratorResponse, original_request: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """
         Convert OrchestratorResponse to API-compatible dictionary format.
-        
+
         Args:
             response: OrchestratorResponse from the orchestrator
             original_request: Original API request for context
-            
+
         Returns:
             Dictionary formatted for API consumption
         """
@@ -1411,41 +1435,51 @@ class OrchestratorAgent(BaseAgent):
                 "success": response.success,
                 "response": response.response,
                 "timestamp": time.time(),
-                "request_type": response.detected_request_type.value if response.detected_request_type else None,
+                "request_type": (
+                    response.detected_request_type.value
+                    if response.detected_request_type
+                    else None
+                ),
                 "confidence": response.confidence_score,
                 "execution_time": response.total_execution_time,
                 "agents_used": response.agents_used,
-                "suggested_actions": response.suggested_follow_ups
+                "suggested_actions": response.suggested_follow_ups,
             }
-            
+
             # Add agent-specific responses for different request types
             agent_responses = {}
             for execution in response.agent_executions:
                 if execution.success and execution.response:
-                    agent_responses[f"{execution.agent_name}_response"] = execution.response
-            
+                    agent_responses[f"{execution.agent_name}_response"] = (
+                        execution.response
+                    )
+
             if agent_responses:
                 api_response.update(agent_responses)
-            
+
             # Add scripture references if available
             if response.scripture_references:
                 api_response["scripture_references"] = response.scripture_references
-            
+
             # Add additional resources if available
             if response.additional_resources:
                 api_response["additional_resources"] = response.additional_resources
-            
+
             # Add error information if applicable
             if response.error:
                 api_response["error"] = response.error
-                
+
             return api_response
-            
+
         except Exception as e:
             logger.error(f"Error converting orchestrator response: {str(e)}")
             return {
                 "success": False,
                 "error": str(e),
-                "response": response.response if hasattr(response, 'response') else "Error processing response",
-                "timestamp": time.time()
+                "response": (
+                    response.response
+                    if hasattr(response, "response")
+                    else "Error processing response"
+                ),
+                "timestamp": time.time(),
             }

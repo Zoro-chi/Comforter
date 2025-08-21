@@ -95,7 +95,25 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
         }
       }
 
-      const result = await aiService.generateCommentary(requestPayload);
+      let result: any;
+      try {
+        result = await aiService.generateCommentary(requestPayload);
+      } catch (err: any) {
+        // Surface rate-limit friendly message when available
+        if (err?.isRateLimit) {
+          const info = err.rateLimitInfo;
+          const humanMsg =
+            info?.message ||
+            (info?.seconds_until_reset
+              ? `Try again in ${info.seconds_until_reset} seconds.`
+              : "Rate limit exceeded. Please try later.");
+          setCommentary(humanMsg);
+          setCommentaryLoading(false);
+          // Keep the modal open but show the friendly message
+          return;
+        }
+        throw err;
+      }
 
       // Normalize the result to a string so the modal can safely render it.
       const normalizeResultToString = (res: any): string => {

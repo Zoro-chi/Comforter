@@ -142,7 +142,40 @@ class AIService {
       }
     }
 
+    // Convert AI rate-limit responses into structured errors for callers
+    await this.handlePotentialRateLimit(res);
+
     return res;
+  }
+
+  // If a downstream AI service returned a 429, parse and throw a structured error
+  // so callers can surface a friendly message to users.
+  private async handlePotentialRateLimit(res: Response) {
+    if (res.status !== 429) return;
+
+    let bodyText = "";
+    try {
+      bodyText = await res.text();
+    } catch (e) {
+      // ignore
+    }
+
+    let bodyJson: any = null;
+    try {
+      bodyJson = JSON.parse(bodyText);
+    } catch (e) {
+      // ignore
+    }
+
+    const message =
+      bodyJson?.detail?.message || bodyJson?.message || "Rate limit exceeded";
+    const rateLimitInfo =
+      bodyJson?.detail?.rate_limit_info || bodyJson?.rate_limit_info || null;
+
+    const err: any = new Error(message);
+    err.isRateLimit = true;
+    err.rateLimitInfo = rateLimitInfo;
+    throw err;
   }
 
   /**

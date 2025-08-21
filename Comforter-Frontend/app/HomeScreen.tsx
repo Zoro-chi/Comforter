@@ -119,7 +119,7 @@ export default function HomeScreen() {
             />
             <Text style={[styles.cardTitle, { color: text }]}>Bookmarks</Text>
             <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Saved verses & prayers
+              Saved verses & Highlights
             </Text>
           </TouchableOpacity>
           <TouchableOpacity

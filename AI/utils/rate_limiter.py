@@ -274,14 +274,62 @@ async def check_rate_limit(user_id: str, endpoint_type: str) -> Dict[str, Any]:
     is_allowed, rate_info = await rate_limiter.check_rate_limit(user_id, endpoint_type)
 
     if not is_allowed:
+        # Attempt to compute a more precise seconds-until-reset by inspecting
+        # the earliest entry in the user's rate limit ZSET. Fall back to the
+        # coarse window_seconds when Redis isn't available or an error occurs.
+        seconds_until_reset = int(rate_info.get("window_seconds", 60))
+        reset_iso = rate_info.get("reset_time")
+
+        try:
+            if rate_limiter.redis_client:
+                key = rate_limiter._get_rate_limit_key(user_id, endpoint_type)
+                # Get the oldest entry (lowest score) in the ZSET
+                earliest = await rate_limiter.redis_client.zrange(
+                    key, 0, 0, withscores=True
+                )
+                if earliest:
+                    # earliest is a list like [(member, score)]
+                    _member, score = earliest[0]
+                    window_seconds = int(rate_info.get("window_seconds", 60))
+                    reset_ts = float(score) + window_seconds
+                    now_ts = datetime.utcnow().timestamp()
+                    seconds_until_reset = max(0, int(reset_ts - now_ts))
+                    reset_iso = datetime.utcfromtimestamp(reset_ts).isoformat()
+        except Exception as e:
+            logger.debug("Failed to compute precise reset time", {"error": str(e)})
+
+        # Human-friendly display
+        def _human_readable(sec: int) -> str:
+            if sec < 60:
+                return f"{sec} second(s)"
+            if sec < 3600:
+                mins = sec // 60
+                return f"{mins} minute(s)"
+            hours = sec // 3600
+            mins = (sec % 3600) // 60
+            if mins:
+                return f"{hours} hour(s) and {mins} minute(s)"
+            return f"{hours} hour(s)"
+
+        human = _human_readable(seconds_until_reset)
+        message = f"Rate limit exceeded. You may use the service again in {human}."
+
         raise HTTPException(
             status_code=429,
-            detail={"error": "Rate limit exceeded", "rate_limit_info": rate_info},
+            detail={
+                "error": "Rate limit exceeded",
+                "message": message,
+                "rate_limit_info": {
+                    **rate_info,
+                    "seconds_until_reset": seconds_until_reset,
+                    "reset_time": reset_iso,
+                },
+            },
             headers={
                 "X-RateLimit-Limit": str(rate_info.get("limit", 0)),
                 "X-RateLimit-Remaining": str(rate_info.get("remaining", 0)),
-                "X-RateLimit-Reset": rate_info.get("reset_time", ""),
-                "Retry-After": str(rate_info.get("window_seconds", 60)),
+                "X-RateLimit-Reset": reset_iso or "",
+                "Retry-After": str(seconds_until_reset),
             },
         )
 

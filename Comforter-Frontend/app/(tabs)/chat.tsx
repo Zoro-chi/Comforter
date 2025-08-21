@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import useDisplayName from "@/hooks/useDisplayName";
 import { aiService } from "@/services/aiService";
+import { useToast } from "@/hooks/useToast";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -38,6 +39,7 @@ export default function ChatScreen() {
 
   // Display name for personalization (shared hook)
   const userName = useDisplayName();
+  const toast = useToast();
 
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -204,13 +206,31 @@ export default function ChatScreen() {
         setMessages((prev) => [...prev, aiResponse]);
       } catch (error) {
         console.error("Failed to send chat message:", error);
-        const errMsg: Message = {
-          id: Date.now() + 2,
-          from: "ai",
-          text: "Sorry — I couldn't reach the server. Please try again.",
-          timestamp: new Date(),
-        };
-        setMessages((prev) => [...prev, errMsg]);
+        // If this is a structured rate-limit error, surface friendly message
+        if ((error as any)?.isRateLimit) {
+          const info = (error as any).rateLimitInfo;
+          const msg =
+            info?.message ||
+            (info?.seconds_until_reset
+              ? `Rate limit exceeded. Try again in ${info.seconds_until_reset} seconds.`
+              : "Rate limit exceeded. Please try later.");
+          toast.info(msg, "Rate limited");
+          const errMsg: Message = {
+            id: Date.now() + 2,
+            from: "ai",
+            text: msg,
+            timestamp: new Date(),
+          };
+          setMessages((prev) => [...prev, errMsg]);
+        } else {
+          const errMsg: Message = {
+            id: Date.now() + 2,
+            from: "ai",
+            text: "Sorry — I couldn't reach the server. Please try again.",
+            timestamp: new Date(),
+          };
+          setMessages((prev) => [...prev, errMsg]);
+        }
       } finally {
         setIsTyping(false);
       }

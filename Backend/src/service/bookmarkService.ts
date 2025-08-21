@@ -8,7 +8,7 @@ import * as bookmarkRepository from "../repository/bookmarkRepository";
 
 // Get all bookmarks for a user
 export const getBookmarksByUserId = async (
-  userId: number
+  userId: number | string
 ): Promise<BookmarkDTO[]> => {
   try {
     const bookmarks = await bookmarkRepository.findAllByUserId(userId);
@@ -16,9 +16,12 @@ export const getBookmarksByUserId = async (
     return bookmarks.map((bookmark) => ({
       id: bookmark.id,
       userId: bookmark.user_id,
-      verseId: bookmark.verse_id?.toString() || undefined,
-      chapterId: bookmark.chapter_id?.toString() || undefined,
-      name: bookmark.name,
+      title: bookmark.title,
+      description: bookmark.description,
+      reference: bookmark.reference,
+      content: bookmark.content,
+      category: bookmark.category,
+      tags: bookmark.tags,
       createdAt: bookmark.created_at.toISOString(),
       updatedAt: bookmark.updated_at.toISOString(),
     }));
@@ -43,9 +46,12 @@ export const getBookmarkById = async (
     return {
       id: bookmark.id,
       userId: bookmark.user_id,
-      verseId: bookmark.verse_id?.toString() || undefined,
-      chapterId: bookmark.chapter_id?.toString() || undefined,
-      name: bookmark.name,
+      title: bookmark.title,
+      description: bookmark.description,
+      reference: bookmark.reference,
+      content: bookmark.content,
+      category: bookmark.category,
+      tags: bookmark.tags,
       createdAt: bookmark.created_at.toISOString(),
       updatedAt: bookmark.updated_at.toISOString(),
     };
@@ -59,37 +65,28 @@ export const createBookmark = async (
   bookmarkData: CreateBookmarkDTO
 ): Promise<BookmarkDTO> => {
   try {
-    // Validate that at least one of verseId or chapterId is provided
-    if (!bookmarkData.verseId && !bookmarkData.chapterId) {
-      throw new APIError("Either verseId or chapterId must be provided");
-    }
-
-    // Check if the user already has a bookmark for this verse or chapter
-    const existingBookmark = await bookmarkRepository.findByUserVerseAndChapter(
-      bookmarkData.userId,
-      bookmarkData.verseId ? parseInt(bookmarkData.verseId) : undefined,
-      bookmarkData.chapterId ? parseInt(bookmarkData.chapterId) : undefined
-    );
-
-    if (existingBookmark) {
-      throw new APIError("A bookmark already exists for this content");
-    }
-
     const newBookmark = await bookmarkRepository.create({
-      user_id: bookmarkData.userId,
-      verse_id: bookmarkData.verseId ? parseInt(bookmarkData.verseId) : null,
-      chapter_id: bookmarkData.chapterId
-        ? parseInt(bookmarkData.chapterId)
-        : null,
-      name: bookmarkData.name,
+      user_id:
+        typeof bookmarkData.userId === "string"
+          ? parseInt(bookmarkData.userId)
+          : bookmarkData.userId,
+      title: bookmarkData.title,
+      description: bookmarkData.description,
+      reference: bookmarkData.reference,
+      content: bookmarkData.content,
+      category: bookmarkData.category,
+      tags: bookmarkData.tags,
     });
 
     return {
       id: newBookmark.id,
       userId: newBookmark.user_id,
-      verseId: newBookmark.verse_id?.toString() || undefined,
-      chapterId: newBookmark.chapter_id?.toString() || undefined,
-      name: newBookmark.name,
+      title: newBookmark.title,
+      description: newBookmark.description,
+      reference: newBookmark.reference,
+      content: newBookmark.content,
+      category: newBookmark.category,
+      tags: newBookmark.tags,
       createdAt: newBookmark.created_at.toISOString(),
       updatedAt: newBookmark.updated_at.toISOString(),
     };
@@ -108,9 +105,7 @@ export const updateBookmark = async (
   try {
     const [affectedRows, updatedBookmarks] = await bookmarkRepository.update(
       id,
-      {
-        name: bookmarkData.name,
-      }
+      bookmarkData
     );
 
     if (affectedRows === 0 || updatedBookmarks.length === 0) {
@@ -121,9 +116,12 @@ export const updateBookmark = async (
     return {
       id: bookmark.id,
       userId: bookmark.user_id,
-      verseId: bookmark.verse_id?.toString() || undefined,
-      chapterId: bookmark.chapter_id?.toString() || undefined,
-      name: bookmark.name,
+      title: bookmark.title,
+      description: bookmark.description,
+      reference: bookmark.reference,
+      content: bookmark.content,
+      category: bookmark.category,
+      tags: bookmark.tags,
       createdAt: bookmark.created_at.toISOString(),
       updatedAt: bookmark.updated_at.toISOString(),
     };

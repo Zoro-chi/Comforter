@@ -7,11 +7,11 @@ import {
   usePreferredTranslation,
   getTranslationDisplayName,
 } from "@/hooks/useUserPreferences";
-import { saveVerseToPrayers } from "@/services/prayerService";
+import { bookmarkService } from "@/services/bookmarkService";
 import { useBooks, useChapters, useVerses } from "@/hooks/useBibleQueries";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
-import { Stack, useRouter } from "expo-router";
-import React, { useState } from "react";
+import { Stack, useRouter, useLocalSearchParams } from "expo-router";
+import React, { useState, useRef, useEffect } from "react";
 import {
   Alert,
   ScrollView,
@@ -19,7 +19,12 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Share,
+  Platform,
+  Modal,
 } from "react-native";
+import * as Linking from "expo-linking";
+import { findNodeHandle, UIManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +34,7 @@ const LAST_READ_KEY = "scripture_last_read";
 export default function ScriptureScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const params = useLocalSearchParams();
   const toast = useToast();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -56,6 +62,34 @@ export default function ScriptureScreen() {
   const [previousChapter, setPreviousChapter] =
     useState<number>(selectedChapter);
 
+  // Share and Highlight modals
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [showHighlightModal, setShowHighlightModal] = useState(false);
+  const [showSaveHighlightModal, setShowSaveHighlightModal] = useState(false);
+  const [selectedHighlightColor, setSelectedHighlightColor] =
+    useState<string>("#FFFF00"); // Default yellow
+
+  // Track highlighted verses with their colors
+  const [highlightedVerses, setHighlightedVerses] = useState<
+    Record<number, string>
+  >({});
+  const [pendingHighlightSave, setPendingHighlightSave] = useState<{
+    verses: number[];
+    color: string;
+    reference: string;
+    text: string;
+  } | null>(null);
+
+  // Highlight colors options
+  const highlightColors = [
+    { name: "Yellow", value: "#FFFF00" },
+    { name: "Green", value: "#90EE90" },
+    { name: "Blue", value: "#87CEEB" },
+    { name: "Pink", value: "#FFB6C1" },
+    { name: "Orange", value: "#FFA500" },
+    { name: "Purple", value: "#DDA0DD" },
+  ];
+
   // Load last read position on mount
   React.useEffect(() => {
     (async () => {
@@ -72,6 +106,72 @@ export default function ScriptureScreen() {
       }
     })();
   }, []);
+
+  // Apply navigation params (book, chapter, verses) if present
+  React.useEffect(() => {
+    try {
+      const { book, chapter, verses } = params as {
+        book?: string;
+        chapter?: string;
+        verses?: string;
+      };
+
+      // Only apply params if they exist and are different from current state
+      let hasChanges = false;
+
+      if (book && String(book) !== selectedBook) {
+        setSelectedBook(String(book));
+        hasChanges = true;
+      }
+
+      if (chapter) {
+        const num = Number(chapter);
+        if (!Number.isNaN(num) && num > 0 && num !== selectedChapter) {
+          setSelectedChapter(num);
+          hasChanges = true;
+        }
+      }
+
+      if (verses) {
+        // verses may be comma-separated (e.g. "1,2,3") or range "2-4"
+        const parsed: number[] = [];
+        verses.split(",").forEach((part) => {
+          const p = part.trim();
+          if (!p) return;
+          if (p.includes("-")) {
+            const [start, end] = p.split("-").map((s) => Number(s));
+            if (!Number.isNaN(start) && !Number.isNaN(end) && end >= start) {
+              for (let i = start; i <= end; i++) parsed.push(i);
+            }
+          } else {
+            const n = Number(p);
+            if (!Number.isNaN(n)) parsed.push(n);
+          }
+        });
+        if (parsed.length) {
+          // Only update if different to avoid update loops
+          const areSame =
+            parsed.length === selectedVerses.length &&
+            parsed.every((v, i) => v === selectedVerses[i]);
+          if (!areSame) {
+            setSelectedVerses(parsed);
+            setLastSelectedVerse(parsed[parsed.length - 1] ?? null);
+            hasChanges = true;
+          }
+        }
+      }
+
+      // Clear params after applying them to prevent them from interfering with manual navigation
+      if (hasChanges && (book || chapter || verses)) {
+        setTimeout(() => {
+          router.replace("/(tabs)/scripture");
+        }, 100); // Small delay to let state updates complete
+      }
+    } catch (e) {
+      // ignore malformed params
+    }
+    // only run on mount/navigation change
+  }, [params, selectedBook, selectedChapter, selectedVerses, router]);
 
   // Invalidate books query when translation changes
   React.useEffect(() => {
@@ -152,6 +252,11 @@ export default function ScriptureScreen() {
     previousChapter,
     queryClient,
   ]);
+
+  // Clear highlights when book or chapter changes
+  React.useEffect(() => {
+    setHighlightedVerses({});
+  }, [selectedBook, selectedChapter]);
 
   // Debug: Log preferred translation changes
   React.useEffect(() => {
@@ -295,6 +400,199 @@ export default function ScriptureScreen() {
     fetchCommentary,
     closeCommentaryModal,
   } = useCommentary();
+
+  const scrollRef = useRef<ScrollView | null>(null);
+  const verseRefs = useRef<Record<number, any>>({});
+
+  // When selectedVerses changes (e.g. from nav params or user tap), scroll to first selection
+  useEffect(() => {
+    if (!selectedVerses || selectedVerses.length === 0) return;
+    const first = selectedVerses[0];
+
+    // Wait a tick for layout
+    setTimeout(() => {
+      try {
+        const node = findNodeHandle(verseRefs.current[first]);
+        const scrollNode = findNodeHandle(scrollRef.current);
+        if (node && scrollNode && UIManager?.measureLayout) {
+          UIManager.measureLayout(
+            node,
+            scrollNode,
+            () => {},
+            (x: number, y: number /*, width, height */) => {
+              // Scroll leaving a small offset
+              scrollRef.current?.scrollTo({
+                y: Math.max(0, y - 24),
+                animated: true,
+              });
+            }
+          );
+        }
+      } catch (e) {
+        // ignore measurement errors
+      }
+    }, 50);
+  }, [selectedVerses]);
+
+  // Share functions
+  const handleShare = () => {
+    console.log("Share button clicked, selectedVerses:", selectedVerses);
+    if (!selectedVerses || selectedVerses.length === 0) {
+      toast.info("No verses selected", "Select verses to share");
+      return;
+    }
+    console.log("Opening share modal");
+    setShowShareModal(true);
+  };
+
+  const shareAsText = async () => {
+    try {
+      const selectedVersesData = verses.filter((v) =>
+        selectedVerses.includes(v.num)
+      );
+      const versesText = selectedVersesData
+        .map((v) => `${v.num}. ${v.text}`)
+        .join("\n");
+
+      const reference = `${selectedBook} ${selectedChapter}:${selectedVerses.join(
+        ","
+      )}`;
+      const shareText = `${reference}\n\n${versesText}\n\nShared from Comforter App`;
+
+      const result = await Share.share({
+        message: shareText,
+        title: reference,
+      });
+
+      if (result.action === Share.sharedAction) {
+        toast.success("Verses shared successfully");
+      }
+    } catch (error) {
+      console.error("Error sharing:", error);
+      toast.error("Failed to share verses");
+    }
+    setShowShareModal(false);
+  };
+
+  const shareAsLink = async () => {
+    try {
+      const versesParam = selectedVerses.join(",");
+      const deepLink = Linking.createURL(
+        `/(tabs)/scripture?book=${encodeURIComponent(
+          selectedBook
+        )}&chapter=${selectedChapter}&verses=${encodeURIComponent(versesParam)}`
+      );
+
+      const selectedVersesData = verses.filter((v) =>
+        selectedVerses.includes(v.num)
+      );
+      const versesText = selectedVersesData
+        .map((v) => `${v.num}. ${v.text}`)
+        .join("\n");
+
+      const reference = `${selectedBook} ${selectedChapter}:${selectedVerses.join(
+        ","
+      )}`;
+
+      const sharePayload: any = {
+        title: reference,
+      };
+
+      if (Platform.OS === "android") {
+        sharePayload.message = `${reference}\n\n${versesText}\n\nOpen in Comforter: ${deepLink}`;
+      } else {
+        sharePayload.message = `${reference}\n\n${versesText}`;
+        sharePayload.url = deepLink;
+      }
+
+      const result = await Share.share(sharePayload);
+      if (result.action === Share.sharedAction) {
+        toast.success("Link shared successfully");
+      }
+    } catch (error) {
+      console.error("Error sharing link:", error);
+      toast.error("Failed to share link");
+    }
+    setShowShareModal(false);
+  };
+
+  // Highlight functions
+  const handleHighlight = () => {
+    console.log("Highlight button clicked, selectedVerses:", selectedVerses);
+    if (!selectedVerses || selectedVerses.length === 0) {
+      toast.info("No verses selected", "Select verses to highlight");
+      return;
+    }
+    console.log("Opening highlight modal");
+    setShowHighlightModal(true);
+  };
+
+  const applyHighlight = (color: string) => {
+    // Apply visual highlighting to selected verses
+    const newHighlights = { ...highlightedVerses };
+    selectedVerses.forEach((verseNum) => {
+      newHighlights[verseNum] = color;
+    });
+    setHighlightedVerses(newHighlights);
+
+    // Prepare data for potential saving
+    const selectedVersesData = verses.filter((v) =>
+      selectedVerses.includes(v.num)
+    );
+    const versesText = selectedVersesData
+      .map((v) => `${v.num}. ${v.text}`)
+      .join(" ");
+
+    const reference = `${selectedBook} ${selectedChapter}:${selectedVerses.join(
+      ","
+    )}`;
+
+    setPendingHighlightSave({
+      verses: [...selectedVerses],
+      color,
+      reference,
+      text: versesText,
+    });
+
+    // Close highlight modal and show save confirmation
+    setShowHighlightModal(false);
+    setShowSaveHighlightModal(true);
+
+    // Clear verse selection
+    setSelectedVerses([]);
+    setLastSelectedVerse(null);
+  };
+
+  const saveHighlightToBookmarks = async () => {
+    if (!pendingHighlightSave) return;
+
+    try {
+      await bookmarkService.createBookmark({
+        title: pendingHighlightSave.reference,
+        content: pendingHighlightSave.text,
+        reference: pendingHighlightSave.reference,
+        category: "highlight",
+        tags: ["highlight", pendingHighlightSave.color.toLowerCase()],
+      });
+
+      // Invalidate bookmarks cache to refresh
+      queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
+
+      toast.success("Highlighted verses saved to bookmarks");
+    } catch (error) {
+      console.error("Error saving highlight:", error);
+      toast.error("Failed to save highlight");
+    }
+
+    setShowSaveHighlightModal(false);
+    setPendingHighlightSave(null);
+  };
+
+  const discardHighlightSave = () => {
+    setShowSaveHighlightModal(false);
+    setPendingHighlightSave(null);
+    // Keep the visual highlighting even if not saved
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -440,7 +738,11 @@ export default function ScriptureScreen() {
         </TouchableOpacity>
       </View>
       {/* Scripture Content */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24 }}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 24 }}
+      >
         <Text style={[styles.chapterTitle, { color: colors.text }]}>
           {" "}
           {selectedBook} {selectedChapter}{" "}
@@ -462,6 +764,10 @@ export default function ScriptureScreen() {
             const isSelected = selectedVerses.includes(v.num);
             return (
               <TouchableOpacity
+                ref={(el) => {
+                  verseRefs.current[v.num] = el;
+                  return;
+                }}
                 key={v.num}
                 activeOpacity={0.8}
                 onPress={() => {
@@ -491,7 +797,16 @@ export default function ScriptureScreen() {
                           backgroundColor: colors.surface + "22",
                         },
                       ]
-                    : null
+                    : highlightedVerses[v.num]
+                    ? [
+                        styles.verseHighlight,
+                        {
+                          backgroundColor: highlightedVerses[v.num] + "40", // 25% opacity
+                          borderColor: highlightedVerses[v.num],
+                          borderWidth: 1,
+                        },
+                      ]
+                    : undefined
                 }
               >
                 <Text style={[styles.verse, { color: colors.text }]}>
@@ -511,14 +826,14 @@ export default function ScriptureScreen() {
           { borderTopColor: colors.border, backgroundColor: colors.background },
         ]}
       >
-        <TouchableOpacity style={styles.bottomAction}>
+        <TouchableOpacity style={styles.bottomAction} onPress={handleHighlight}>
           <MaterialIcons name="edit" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
             Highlight
           </Text>
         </TouchableOpacity>
         {/* Note action removed - use dedicated notes UI elsewhere */}
-        <TouchableOpacity style={styles.bottomAction}>
+        <TouchableOpacity style={styles.bottomAction} onPress={handleShare}>
           <Ionicons name="share-outline" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
             Share
@@ -534,35 +849,82 @@ export default function ScriptureScreen() {
               return;
             }
 
-            // Find verse objects for selected numbers
-            const toSave = verses.filter((v) => selectedVerses.includes(v.num));
-            let saved = 0;
-            for (const vs of toSave) {
-              try {
-                const result = await saveVerseToPrayers({
-                  num: vs.num,
-                  text: vs.text,
-                  book: selectedBook,
-                  chapter: selectedChapter,
-                });
-                if (result.success) saved += 1;
-              } catch (e) {
-                // ignore individual save errors
+            try {
+              // Find verse objects for selected numbers
+              const toSave = verses.filter((v) =>
+                selectedVerses.includes(v.num)
+              );
+
+              // Sort selected verses by number
+              const sortedVerses = toSave.sort((a, b) => a.num - b.num);
+
+              // Create a single combined bookmark
+              const verseNums = sortedVerses.map((v) => v.num);
+
+              // Create a smart verse range display
+              let verseRange: string;
+              if (verseNums.length === 1) {
+                verseRange = verseNums[0].toString();
+              } else {
+                // Check if verses are consecutive
+                const isConsecutive = verseNums.every(
+                  (num, index) =>
+                    index === 0 || num === verseNums[index - 1] + 1
+                );
+
+                if (isConsecutive && verseNums.length > 2) {
+                  // Use range format for 3+ consecutive verses: "1-5"
+                  verseRange = `${verseNums[0]}-${
+                    verseNums[verseNums.length - 1]
+                  }`;
+                } else {
+                  // Use comma-separated format for non-consecutive or 2 verses: "1,3,5" or "1,2"
+                  verseRange = verseNums.join(",");
+                }
               }
-            }
-            if (saved > 0) {
-              toast.success(`${saved} verse(s) saved`, "Saved");
-              // clear selection
-              setSelectedVerses([]);
-              setLastSelectedVerse(null);
-            } else {
-              toast.error("No verses were saved", "Save Failed");
+
+              const verseReference = `${selectedBook} ${selectedChapter}:${verseRange}`;
+              const combinedText = sortedVerses
+                .map((v) => `${v.num}. ${v.text}`)
+                .join(" ");
+
+              const result = await bookmarkService.createBookmark({
+                title: verseReference,
+                content: combinedText,
+                reference: verseReference,
+                category: "verse",
+                tags: [
+                  selectedBook,
+                  `Chapter ${selectedChapter}`,
+                  `${verseNums.length} verses`,
+                ],
+              });
+
+              if (result) {
+                // Invalidate bookmarks cache to refresh the list
+                queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
+
+                const verseCountText =
+                  verseNums.length === 1 ? "verse" : "verses";
+                toast.success(
+                  `${verseNums.length} ${verseCountText} bookmarked as "${verseReference}"`,
+                  "Saved"
+                );
+                // clear selection
+                setSelectedVerses([]);
+                setLastSelectedVerse(null);
+              } else {
+                toast.error("Failed to save bookmark", "Save Failed");
+              }
+            } catch (e) {
+              console.error("Error saving verse:", e);
+              toast.error("Error saving verse", "Save Failed");
             }
           }}
         >
           <MaterialIcons name="bookmark" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
-            Save
+            Bookmark
           </Text>
         </TouchableOpacity>
         {/* Commentary for selected verses */}
@@ -591,7 +953,7 @@ export default function ScriptureScreen() {
         >
           <MaterialIcons name="menu-book" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
-            Commentary
+            Explain
           </Text>
         </TouchableOpacity>
         {/* <TouchableOpacity style={styles.bottomAction}>
@@ -626,6 +988,206 @@ export default function ScriptureScreen() {
         commentary={commentary}
         isLoading={commentaryLoading}
       />
+
+      {/* Share Modal */}
+      <Modal
+        visible={showShareModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowShareModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Share Verses
+            </Text>
+            <Text style={[styles.modalMessage, { color: colors.secondary }]}>
+              {selectedBook} {selectedChapter}:{selectedVerses.join(",")}
+            </Text>
+            <View style={styles.shareOptions}>
+              <TouchableOpacity
+                style={[
+                  styles.shareOption,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={shareAsText}
+              >
+                <Ionicons
+                  name="text-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+                <Text style={[styles.shareOptionText, { color: colors.text }]}>
+                  Share as Text
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.shareOption,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={shareAsLink}
+              >
+                <Ionicons
+                  name="link-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+                <Text style={[styles.shareOptionText, { color: colors.text }]}>
+                  Share with Link
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.cancelButton,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => setShowShareModal(false)}
+            >
+              <Text style={[styles.cancelButtonText, { color: colors.text }]}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Highlight Color Modal */}
+      <Modal
+        visible={showHighlightModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowHighlightModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Choose Highlight Color
+            </Text>
+            <Text style={[styles.modalMessage, { color: colors.secondary }]}>
+              {selectedBook} {selectedChapter}:{selectedVerses.join(",")}
+            </Text>
+            <View style={styles.colorOptions}>
+              {highlightColors.map((color) => (
+                <TouchableOpacity
+                  key={color.value}
+                  style={[
+                    styles.colorOption,
+                    { backgroundColor: color.value },
+                    selectedHighlightColor === color.value &&
+                      styles.selectedColorOption,
+                  ]}
+                  onPress={() => {
+                    setSelectedHighlightColor(color.value);
+                    applyHighlight(color.value);
+                  }}
+                >
+                  <Text style={styles.colorOptionText}>{color.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.cancelButton,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => setShowHighlightModal(false)}
+            >
+              <Text style={[styles.cancelButtonText, { color: colors.text }]}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Save Highlight Confirmation Modal */}
+      <Modal
+        visible={showSaveHighlightModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowSaveHighlightModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Save Highlight?
+            </Text>
+            <Text style={[styles.modalMessage, { color: colors.secondary }]}>
+              Do you want to save these highlighted verses to your bookmarks?
+            </Text>
+            {pendingHighlightSave && (
+              <Text
+                style={[
+                  styles.modalMessage,
+                  { color: colors.text, fontSize: 14, marginBottom: 10 },
+                ]}
+              >
+                {pendingHighlightSave.reference}
+              </Text>
+            )}
+            <View style={styles.shareOptions}>
+              <TouchableOpacity
+                style={[
+                  styles.shareOption,
+                  {
+                    backgroundColor: colors.primary + "20",
+                    borderColor: colors.primary,
+                  },
+                ]}
+                onPress={saveHighlightToBookmarks}
+              >
+                <Ionicons
+                  name="bookmark-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+                <Text style={[styles.shareOptionText, { color: colors.text }]}>
+                  Save to Bookmarks
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.shareOption,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={discardHighlightSave}
+              >
+                <Ionicons
+                  name="close-outline"
+                  size={24}
+                  color={colors.secondary}
+                />
+                <Text style={[styles.shareOptionText, { color: colors.text }]}>
+                  Keep Highlight Only
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -745,5 +1307,94 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     marginTop: 2,
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.85)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalContent: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 24,
+    margin: 20,
+    maxWidth: 400,
+    width: "90%",
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 12,
+    textAlign: "center",
+  },
+  modalMessage: {
+    fontSize: 16,
+    marginBottom: 20,
+    textAlign: "center",
+    opacity: 0.7,
+  },
+  shareOptions: {
+    flexDirection: "column",
+    gap: 12,
+    marginBottom: 20,
+  },
+  shareOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    backgroundColor: "#f8f9fa",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#e9ecef",
+    gap: 12,
+  },
+  shareOptionText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+  colorOptions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginBottom: 20,
+    justifyContent: "center",
+  },
+  colorOption: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: "transparent",
+    minWidth: 80,
+    alignItems: "center",
+  },
+  selectedColorOption: {
+    borderColor: "#000",
+    borderWidth: 2,
+  },
+  colorOptionText: {
+    fontSize: 14,
+    fontWeight: "600",
+    textShadowColor: "rgba(0, 0, 0, 0.3)",
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 1,
+  },
+  cancelButton: {
+    padding: 16,
+    backgroundColor: "#f8f9fa",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#e9ecef",
+    alignItems: "center",
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: "500",
+    color: "#666",
+  },
+  headerButton: {
+    padding: 8,
   },
 });

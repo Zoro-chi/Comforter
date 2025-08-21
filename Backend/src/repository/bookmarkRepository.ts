@@ -1,24 +1,15 @@
 import Bookmark from "../db/pg/models/bookmarks";
 import { APIError } from "../utils/error/errors";
-import KJVVerse from "../db/pg/models/KJV_verses";
-import KJVChapter from "../db/pg/models/KJV_chapters";
 
-export const findAllByUserId = async (userId: number): Promise<Bookmark[]> => {
+export const findAllByUserId = async (
+  userId: number | string
+): Promise<Bookmark[]> => {
   try {
+    // Convert string userId to number if needed
+    const userIdNum = typeof userId === "string" ? parseInt(userId) : userId;
+
     return await Bookmark.findAll({
-      where: { user_id: userId },
-      include: [
-        {
-          model: KJVVerse,
-          attributes: ["id", "book_id", "chapter", "verse", "text"],
-          required: false,
-        },
-        {
-          model: KJVChapter,
-          attributes: ["id", "book_id", "chapter_number"],
-          required: false,
-        },
-      ],
+      where: { user_id: userIdNum },
       order: [["updated_at", "DESC"]],
     });
   } catch (error) {
@@ -32,23 +23,10 @@ export const findAllByUserId = async (userId: number): Promise<Bookmark[]> => {
 
 export const findById = async (id: number): Promise<Bookmark | null> => {
   try {
-    return await Bookmark.findByPk(id, {
-      include: [
-        {
-          model: KJVVerse,
-          attributes: ["id", "book_id", "chapter", "verse", "text"],
-          required: false,
-        },
-        {
-          model: KJVChapter,
-          attributes: ["id", "book_id", "chapter_number"],
-          required: false,
-        },
-      ],
-    });
+    return await Bookmark.findByPk(id);
   } catch (error) {
     throw new APIError(
-      `Database error when finding bookmark with ID ${id}: $${
+      `Database error when finding bookmark with ID ${id}: ${
         (error as Error).message
       }`
     );
@@ -56,13 +34,25 @@ export const findById = async (id: number): Promise<Bookmark | null> => {
 };
 
 export const create = async (bookmarkData: {
-  user_id: number;
-  verse_id?: number | null;
-  chapter_id?: number | null;
-  name: string;
+  user_id: number | string;
+  title: string;
+  description?: string;
+  reference?: string;
+  content?: string;
+  category?: string;
+  tags?: string[];
 }): Promise<Bookmark> => {
   try {
-    return await Bookmark.create(bookmarkData);
+    // Convert string userId to number if needed
+    const userIdNum =
+      typeof bookmarkData.user_id === "string"
+        ? parseInt(bookmarkData.user_id)
+        : bookmarkData.user_id;
+
+    return await Bookmark.create({
+      ...bookmarkData,
+      user_id: userIdNum,
+    });
   } catch (error) {
     throw new APIError(
       `Database error when creating bookmark: ${(error as Error).message}`
@@ -72,7 +62,14 @@ export const create = async (bookmarkData: {
 
 export const update = async (
   id: number,
-  bookmarkData: { name: string }
+  bookmarkData: {
+    title?: string;
+    description?: string;
+    reference?: string;
+    content?: string;
+    category?: string;
+    tags?: string[];
+  }
 ): Promise<[number, Bookmark[]]> => {
   try {
     return await Bookmark.update(bookmarkData, {
@@ -81,7 +78,9 @@ export const update = async (
     });
   } catch (error) {
     throw new APIError(
-      `Database error when updating bookmark ${id}: ${(error as Error).message}`
+      `Database error when updating bookmark with ID ${id}: ${
+        (error as Error).message
+      }`
     );
   }
 };
@@ -93,27 +92,7 @@ export const remove = async (id: number): Promise<number> => {
     });
   } catch (error) {
     throw new APIError(
-      `Database error when deleting bookmark ${id}: ${(error as Error).message}`
-    );
-  }
-};
-
-export const findByUserVerseAndChapter = async (
-  userId: number,
-  verseId?: number,
-  chapterId?: number
-): Promise<Bookmark | null> => {
-  try {
-    return await Bookmark.findOne({
-      where: {
-        user_id: userId,
-        ...(verseId && { verse_id: verseId }),
-        ...(chapterId && { chapter_id: chapterId }),
-      },
-    });
-  } catch (error) {
-    throw new APIError(
-      `Database error when finding bookmark for user ${userId}: ${
+      `Database error when deleting bookmark with ID ${id}: ${
         (error as Error).message
       }`
     );

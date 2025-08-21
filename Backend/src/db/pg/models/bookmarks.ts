@@ -6,10 +6,15 @@ import User from "./user";
 
 interface BookmarkAttributes {
   id: number;
-  user_id: number;
-  verse_id: number | null;
-  chapter_id: number | null;
-  name: string;
+  user_id: number; // Changed to number to match users.id
+  verse_id?: number | null;
+  chapter_id?: number | null;
+  title: string;
+  description?: string;
+  reference?: string; // Bible verse reference
+  content?: string; // The actual content being bookmarked
+  category?: string; // e.g., "verse", "devotional", "prayer"
+  tags?: string[]; // Array of tags stored as JSON
   created_at: Date;
   updated_at: Date;
 }
@@ -19,10 +24,15 @@ interface BookmarkCreationAttributes
 
 class Bookmark extends Model<BookmarkAttributes, BookmarkCreationAttributes> {
   public id!: number;
-  public user_id!: number;
-  public verse_id!: number | null;
-  public chapter_id!: number | null;
-  public name!: string;
+  public user_id!: number; // Changed to number
+  public verse_id?: number | null;
+  public chapter_id?: number | null;
+  public title!: string;
+  public description?: string;
+  public reference?: string;
+  public content?: string;
+  public category?: string;
+  public tags?: string[];
   public created_at!: Date;
   public updated_at!: Date;
 }
@@ -35,12 +45,9 @@ Bookmark.init(
       primaryKey: true,
     },
     user_id: {
-      type: DataTypes.INTEGER,
+      type: DataTypes.INTEGER, // Use INTEGER to match users.id
       allowNull: false,
-      references: {
-        model: "users",
-        key: "id",
-      },
+      // Removed foreign key constraint to allow anonymous users
     },
     verse_id: {
       type: DataTypes.INTEGER,
@@ -58,9 +65,29 @@ Bookmark.init(
         key: "id",
       },
     },
-    name: {
+    title: {
       type: DataTypes.STRING,
       allowNull: false,
+    },
+    description: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    reference: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    content: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    category: {
+      type: DataTypes.STRING,
+      allowNull: true,
+    },
+    tags: {
+      type: DataTypes.JSON,
+      allowNull: true,
     },
     created_at: {
       type: DataTypes.DATE,

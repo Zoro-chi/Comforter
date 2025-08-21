@@ -6,20 +6,16 @@ import { APIError, NotFoundError } from "../utils/error/errors";
 
 const router = express.Router();
 
-// Get all bookmarks for a user
-router.get("/users/:userId/bookmarks", async (req, res, next) => {
+// Simple test route to verify router is working
+router.get("/test", (req, res) => {
+  res.json({ message: "Bookmark router is working!" });
+});
+
+// Get all bookmarks for a specific user - this will be at /api/bookmarks/users/:userId
+router.get("/users/:userId", async (req, res, next) => {
   try {
     const userIdParam = req.params.userId;
-    let bookmarks;
-
-    if (userIdParam === "anonymous") {
-      // Handle anonymous bookmarks (e.g., use a special DB row, or return an empty array)
-      // bookmarks = await bookmarkService.getBookmarksByUserId("anonymous");
-      bookmarks = [] as any;
-    } else {
-      const userId = parseInt(userIdParam, 10);
-      bookmarks = await bookmarkService.getBookmarksByUserId(userId);
-    }
+    const bookmarks = await bookmarkService.getBookmarksByUserId(userIdParam);
 
     res.json({ response: bookmarks });
   } catch (error) {
@@ -27,7 +23,18 @@ router.get("/users/:userId/bookmarks", async (req, res, next) => {
   }
 });
 
-// Get a specific bookmark
+// Create a new bookmark
+router.post("/", async (req, res, next) => {
+  try {
+    const bookmarkData = req.body;
+    const newBookmark = await bookmarkService.createBookmark(bookmarkData);
+    res.status(201).json({ response: newBookmark });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Get a specific bookmark (must be after more specific routes)
 router.get("/:id", async (req, res, next) => {
   try {
     const bookmarkId = parseInt(req.params.id, 10);
@@ -44,19 +51,15 @@ router.get("/:id", async (req, res, next) => {
 });
 
 // Create a new bookmark
-router.post(
-  "/",
-  validateRequest({ body: CreateBookmarkSchema }),
-  async (req, res, next) => {
-    try {
-      const bookmarkData = req.body;
-      const newBookmark = await bookmarkService.createBookmark(bookmarkData);
-      res.status(201).json({ response: newBookmark });
-    } catch (error) {
-      next(error);
-    }
+router.post("/", async (req, res, next) => {
+  try {
+    const bookmarkData = req.body;
+    const newBookmark = await bookmarkService.createBookmark(bookmarkData);
+    res.status(201).json({ response: newBookmark });
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 // Update a bookmark
 router.put(

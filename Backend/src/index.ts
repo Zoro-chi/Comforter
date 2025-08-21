@@ -15,6 +15,7 @@ import bibleRouter from "./routes/bibleRoute";
 import aiRouter from "./routes/aiRoute";
 import websocketRouter, { setWebSocketService } from "./routes/websocketRoute";
 import conversationRouter from "./routes/conversationRoute";
+import bookmarkRouter from "./routes/bookmarkRoute";
 import testRouter from "./routes/test";
 
 import {
@@ -60,6 +61,7 @@ app.use("/api/bible", bibleRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/websocket", websocketRouter);
 app.use("/api/conversations", conversationRouter);
+app.use("/api/bookmarks", bookmarkRouter);
 
 // Define a simple route
 app.get("/", (req: Request, res: Response) => {
