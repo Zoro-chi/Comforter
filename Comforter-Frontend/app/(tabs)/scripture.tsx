@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/useToast";
 import {
   usePreferredTranslation,
   getTranslationDisplayName,
+  useFontSize,
 } from "@/hooks/useUserPreferences";
 import { bookmarkService } from "@/services/bookmarkService";
 import { useBooks, useChapters, useVerses } from "@/hooks/useBibleQueries";
@@ -27,9 +28,12 @@ import * as Linking from "expo-linking";
 import { findNodeHandle, UIManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+import NetInfo from "@react-native-community/netinfo";
+import { userDataSyncService } from "@/services/userDataSyncService";
 
 const LAST_READ_KEY = "scripture_last_read";
+const LOCAL_HIGHLIGHTS_KEY = "scripture_local_highlights";
 
 export default function ScriptureScreen() {
   const { colors } = useTheme();
@@ -39,6 +43,7 @@ export default function ScriptureScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const preferredTranslation = usePreferredTranslation();
+  const { fontSize, fontSizeValue } = useFontSize();
   const [bookModalVisible, setBookModalVisible] = useState(false);
   const [bookSort, setBookSort] = useState<BookSort>("traditional");
   const {
@@ -66,6 +71,7 @@ export default function ScriptureScreen() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [showHighlightModal, setShowHighlightModal] = useState(false);
   const [showSaveHighlightModal, setShowSaveHighlightModal] = useState(false);
+  const [showFontSizeModal, setShowFontSizeModal] = useState(false);
   const [selectedHighlightColor, setSelectedHighlightColor] =
     useState<string>("#FFFF00"); // Default yellow
 
@@ -88,6 +94,14 @@ export default function ScriptureScreen() {
     { name: "Pink", value: "#FFB6C1" },
     { name: "Orange", value: "#FFA500" },
     { name: "Purple", value: "#DDA0DD" },
+  ];
+
+  // Font size options
+  const fontSizeOptions = [
+    { name: "Small", value: "small", size: 15 },
+    { name: "Medium", value: "medium", size: 17 },
+    { name: "Large", value: "large", size: 19 },
+    { name: "Extra Large", value: "xlarge", size: 21 },
   ];
 
   // Load last read position on mount
@@ -253,10 +267,124 @@ export default function ScriptureScreen() {
     queryClient,
   ]);
 
-  // Clear highlights when book or chapter changes
+  // Fetch bookmarks to load saved highlights
+  const { data: bookmarks = [] } = useQuery({
+    queryKey: ["bookmarks"],
+    queryFn: () => bookmarkService.getUserBookmarks(),
+  });
+
+  // Clear highlights when book or chapter changes, then load highlights for this chapter
   React.useEffect(() => {
     setHighlightedVerses({});
-  }, [selectedBook, selectedChapter]);
+
+    // Load highlights from bookmarks and local storage for this chapter
+    const loadHighlights = async () => {
+      const currentReference = `${selectedBook} ${selectedChapter}`;
+      const newHighlights: Record<number, string> = {};
+
+      // Load highlights from bookmarks
+      bookmarks.forEach((bookmark) => {
+        // Check if this bookmark is a highlight for the current chapter
+        if (
+          bookmark.category === "highlight" &&
+          bookmark.reference &&
+          bookmark.tags?.includes("highlight")
+        ) {
+          // Parse the reference to see if it matches current chapter
+          const refMatch = bookmark.reference.match(
+            /^(.+)\s+(\d+):([\d,\-\s]+)$/
+          );
+          if (refMatch) {
+            const bookName = refMatch[1].trim();
+            const chapterNum = Number(refMatch[2]);
+            const versesStr = refMatch[3].trim().replace(/\s+/g, "");
+
+            // Check if this highlight is for the current book and chapter
+            if (bookName === selectedBook && chapterNum === selectedChapter) {
+              // Find the color from tags (look for color names in lowercase)
+              const colorTag = bookmark.tags?.find((tag) =>
+                [
+                  "yellow",
+                  "green",
+                  "blue",
+                  "pink",
+                  "orange",
+                  "purple",
+                ].includes(tag.toLowerCase())
+              );
+
+              // Map color names to hex values
+              const colorMap: Record<string, string> = {
+                yellow: "#FFFF00",
+                green: "#90EE90",
+                blue: "#87CEEB",
+                pink: "#FFB6C1",
+                orange: "#FFA500",
+                purple: "#DDA0DD",
+              };
+
+              const color = colorTag
+                ? colorMap[colorTag.toLowerCase()]
+                : "#FFFF00";
+
+              // Parse verses from the reference
+              const verses: number[] = [];
+              versesStr.split(",").forEach((part) => {
+                const p = part.trim();
+                if (!p) return;
+                if (p.includes("-")) {
+                  const [start, end] = p.split("-").map((s) => Number(s));
+                  if (
+                    !Number.isNaN(start) &&
+                    !Number.isNaN(end) &&
+                    end >= start
+                  ) {
+                    for (let i = start; i <= end; i++) verses.push(i);
+                  }
+                } else {
+                  const n = Number(p);
+                  if (!Number.isNaN(n)) verses.push(n);
+                }
+              });
+
+              // Apply highlight color to these verses
+              verses.forEach((verseNum) => {
+                newHighlights[verseNum] = color;
+              });
+            }
+          }
+        }
+      });
+
+      // Load local highlights (not saved to bookmarks)
+      try {
+        const localHighlightsStr = await AsyncStorage.getItem(
+          LOCAL_HIGHLIGHTS_KEY
+        );
+        if (localHighlightsStr) {
+          const localHighlights: Record<
+            string,
+            Record<number, string>
+          > = JSON.parse(localHighlightsStr);
+          const chapterKey = `${selectedBook}:${selectedChapter}`;
+          if (localHighlights[chapterKey]) {
+            // Merge local highlights with bookmark highlights
+            Object.entries(localHighlights[chapterKey]).forEach(
+              ([verseNum, color]) => {
+                newHighlights[Number(verseNum)] = color;
+              }
+            );
+          }
+        }
+      } catch (e) {
+        // ignore storage errors
+      }
+
+      setHighlightedVerses(newHighlights);
+    };
+
+    loadHighlights();
+  }, [selectedBook, selectedChapter, bookmarks]);
 
   // Debug: Log preferred translation changes
   React.useEffect(() => {
@@ -400,6 +528,178 @@ export default function ScriptureScreen() {
     fetchCommentary,
     closeCommentaryModal,
   } = useCommentary();
+
+  // Helper functions for local highlights storage
+  const saveLocalHighlight = async (verseNum: number, color: string) => {
+    try {
+      const localHighlightsStr = await AsyncStorage.getItem(
+        LOCAL_HIGHLIGHTS_KEY
+      );
+      const localHighlights: Record<
+        string,
+        Record<number, string>
+      > = localHighlightsStr ? JSON.parse(localHighlightsStr) : {};
+
+      const chapterKey = `${selectedBook}:${selectedChapter}`;
+      if (!localHighlights[chapterKey]) {
+        localHighlights[chapterKey] = {};
+      }
+
+      localHighlights[chapterKey][verseNum] = color;
+      await AsyncStorage.setItem(
+        LOCAL_HIGHLIGHTS_KEY,
+        JSON.stringify(localHighlights)
+      );
+    } catch (e) {
+      console.error("Error saving local highlight:", e);
+    }
+  };
+
+  const removeLocalHighlight = async (verseNum: number) => {
+    try {
+      const localHighlightsStr = await AsyncStorage.getItem(
+        LOCAL_HIGHLIGHTS_KEY
+      );
+      if (!localHighlightsStr) return;
+
+      const localHighlights: Record<
+        string,
+        Record<number, string>
+      > = JSON.parse(localHighlightsStr);
+      const chapterKey = `${selectedBook}:${selectedChapter}`;
+
+      if (
+        localHighlights[chapterKey] &&
+        localHighlights[chapterKey][verseNum]
+      ) {
+        delete localHighlights[chapterKey][verseNum];
+
+        // Clean up empty chapter entries
+        if (Object.keys(localHighlights[chapterKey]).length === 0) {
+          delete localHighlights[chapterKey];
+        }
+
+        await AsyncStorage.setItem(
+          LOCAL_HIGHLIGHTS_KEY,
+          JSON.stringify(localHighlights)
+        );
+      }
+    } catch (e) {
+      console.error("Error removing local highlight:", e);
+    }
+  };
+
+  /**
+   * Sync local highlights to backend bookmarks when connectivity is available.
+   * Converts each chapter entry in LOCAL_HIGHLIGHTS_KEY into a single bookmark
+   * payload (one bookmark per chapter key), then removes synced entries.
+   */
+  const syncLocalHighlightsIfAny = async () => {
+    try {
+      const raw = await AsyncStorage.getItem(LOCAL_HIGHLIGHTS_KEY);
+      if (!raw) return;
+
+      const local: Record<string, Record<number, string>> = JSON.parse(raw);
+      const chapterKeys = Object.keys(local);
+      if (chapterKeys.length === 0) return;
+
+      for (const chapterKey of chapterKeys) {
+        const verseMap = local[chapterKey]; // { verseNum: color }
+        const [bookName, chapterStr] = chapterKey.split(":");
+        const chapterNum = Number(chapterStr) || 0;
+
+        const verseNums = Object.keys(verseMap)
+          .map((n) => Number(n))
+          .filter((n) => !Number.isNaN(n))
+          .sort((a, b) => a - b);
+
+        if (verseNums.length === 0) {
+          // nothing to sync for this chapter
+          delete local[chapterKey];
+          continue;
+        }
+
+        // Build a reference like "Genesis 1:2,3,5"
+        const reference = `${bookName} ${chapterNum}:${verseNums.join(",")}`;
+
+        // Try to assemble some content. If the currently loaded chapter matches,
+        // include verse text; otherwise fallback to verse numbers only.
+        let content = verseNums.map((n) => `${n}.`).join(" ");
+        if (bookName === selectedBook && chapterNum === selectedChapter) {
+          const selectedVersesData = verses.filter((v) =>
+            verseNums.includes(v.num)
+          );
+          if (selectedVersesData.length) {
+            content = selectedVersesData
+              .map((v) => `${v.num}. ${v.text}`)
+              .join(" ");
+          }
+        }
+
+        // Use first verse color as tag if available
+        const firstColor = verseMap[verseNums[0]] ?? "#FFFF00";
+
+        try {
+          await bookmarkService.createBookmark({
+            title: reference,
+            content,
+            reference,
+            category: "highlight",
+            tags: ["highlight", firstColor.toLowerCase()],
+          });
+
+          // Remove synced entry
+          delete local[chapterKey];
+        } catch (err) {
+          console.error(
+            "syncLocalHighlights: failed to create bookmark for",
+            chapterKey,
+            err
+          );
+          // if create fails, keep local entry for retry later
+        }
+      }
+
+      // Persist remaining local entries (those that failed or none left)
+      await AsyncStorage.setItem(LOCAL_HIGHLIGHTS_KEY, JSON.stringify(local));
+
+      // Refresh bookmarks cache if any were synced
+      queryClient.invalidateQueries({ queryKey: ["bookmarks"] });
+
+      // update simple sync metadata
+      try {
+        await AsyncStorage.setItem(
+          "sync_lastBackendSyncTime",
+          new Date().toISOString()
+        );
+      } catch {}
+    } catch (e) {
+      console.error("Error syncing local highlights:", e);
+    }
+  };
+
+  // Listen for connectivity changes and attempt sync when we become online
+  React.useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener((state: any) => {
+      if (state.isConnected) {
+        // attempt sync when we regain connectivity
+        syncLocalHighlightsIfAny().catch((e) =>
+          console.error("syncLocalHighlightsIfAny error:", e)
+        );
+      }
+    });
+
+    // also try a sync on mount if currently online
+    NetInfo.fetch().then((s: any) => {
+      if (s.isConnected) {
+        syncLocalHighlightsIfAny().catch((e) =>
+          console.error("syncLocalHighlightsIfAny error:", e)
+        );
+      }
+    });
+
+    return () => unsubscribe();
+  }, [selectedBook, selectedChapter, verses, queryClient]);
 
   const scrollRef = useRef<ScrollView | null>(null);
   const verseRefs = useRef<Record<number, any>>({});
@@ -588,10 +888,31 @@ export default function ScriptureScreen() {
     setPendingHighlightSave(null);
   };
 
-  const discardHighlightSave = () => {
+  const discardHighlightSave = async () => {
+    // Save the current highlights locally since user chose not to bookmark them
+    if (pendingHighlightSave) {
+      for (const verseNum of pendingHighlightSave.verses) {
+        await saveLocalHighlight(verseNum, pendingHighlightSave.color);
+      }
+    }
+
     setShowSaveHighlightModal(false);
     setPendingHighlightSave(null);
-    // Keep the visual highlighting even if not saved
+    // Keep the visual highlighting - it's now persisted locally
+  };
+
+  // Font size functions
+  const handleFontSizeChange = async (newFontSize: string) => {
+    try {
+      await userDataSyncService.saveUserPreferences({
+        fontSize: newFontSize,
+      });
+      toast.success(`Font size changed to ${newFontSize}`);
+      setShowFontSizeModal(false);
+    } catch (error) {
+      console.error("Error saving font size:", error);
+      toast.error("Failed to save font size");
+    }
   };
 
   return (
@@ -621,17 +942,21 @@ export default function ScriptureScreen() {
           )}
         </View>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerIcon}>
+          <TouchableOpacity
+            style={styles.headerIcon}
+            onPress={() => setShowFontSizeModal(true)}
+          >
             <MaterialIcons name="format-size" size={22} color={colors.text} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIcon}>
+          <TouchableOpacity
+            style={styles.headerIcon}
+            onPress={() => router.push("../bookmarks")}
+          >
             <Ionicons name="bookmark-outline" size={22} color={colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIcon}>
-            <Ionicons name="ellipsis-vertical" size={22} color={colors.text} />
           </TouchableOpacity>
         </View>
       </View>
+
       {/* Chapter Nav */}
       <View style={styles.chapterNavRow}>
         {/* Previous Chapter Button - invisible if on first chapter */}
@@ -737,89 +1062,8 @@ export default function ScriptureScreen() {
           </Text>
         </TouchableOpacity>
       </View>
-      {/* Scripture Content */}
-      <ScrollView
-        ref={scrollRef}
-        style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 24 }}
-      >
-        <Text style={[styles.chapterTitle, { color: colors.text }]}>
-          {" "}
-          {selectedBook} {selectedChapter}{" "}
-        </Text>
-        <Text style={[styles.sectionSubtitle, { color: colors.secondary }]}>
-          {getTranslationDisplayName(preferredTranslation)}
-        </Text>
-        {error && (
-          <Text style={{ color: "red", textAlign: "center", marginBottom: 12 }}>
-            {error}
-          </Text>
-        )}
-        {loadingVerses ? (
-          <Text style={{ color: colors.secondary, textAlign: "center" }}>
-            Loading verses...
-          </Text>
-        ) : (
-          verses.map((v: any) => {
-            const isSelected = selectedVerses.includes(v.num);
-            return (
-              <TouchableOpacity
-                ref={(el) => {
-                  verseRefs.current[v.num] = el;
-                  return;
-                }}
-                key={v.num}
-                activeOpacity={0.8}
-                onPress={() => {
-                  // toggle selection for multi-select and track last-selected
-                  setSelectedVerses((prev) => {
-                    if (prev.includes(v.num)) {
-                      const next = prev.filter((n) => n !== v.num);
-                      // if we removed the lastSelectedVerse, update it to the last item in next
-                      if (lastSelectedVerse === v.num) {
-                        setLastSelectedVerse(
-                          next.length ? next[next.length - 1] : null
-                        );
-                      }
-                      return next;
-                    }
-                    // selecting: append and mark as last selected
-                    setLastSelectedVerse(v.num);
-                    return [...prev, v.num];
-                  });
-                }}
-                style={
-                  isSelected
-                    ? [
-                        styles.verseHighlight,
-                        {
-                          borderColor: colors.primary,
-                          backgroundColor: colors.surface + "22",
-                        },
-                      ]
-                    : highlightedVerses[v.num]
-                    ? [
-                        styles.verseHighlight,
-                        {
-                          backgroundColor: highlightedVerses[v.num] + "40", // 25% opacity
-                          borderColor: highlightedVerses[v.num],
-                          borderWidth: 1,
-                        },
-                      ]
-                    : undefined
-                }
-              >
-                <Text style={[styles.verse, { color: colors.text }]}>
-                  <Text style={styles.verseNum}>{v.num} </Text>
-                  {v.text}
-                </Text>
-                {/* per-verse inline actions removed in favor of bottom-bar actions */}
-              </TouchableOpacity>
-            );
-          })
-        )}
-      </ScrollView>
-      {/* Bottom Actions */}
+
+      {/* Bottom Actions (moved below bible version) */}
       <View
         style={[
           styles.bottomBar,
@@ -832,15 +1076,12 @@ export default function ScriptureScreen() {
             Highlight
           </Text>
         </TouchableOpacity>
-        {/* Note action removed - use dedicated notes UI elsewhere */}
         <TouchableOpacity style={styles.bottomAction} onPress={handleShare}>
           <Ionicons name="share-outline" size={22} color={colors.primary} />
           <Text style={[styles.bottomActionText, { color: colors.primary }]}>
             Share
           </Text>
         </TouchableOpacity>
-
-        {/* Save Selected Verses (multi-select) */}
         <TouchableOpacity
           style={styles.bottomAction}
           onPress={async () => {
@@ -927,7 +1168,6 @@ export default function ScriptureScreen() {
             Bookmark
           </Text>
         </TouchableOpacity>
-        {/* Commentary for selected verses */}
         <TouchableOpacity
           style={styles.bottomAction}
           onPress={() => {
@@ -956,13 +1196,113 @@ export default function ScriptureScreen() {
             Explain
           </Text>
         </TouchableOpacity>
-        {/* <TouchableOpacity style={styles.bottomAction}>
-          <MaterialIcons name="menu-book" size={22} color={colors.primary} />
-          <Text style={[styles.bottomActionText, { color: colors.primary }]}>
-            Books
-          </Text>
-        </TouchableOpacity> */}
       </View>
+
+      {/* Scripture Content */}
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 24 }}
+      >
+        <Text style={[styles.chapterTitle, { color: colors.text }]}>
+          {" "}
+          {selectedBook} {selectedChapter}{" "}
+        </Text>
+        <Text style={[styles.sectionSubtitle, { color: colors.secondary }]}>
+          {getTranslationDisplayName(preferredTranslation)}
+        </Text>
+        {error && (
+          <Text style={{ color: "red", textAlign: "center", marginBottom: 12 }}>
+            {error}
+          </Text>
+        )}
+        {loadingVerses ? (
+          <Text style={{ color: colors.secondary, textAlign: "center" }}>
+            Loading verses...
+          </Text>
+        ) : (
+          verses.map((v: any) => {
+            const isSelected = selectedVerses.includes(v.num);
+            return (
+              <TouchableOpacity
+                ref={(el) => {
+                  verseRefs.current[v.num] = el;
+                  return;
+                }}
+                key={v.num}
+                activeOpacity={0.8}
+                onPress={() => {
+                  // If verse is currently selected -> deselect
+                  if (selectedVerses.includes(v.num)) {
+                    const next = selectedVerses.filter((n) => n !== v.num);
+                    setSelectedVerses(next);
+                    if (lastSelectedVerse === v.num) {
+                      setLastSelectedVerse(
+                        next.length ? next[next.length - 1] : null
+                      );
+                    }
+                    return;
+                  }
+
+                  // If verse is highlighted but not selected -> remove highlight (toggle off)
+                  if (highlightedVerses[v.num]) {
+                    const nextHighlights = { ...highlightedVerses };
+                    delete nextHighlights[v.num];
+                    setHighlightedVerses(nextHighlights);
+
+                    // Remove from local storage as well
+                    removeLocalHighlight(v.num);
+
+                    // keep selection as-is
+                    return;
+                  }
+
+                  // Otherwise select verse (append) and mark as last selected
+                  setSelectedVerses((prev) => {
+                    setLastSelectedVerse(v.num);
+                    return [...prev, v.num];
+                  });
+                }}
+                style={
+                  isSelected
+                    ? [
+                        styles.verseHighlight,
+                        {
+                          borderColor: colors.primary,
+                          backgroundColor: colors.surface + "22",
+                        },
+                      ]
+                    : highlightedVerses[v.num]
+                    ? [
+                        styles.verseHighlight,
+                        {
+                          backgroundColor: highlightedVerses[v.num] + "40", // 25% opacity
+                          borderColor: highlightedVerses[v.num],
+                          borderWidth: 1,
+                        },
+                      ]
+                    : undefined
+                }
+              >
+                <Text
+                  style={[
+                    styles.verse,
+                    {
+                      color: colors.text,
+                      fontSize: fontSizeValue,
+                      lineHeight: fontSizeValue * 1.65, // Dynamic line height based on font size
+                    },
+                  ]}
+                >
+                  <Text style={styles.verseNum}>{v.num} </Text>
+                  {v.text}
+                </Text>
+                {/* per-verse inline actions removed in favor of bottom-bar actions */}
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </ScrollView>
       <BookModal
         visible={bookModalVisible}
         onClose={() => setBookModalVisible(false)}
@@ -1188,6 +1528,89 @@ export default function ScriptureScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Font Size Modal */}
+      <Modal
+        visible={showFontSizeModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowFontSizeModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Font Size
+            </Text>
+            <Text style={[styles.modalMessage, { color: colors.secondary }]}>
+              Choose your preferred text size for reading
+            </Text>
+            <View style={styles.fontSizeOptions}>
+              {fontSizeOptions.map((option) => (
+                <TouchableOpacity
+                  key={option.value}
+                  style={[
+                    styles.fontSizeOption,
+                    {
+                      backgroundColor: colors.background,
+                      borderColor:
+                        fontSize === option.value
+                          ? colors.primary
+                          : colors.border,
+                      borderWidth: fontSize === option.value ? 2 : 1,
+                    },
+                  ]}
+                  onPress={() => handleFontSizeChange(option.value)}
+                >
+                  <Text
+                    style={[
+                      styles.fontSizeOptionText,
+                      {
+                        color:
+                          fontSize === option.value
+                            ? colors.primary
+                            : colors.text,
+                        fontSize: option.size,
+                        fontWeight: fontSize === option.value ? "600" : "400",
+                      },
+                    ]}
+                  >
+                    {fontSize === option.value
+                      ? `✓ ${option.name}`
+                      : option.name}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.fontSizePreview,
+                      {
+                        color: colors.secondary,
+                        fontSize: option.size,
+                      },
+                    ]}
+                  >
+                    Sample Text
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.cancelButton,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => setShowFontSizeModal(false)}
+            >
+              <Text style={[styles.cancelButtonText, { color: colors.text }]}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1393,6 +1816,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "500",
     color: "#666",
+  },
+  fontSizeOptions: {
+    flexDirection: "column",
+    gap: 12,
+    marginBottom: 20,
+  },
+  fontSizeOption: {
+    padding: 16,
+    backgroundColor: "#f8f9fa",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#e9ecef",
+    alignItems: "center",
+  },
+  fontSizeOptionText: {
+    fontSize: 16,
+    fontWeight: "500",
+    marginBottom: 4,
+  },
+  fontSizePreview: {
+    opacity: 0.7,
   },
   headerButton: {
     padding: 8,

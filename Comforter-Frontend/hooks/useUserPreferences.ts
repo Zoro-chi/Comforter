@@ -1,6 +1,9 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { loadAnonymousPreferences } from "@/services/anonymousService";
-import { userDataSyncService } from "@/services/userDataSyncService";
+import {
+  userDataSyncService,
+  preferenceEventEmitter,
+} from "@/services/userDataSyncService";
 import { useEffect, useState } from "react";
 
 export interface UserPreferences {
@@ -53,55 +56,67 @@ export function useUserPreferences() {
   const { user } = useAuth();
   const [preferences, setPreferences] = useState<UserPreferences | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  const loadPreferences = async () => {
+    try {
+      setIsLoading(true);
+
+      // Try to load comprehensive data from sync service first
+      try {
+        const comprehensiveData = await userDataSyncService.loadAllLocalData();
+        const combinedPreferences: UserPreferences = {
+          userProfile: comprehensiveData.profile,
+          spiritualPreferences: comprehensiveData.spiritualPreferences,
+          userPreferences: comprehensiveData.userPreferences,
+        };
+        setPreferences(combinedPreferences);
+        console.log(
+          "useUserPreferences: Loaded comprehensive data successfully"
+        );
+        return;
+      } catch (syncError) {
+        console.warn(
+          "useUserPreferences: Failed to load comprehensive data, falling back",
+          syncError
+        );
+      }
+
+      // Fallback to existing logic
+      if (user?.preferences) {
+        // Use authenticated user preferences
+        setPreferences(user.preferences as UserPreferences);
+      } else {
+        // Try to load anonymous preferences
+        const anonPrefs = await loadAnonymousPreferences();
+        setPreferences(anonPrefs || null);
+      }
+    } catch (error) {
+      console.warn(
+        "useUserPreferences: Failed to load user preferences:",
+        error
+      );
+      setPreferences(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        setIsLoading(true);
-
-        // Try to load comprehensive data from sync service first
-        try {
-          const comprehensiveData =
-            await userDataSyncService.loadAllLocalData();
-          const combinedPreferences: UserPreferences = {
-            userProfile: comprehensiveData.profile,
-            spiritualPreferences: comprehensiveData.spiritualPreferences,
-            userPreferences: comprehensiveData.userPreferences,
-          };
-          setPreferences(combinedPreferences);
-          console.log(
-            "useUserPreferences: Loaded comprehensive data successfully"
-          );
-          return;
-        } catch (syncError) {
-          console.warn(
-            "useUserPreferences: Failed to load comprehensive data, falling back",
-            syncError
-          );
-        }
-
-        // Fallback to existing logic
-        if (user?.preferences) {
-          // Use authenticated user preferences
-          setPreferences(user.preferences as UserPreferences);
-        } else {
-          // Try to load anonymous preferences
-          const anonPrefs = await loadAnonymousPreferences();
-          setPreferences(anonPrefs || null);
-        }
-      } catch (error) {
-        console.warn(
-          "useUserPreferences: Failed to load user preferences:",
-          error
-        );
-        setPreferences(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
     loadPreferences();
-  }, [user]);
+  }, [user, refreshTrigger]);
+
+  // Subscribe to preference change events
+  useEffect(() => {
+    const unsubscribe = preferenceEventEmitter.subscribe(() => {
+      console.log(
+        "useUserPreferences: Preference change detected, refreshing..."
+      );
+      setRefreshTrigger((prev) => prev + 1);
+    });
+
+    return unsubscribe;
+  }, []);
 
   return {
     preferences,
@@ -143,6 +158,32 @@ export function useSpiritualPreferences() {
 
   return {
     spiritualPreferences: preferences?.spiritualPreferences || {},
+    isLoading,
+  };
+}
+
+/**
+ * Hook to get and set the user's preferred font size
+ */
+export function useFontSize() {
+  const { preferences, isLoading } = useUserPreferences();
+
+  // Default font size is 'medium'
+  const fontSize = preferences?.userPreferences?.fontSize || "medium";
+
+  // Font size mapping
+  const fontSizeMap: Record<string, number> = {
+    small: 15,
+    medium: 17,
+    large: 19,
+    xlarge: 21,
+  };
+
+  const fontSizeValue = fontSizeMap[fontSize] || fontSizeMap.medium;
+
+  return {
+    fontSize,
+    fontSizeValue,
     isLoading,
   };
 }

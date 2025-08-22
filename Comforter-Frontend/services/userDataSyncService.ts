@@ -3,6 +3,27 @@ import { auth } from "@/config/firebase";
 import { authApiService } from "./authApiService";
 import { userService } from "./userService";
 
+// Simple event emitter for preference updates
+class PreferenceEventEmitter {
+  private listeners: (() => void)[] = [];
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      const index = this.listeners.indexOf(listener);
+      if (index > -1) {
+        this.listeners.splice(index, 1);
+      }
+    };
+  }
+
+  emit() {
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+export const preferenceEventEmitter = new PreferenceEventEmitter();
+
 // Storage keys for different data types
 const STORAGE_KEYS = {
   USER_PROFILE: "userProfile",
@@ -113,6 +134,9 @@ class UserDataSyncService {
       // Attempt backend sync if authenticated
       await this.attemptBackendSync();
 
+      // Emit preference change event
+      preferenceEventEmitter.emit();
+
       console.log("UserDataSyncService: User profile saved successfully");
     } catch (error) {
       console.error("UserDataSyncService: Failed to save user profile", error);
@@ -147,6 +171,9 @@ class UserDataSyncService {
 
       // Attempt backend sync if authenticated
       await this.attemptBackendSync();
+
+      // Emit preference change event
+      preferenceEventEmitter.emit();
 
       console.log(
         "UserDataSyncService: Spiritual preferences saved successfully"
@@ -184,6 +211,9 @@ class UserDataSyncService {
 
       // Attempt backend sync if authenticated
       await this.attemptBackendSync();
+
+      // Emit preference change event
+      preferenceEventEmitter.emit();
 
       console.log("UserDataSyncService: User preferences saved successfully");
     } catch (error) {
