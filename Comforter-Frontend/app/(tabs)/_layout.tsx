@@ -59,6 +59,15 @@ export default function TabLayout() {
           ),
         }}
       />
+      {/* <Tabs.Screen
+        name="prayers"
+        options={{
+          title: "Prayers",
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="hands-pray" size={24} color={color} />
+          ),
+        }}
+      /> */}
       <Tabs.Screen
         name="discover"
         options={{

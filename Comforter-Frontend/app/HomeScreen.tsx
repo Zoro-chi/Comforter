@@ -127,8 +127,8 @@ export default function HomeScreen() {
             activeOpacity={0.85}
             onPress={() => router.push("/prayers")}
           >
-            <FontAwesome5
-              name="praying-hands"
+            <MaterialCommunityIcons
+              name="hands-pray"
               size={32}
               color={primary}
               style={styles.cardIcon}

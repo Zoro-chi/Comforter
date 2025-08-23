@@ -555,7 +555,13 @@ export default function BookmarksScreen() {
   if (isLoading) {
     return (
       <View style={styles.container}>
-        <Stack.Screen options={{ title: "Bookmarks" }} />
+        <Stack.Screen
+          options={{
+            title: "Bookmarks",
+            headerShown: true,
+            headerBackTitle: "Back",
+          }}
+        />
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>Loading bookmarks...</Text>
         </View>
@@ -565,7 +571,13 @@ export default function BookmarksScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: "Bookmarks" }} />
+      <Stack.Screen
+        options={{
+          title: "Bookmarks",
+          headerShown: true,
+          headerBackTitle: "Back",
+        }}
+      />
 
       {/* Search and Filter Section */}
       <View style={styles.searchContainer}>

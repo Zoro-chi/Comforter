@@ -30,9 +30,11 @@ interface DevotionalRequest {
 }
 
 interface PrayerRequest {
-  prayerType: string; // thanksgiving, petition, intercession, etc.
-  topic?: string;
-  verses?: string[];
+  prompt: string;
+  tone?: string; // reverent, conversational, liturgical
+  length?: string; // short, medium, long
+  use_name?: boolean;
+  user_id?: string;
 }
 
 interface CommentaryRequest {
@@ -284,20 +286,48 @@ class AIService {
   async generatePrayer(request: PrayerRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
 
+    // Add user_id from auth if not provided
+    const stored = await AsyncStorage.getItem("user");
+    const storedUser = stored ? JSON.parse(stored) : null;
+    const userId = request.user_id || storedUser?.id || storedUser?.firebaseUid;
+
+    const requestWithUserId = {
+      ...request,
+      user_id: userId ? String(userId) : undefined,
+    };
+
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/prayers/generate`,
       {
         method: "POST",
-        body: JSON.stringify(request),
+        body: JSON.stringify(requestWithUserId),
       }
     );
 
     if (!response.ok) {
-      throw new Error("Failed to generate prayer");
+      // Try to include backend error details for better user-facing messages
+      let errText = `Failed to generate prayer: ${response.status}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          // If it's JSON with message, prefer that
+          try {
+            const j = JSON.parse(text);
+            const bodyMsg = j?.message || j?.error || j?.detail || null;
+            if (bodyMsg) errText += ` - ${bodyMsg}`;
+            else errText += ` - ${text}`;
+          } catch (e) {
+            errText += ` - ${text}`;
+          }
+        }
+      } catch (e) {
+        // ignore
+      }
+      throw new Error(errText);
     }
 
     const data = await response.json();
-    return data.response;
+    return data;
   }
 
   /**

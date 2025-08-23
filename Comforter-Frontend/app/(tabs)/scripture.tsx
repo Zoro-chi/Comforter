@@ -96,6 +96,21 @@ export default function ScriptureScreen() {
     { name: "Purple", value: "#DDA0DD" },
   ];
 
+  // Convert a hex color (e.g. "#90EE90") to a normalized color name used for tags
+  const hexToColorName = (hex?: string): string | null => {
+    if (!hex) return null;
+    const h = hex.trim().toLowerCase();
+    const map: Record<string, string> = {
+      "#ffff00": "yellow",
+      "#90ee90": "green",
+      "#87ceeb": "blue",
+      "#ffb6c1": "pink",
+      "#ffa500": "orange",
+      "#dda0dd": "purple",
+    };
+    return map[h] ?? null;
+  };
+
   // Font size options
   const fontSizeOptions = [
     { name: "Small", value: "small", size: 15 },
@@ -275,12 +290,21 @@ export default function ScriptureScreen() {
 
   // Clear highlights when book or chapter changes, then load highlights for this chapter
   React.useEffect(() => {
+    // Don't clear highlights immediately - wait for bookmarks to load
+    if (bookmarks.length === 0) {
+      // If bookmarks haven't loaded yet, keep existing highlights
+      return;
+    }
+
     setHighlightedVerses({});
 
     // Load highlights from bookmarks and local storage for this chapter
     const loadHighlights = async () => {
       const currentReference = `${selectedBook} ${selectedChapter}`;
       const newHighlights: Record<number, string> = {};
+
+      console.log(`[Highlights] Loading highlights for ${currentReference}`);
+      console.log(`[Highlights] Available bookmarks:`, bookmarks.length);
 
       // Load highlights from bookmarks
       bookmarks.forEach((bookmark) => {
@@ -290,6 +314,12 @@ export default function ScriptureScreen() {
           bookmark.reference &&
           bookmark.tags?.includes("highlight")
         ) {
+          console.log(
+            `[Highlights] Processing bookmark:`,
+            bookmark.reference,
+            bookmark.tags
+          );
+
           // Parse the reference to see if it matches current chapter
           const refMatch = bookmark.reference.match(
             /^(.+)\s+(\d+):([\d,\-\s]+)$/
@@ -298,6 +328,10 @@ export default function ScriptureScreen() {
             const bookName = refMatch[1].trim();
             const chapterNum = Number(refMatch[2]);
             const versesStr = refMatch[3].trim().replace(/\s+/g, "");
+
+            console.log(
+              `[Highlights] Parsed: ${bookName} ${chapterNum} vs ${selectedBook} ${selectedChapter}`
+            );
 
             // Check if this highlight is for the current book and chapter
             if (bookName === selectedBook && chapterNum === selectedChapter) {
@@ -313,6 +347,8 @@ export default function ScriptureScreen() {
                 ].includes(tag.toLowerCase())
               );
 
+              console.log(`[Highlights] Found color tag:`, colorTag);
+
               // Map color names to hex values
               const colorMap: Record<string, string> = {
                 yellow: "#FFFF00",
@@ -326,6 +362,8 @@ export default function ScriptureScreen() {
               const color = colorTag
                 ? colorMap[colorTag.toLowerCase()]
                 : "#FFFF00";
+
+              console.log(`[Highlights] Using color:`, color);
 
               // Parse verses from the reference
               const verses: number[] = [];
@@ -346,6 +384,8 @@ export default function ScriptureScreen() {
                   if (!Number.isNaN(n)) verses.push(n);
                 }
               });
+
+              console.log(`[Highlights] Applying to verses:`, verses);
 
               // Apply highlight color to these verses
               verses.forEach((verseNum) => {
@@ -368,6 +408,10 @@ export default function ScriptureScreen() {
           > = JSON.parse(localHighlightsStr);
           const chapterKey = `${selectedBook}:${selectedChapter}`;
           if (localHighlights[chapterKey]) {
+            console.log(
+              `[Highlights] Loading local highlights for ${chapterKey}:`,
+              localHighlights[chapterKey]
+            );
             // Merge local highlights with bookmark highlights
             Object.entries(localHighlights[chapterKey]).forEach(
               ([verseNum, color]) => {
@@ -378,8 +422,10 @@ export default function ScriptureScreen() {
         }
       } catch (e) {
         // ignore storage errors
+        console.error(`[Highlights] Error loading local highlights:`, e);
       }
 
+      console.log(`[Highlights] Final highlights:`, newHighlights);
       setHighlightedVerses(newHighlights);
     };
 
@@ -603,6 +649,24 @@ export default function ScriptureScreen() {
       const chapterKeys = Object.keys(local);
       if (chapterKeys.length === 0) return;
 
+      // Check if we've already attempted sync recently to prevent duplicates
+      const lastSyncTime = await AsyncStorage.getItem("sync_lastAttemptTime");
+      const now = Date.now();
+      if (lastSyncTime && now - Number(lastSyncTime) < 60000) {
+        // 60 second cooldown (increased from 30)
+        console.log("Skipping sync - attempted recently");
+        return;
+      }
+
+      // Mark that we're attempting sync
+      await AsyncStorage.setItem("sync_lastAttemptTime", String(now));
+
+      // Load existing bookmarks once for the entire sync operation
+      const existingBookmarks = await bookmarkService.getUserBookmarks();
+      console.log(
+        `[Sync] Found ${existingBookmarks.length} existing bookmarks`
+      );
+
       for (const chapterKey of chapterKeys) {
         const verseMap = local[chapterKey]; // { verseNum: color }
         const [bookName, chapterStr] = chapterKey.split(":");
@@ -622,6 +686,22 @@ export default function ScriptureScreen() {
         // Build a reference like "Genesis 1:2,3,5"
         const reference = `${bookName} ${chapterNum}:${verseNums.join(",")}`;
 
+        // Check if a bookmark with this EXACT reference already exists
+        const duplicateExists = existingBookmarks.some(
+          (bookmark) =>
+            bookmark.reference === reference &&
+            bookmark.category === "highlight"
+        );
+
+        if (duplicateExists) {
+          console.log(
+            `[Sync] Bookmark with reference "${reference}" already exists, marking as synced`
+          );
+          // Remove from local storage since it's already synced
+          delete local[chapterKey];
+          continue;
+        }
+
         // Try to assemble some content. If the currently loaded chapter matches,
         // include verse text; otherwise fallback to verse numbers only.
         let content = verseNums.map((n) => `${n}.`).join(" ");
@@ -640,27 +720,31 @@ export default function ScriptureScreen() {
         const firstColor = verseMap[verseNums[0]] ?? "#FFFF00";
 
         try {
+          console.log(`[Sync] Creating bookmark for: ${reference}`);
+
           await bookmarkService.createBookmark({
             title: reference,
             content,
             reference,
             category: "highlight",
-            tags: ["highlight", firstColor.toLowerCase()],
+            tags: ["highlight", hexToColorName(firstColor) ?? "yellow"],
           });
 
-          // Remove synced entry
+          console.log(`[Sync] Successfully synced highlight: ${reference}`);
+
+          // Remove from local storage only after successful sync
           delete local[chapterKey];
         } catch (err) {
           console.error(
-            "syncLocalHighlights: failed to create bookmark for",
-            chapterKey,
+            `[Sync] Failed to create bookmark for ${chapterKey}:`,
             err
           );
           // if create fails, keep local entry for retry later
         }
       }
 
-      // Persist remaining local entries (those that failed or none left)
+      // Don't remove local highlights - keep them for persistence
+      // Persist the local entries (they remain for offline access)
       await AsyncStorage.setItem(LOCAL_HIGHLIGHTS_KEY, JSON.stringify(local));
 
       // Refresh bookmarks cache if any were synced
@@ -680,26 +764,40 @@ export default function ScriptureScreen() {
 
   // Listen for connectivity changes and attempt sync when we become online
   React.useEffect(() => {
+    let syncInProgress = false;
+
+    const performSync = async () => {
+      if (syncInProgress) {
+        console.log("Sync already in progress, skipping");
+        return;
+      }
+
+      syncInProgress = true;
+      try {
+        await syncLocalHighlightsIfAny();
+      } catch (e) {
+        console.error("syncLocalHighlightsIfAny error:", e);
+      } finally {
+        syncInProgress = false;
+      }
+    };
+
     const unsubscribe = NetInfo.addEventListener((state: any) => {
       if (state.isConnected) {
         // attempt sync when we regain connectivity
-        syncLocalHighlightsIfAny().catch((e) =>
-          console.error("syncLocalHighlightsIfAny error:", e)
-        );
+        performSync();
       }
     });
 
-    // also try a sync on mount if currently online
+    // also try a sync on mount if currently online (but only once)
     NetInfo.fetch().then((s: any) => {
       if (s.isConnected) {
-        syncLocalHighlightsIfAny().catch((e) =>
-          console.error("syncLocalHighlightsIfAny error:", e)
-        );
+        performSync();
       }
     });
 
     return () => unsubscribe();
-  }, [selectedBook, selectedChapter, verses, queryClient]);
+  }, []); // No dependencies - only run once on mount
 
   const scrollRef = useRef<ScrollView | null>(null);
   const verseRefs = useRef<Record<number, any>>({});
@@ -867,13 +965,37 @@ export default function ScriptureScreen() {
     if (!pendingHighlightSave) return;
 
     try {
+      // Check if a bookmark with this reference already exists to prevent duplicates
+      const existingBookmarks = await bookmarkService.getUserBookmarks();
+      const duplicateExists = existingBookmarks.some(
+        (bookmark) =>
+          bookmark.reference === pendingHighlightSave.reference &&
+          bookmark.category === "highlight"
+      );
+
+      if (duplicateExists) {
+        toast.info("This highlight is already saved to bookmarks");
+        setShowSaveHighlightModal(false);
+        setPendingHighlightSave(null);
+        return;
+      }
+
       await bookmarkService.createBookmark({
         title: pendingHighlightSave.reference,
         content: pendingHighlightSave.text,
         reference: pendingHighlightSave.reference,
         category: "highlight",
-        tags: ["highlight", pendingHighlightSave.color.toLowerCase()],
+        // Use a semantic color name for the tag (loader expects names like 'yellow')
+        tags: [
+          "highlight",
+          hexToColorName(pendingHighlightSave.color) ?? "yellow",
+        ],
       });
+
+      // Keep the highlights in local storage as well so they persist on navigation
+      for (const verseNum of pendingHighlightSave.verses) {
+        await saveLocalHighlight(verseNum, pendingHighlightSave.color);
+      }
 
       // Invalidate bookmarks cache to refresh
       queryClient.invalidateQueries({ queryKey: ["bookmarks"] });

@@ -53,7 +53,7 @@ connectToSQLDB().then(() => {
 // Use routes
 app.use("/api/auth", authRouter);
 app.use("/api/test", testRouter);
-app.use("/api/user", userRouter);
+app.use("/api/users", userRouter);
 app.use("/api/devotional", devotionalRouter);
 app.use("/api/study-group", studyGroupRouter);
 app.use("/api/prayer-request", prayerRequestRouter);

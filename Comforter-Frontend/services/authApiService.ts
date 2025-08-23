@@ -23,33 +23,37 @@ interface UpdateUserPreferences {
 
 class AuthApiService {
   private async getAuthHeaders(): Promise<{ [key: string]: string }> {
+    // Always get a fresh token from Firebase Auth to avoid expiration issues
+    try {
+      const currentUser = auth.currentUser;
+      if (currentUser) {
+        // getIdToken() automatically refreshes the token if it's expired
+        const idToken = await currentUser.getIdToken(true); // Force refresh
+        console.log("Got fresh Firebase ID token for API call");
+
+        return {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+        };
+      }
+    } catch (error) {
+      console.warn("Failed to get fresh Firebase token:", error);
+    }
+
+    // Fallback: try to get cached token if Firebase Auth fails
     const user = await AsyncStorage.getItem("user");
     const userData = user ? JSON.parse(user) : null;
+    const cachedToken = userData?.idToken;
 
-    // Try to get the token from the stored user data first
-    let idToken = userData?.idToken;
-
-    // If no token in user data, try to get it from Firebase Auth directly
-    if (!idToken) {
-      try {
-        const currentUser = auth.currentUser;
-        if (currentUser) {
-          idToken = await currentUser.getIdToken();
-          console.log("Got fresh Firebase ID token for API call");
-        }
-      } catch (error) {
-        console.warn("Failed to get fresh Firebase token:", error);
-      }
+    if (cachedToken) {
+      console.log("Using cached Firebase token as fallback");
+      return {
+        Authorization: `Bearer ${cachedToken}`,
+        "Content-Type": "application/json",
+      };
     }
 
-    if (!idToken) {
-      throw new Error("No authentication token found");
-    }
-
-    return {
-      Authorization: `Bearer ${idToken}`,
-      "Content-Type": "application/json",
-    };
+    throw new Error("No authentication token found");
   }
 
   /**

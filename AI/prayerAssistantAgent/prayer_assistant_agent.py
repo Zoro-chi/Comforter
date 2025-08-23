@@ -753,6 +753,8 @@ Guidelines:
 5. Address specific topics mentioned by the user
 6. Format the prayer with clear paragraphs
 7. Aim for approximately {token_budget} words
+8. DO NOT start with generic greetings like "Friend," or "Dear friend," - begin directly with personal, heartfelt content
+9. Start with personal reflections, scripture, or direct prayer to God instead of addressing the reader
 
 Return the prayer in this format:
 TITLE: [Prayer title]

@@ -50,17 +50,6 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
-// Create a new bookmark
-router.post("/", async (req, res, next) => {
-  try {
-    const bookmarkData = req.body;
-    const newBookmark = await bookmarkService.createBookmark(bookmarkData);
-    res.status(201).json({ response: newBookmark });
-  } catch (error) {
-    next(error);
-  }
-});
-
 // Update a bookmark
 router.put(
   "/:id",

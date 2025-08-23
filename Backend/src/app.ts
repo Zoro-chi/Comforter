@@ -5,6 +5,7 @@ import bookmarkRouter from "./routes/bookmarkRoute";
 import conversationRouter from "./routes/conversationRoute";
 import authRouter from "./routes/authRoute";
 import testRouter from "./routes/test";
+import userRouter from "./routes/userRoute";
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/test", testRouter);
 app.use("/api/notes", noteRouter);
 app.use("/api/highlights", highlightRouter);
+app.use("/api/users", userRouter);
 app.use("/api/users/:userId/notes", noteRouter);
 app.use("/api/users/:userId/highlights", highlightRouter);
 app.use("/api/bookmarks", bookmarkRouter);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "@/contexts/AuthContext";
 import { loadAnonymousPreferences } from "@/services/anonymousService";
+import { preferenceEventEmitter } from "@/services/userDataSyncService";
 
 export default function useDisplayName(): string {
   const { user } = useAuth();
@@ -88,6 +89,57 @@ export default function useDisplayName(): string {
     return () => {
       mounted = false;
     };
+  }, [user]);
+
+  // Also refresh when preferences/user data are saved by the sync service
+  useEffect(() => {
+    const unsubscribe = preferenceEventEmitter.subscribe(() => {
+      // Re-run the same resolution logic (read AsyncStorage and user)
+      (async () => {
+        try {
+          // Try anonymous prefs first
+          const anonPrefs = await loadAnonymousPreferences();
+          const anonProfile = (anonPrefs as any)?.userProfile;
+          const anonName = anonProfile?.name || anonProfile?.nickname;
+          if (anonName) {
+            setDisplayName(anonName);
+            return;
+          }
+
+          // Try persisted user object
+          const raw = await AsyncStorage.getItem("user");
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const prefs =
+              (parsed.preferences as any) || parsed.userProfile || {};
+            const savedName =
+              prefs?.userProfile?.name ||
+              prefs?.userProfile?.nickname ||
+              prefs?.name ||
+              parsed.name ||
+              parsed.userProfile?.name ||
+              parsed.userProfile?.nickname;
+            if (savedName) {
+              setDisplayName(savedName);
+              return;
+            }
+          }
+
+          // Fallback to user object if available
+          const profile = (user?.preferences as any)?.userProfile || {};
+          const nameFromProfile =
+            profile.name || profile.nickname || (user?.name as string);
+          if (nameFromProfile) {
+            setDisplayName(nameFromProfile);
+            return;
+          }
+        } catch (e) {
+          // ignore
+        }
+      })();
+    });
+
+    return () => unsubscribe();
   }, [user]);
 
   return displayName;

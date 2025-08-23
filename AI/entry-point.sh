@@ -61,8 +61,13 @@ echo "Database setup started in background. Starting API server..."
 # Get API port from environment
 API_PORT=${API_PORT:?API port not set in environment}
 
-if [ -f "./api/main.py" ]; then
-  # Production mode - Start the API server
+if [ -f "./orchestrator_service.py" ]; then
+  # Production mode - Start the Orchestrator API server (preferred)
+  echo "Starting AI Orchestrator service..."
+  # This will keep running until stopped
+  exec python -m uvicorn orchestrator_service:app --host 0.0.0.0 --port ${API_PORT}
+elif [ -f "./api/main.py" ]; then
+  # Fallback to main API server
   echo "Starting AI service API server..."
   # This will keep running until stopped
   exec python -m uvicorn api.main:app --host 0.0.0.0 --port ${API_PORT}
