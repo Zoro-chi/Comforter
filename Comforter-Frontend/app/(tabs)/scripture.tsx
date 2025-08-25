@@ -3,6 +3,9 @@ import CommentaryModal from "@/components/CommentaryModal";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useCommentary } from "@/hooks/useCommentary";
 import { useToast } from "@/hooks/useToast";
+import { TtsProvider, useTTS } from "@/components/tts/TtsProvider";
+import MiniAudioController from "@/components/tts/MiniAudioController";
+import TtsSettings from "@/components/tts/TTSSettingsModal";
 import {
   usePreferredTranslation,
   getTranslationDisplayName,
@@ -35,7 +38,23 @@ import { userDataSyncService } from "@/services/userDataSyncService";
 const LAST_READ_KEY = "scripture_last_read";
 const LOCAL_HIGHLIGHTS_KEY = "scripture_local_highlights";
 
+// Inner component that has access to TTS context
+function ScriptureContent() {
+  const tts = useTTS();
+
+  return <ScriptureScreenInner tts={tts} />;
+}
+
+// Main component with TTS provider
 export default function ScriptureScreen() {
+  return (
+    <TtsProvider>
+      <ScriptureContent />
+    </TtsProvider>
+  );
+}
+
+function ScriptureScreenInner({ tts }: { tts: ReturnType<typeof useTTS> }) {
   const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -72,6 +91,7 @@ export default function ScriptureScreen() {
   const [showHighlightModal, setShowHighlightModal] = useState(false);
   const [showSaveHighlightModal, setShowSaveHighlightModal] = useState(false);
   const [showFontSizeModal, setShowFontSizeModal] = useState(false);
+  const [showTTSSettingsModal, setShowTTSSettingsModal] = useState(false);
   const [selectedHighlightColor, setSelectedHighlightColor] =
     useState<string>("#FFFF00"); // Default yellow
 
@@ -1066,6 +1086,16 @@ export default function ScriptureScreen() {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.headerIcon}
+            onPress={() => setShowTTSSettingsModal(true)}
+          >
+            <MaterialIcons
+              name="settings-voice"
+              size={22}
+              color={colors.text}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.headerIcon}
             onPress={() => setShowFontSizeModal(true)}
           >
             <MaterialIcons name="format-size" size={22} color={colors.text} />
@@ -1318,7 +1348,47 @@ export default function ScriptureScreen() {
             Explain
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.bottomAction}
+          activeOpacity={0.7}
+          onPress={() => {
+            // Always play from the beginning of the chapter (verse 1)
+            // If verses are selected, still start from verse 1 but highlight selected ones
+            const allVerses = verses;
+
+            if (allVerses.length > 0) {
+              // Stop any current playback first
+              tts.stop();
+
+              // Prepare verses for TTS
+              const ttsVerses = allVerses.map((v) => ({
+                num: v.num,
+                text: v.text,
+              }));
+
+              // Always start from the beginning (index 0)
+              tts.play(ttsVerses, 0);
+
+              toast.success(
+                `Playing chapter from verse 1 (${allVerses.length} verses total)`,
+                "TTS Started"
+              );
+            } else {
+              toast.info("No verses to play", "TTS");
+            }
+          }}
+        >
+          <MaterialIcons name="play-arrow" size={22} color={colors.primary} />
+          <Text style={[styles.bottomActionText, { color: colors.primary }]}>
+            Listen
+          </Text>
+        </TouchableOpacity>
       </View>
+
+      {/* TTS Mini Audio Controller */}
+      <MiniAudioController
+        onSettingsPress={() => setShowTTSSettingsModal(true)}
+      />
 
       {/* Scripture Content */}
       <ScrollView
@@ -1392,6 +1462,15 @@ export default function ScriptureScreen() {
                         {
                           borderColor: colors.primary,
                           backgroundColor: colors.surface + "22",
+                        },
+                      ]
+                    : tts.currentVerseNum === v.num
+                    ? [
+                        styles.verseHighlight,
+                        {
+                          backgroundColor: colors.accent + "20", // Light accent for currently playing
+                          borderColor: colors.accent,
+                          borderWidth: 2,
                         },
                       ]
                     : highlightedVerses[v.num]
@@ -1733,6 +1812,12 @@ export default function ScriptureScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* TTS Settings Modal */}
+      <TtsSettings
+        visible={showTTSSettingsModal}
+        onClose={() => setShowTTSSettingsModal(false)}
+      />
     </View>
   );
 }

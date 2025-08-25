@@ -87,11 +87,11 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
           (verse_content.match(/^\s*\d+\./gm) || []).length > 1;
 
         if (multiVerseDetected) {
-          requestPayload.verse_content =
+          requestPayload.verse_text =
             "Please provide a short, separate commentary for each numbered verse below, and label each section with the verse number (for example: 'Verse 3:').\n\n" +
             verse_content;
         } else {
-          requestPayload.verse_content = verse_content;
+          requestPayload.verse_text = verse_content;
         }
       }
 
@@ -120,27 +120,22 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
         if (!res) return "No commentary available.";
         if (typeof res === "string") return res;
         if (typeof res === "object") {
-          // Prefer explicit commentary_text field returned by AI service
-          if (typeof res.commentary_text === "string")
-            return res.commentary_text;
-          if (typeof res.response === "string") return res.response;
-
-          // Otherwise build a simple readable summary from object keys
-          try {
-            return Object.entries(res)
-              .map(([k, v]) => {
-                const value =
-                  v == null
-                    ? ""
-                    : typeof v === "string"
-                    ? v
-                    : JSON.stringify(v, null, 2);
-                return `${k.replace(/_/g, " ")}: ${value}`;
-              })
-              .join("\n\n");
-          } catch (e) {
-            return String(res);
+          // First check for the commentary content only - ignore ai_meta
+          if (typeof res.commentary === "string") {
+            return res.commentary.trim();
           }
+          if (typeof res.commentary_text === "string") {
+            return res.commentary_text.trim();
+          }
+          if (typeof res.response === "string") {
+            return res.response.trim();
+          }
+          if (typeof res.content === "string") {
+            return res.content.trim();
+          }
+
+          // If none of the expected fields exist, return a fallback message
+          return "Commentary content not available in expected format.";
         }
         return String(res);
       };

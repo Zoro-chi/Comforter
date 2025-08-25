@@ -269,6 +269,54 @@ class UserProfileAgent(BaseAgent):
             response.error = f"An error occurred: {str(e)}"
             return response
 
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to UserProfileRequest
+        metadata = request.metadata or {}
+
+        # Determine operation type from query or metadata
+        operation = ProfileOperationType.GET_PROFILE  # Default
+        if "update_preferences" in request.query.lower():
+            operation = ProfileOperationType.UPDATE_PREFERENCES
+        elif "record_reading" in request.query.lower():
+            operation = ProfileOperationType.RECORD_READING
+        elif "reading_history" in request.query.lower():
+            operation = ProfileOperationType.GET_READING_HISTORY
+        elif "recommendations" in request.query.lower():
+            operation = ProfileOperationType.GET_RECOMMENDATIONS
+        elif "stats" in request.query.lower():
+            operation = ProfileOperationType.GET_STATS
+
+        profile_request = UserProfileRequest(
+            request_id=request.request_id,
+            user_id=request.user_id,
+            operation=operation,
+            data=metadata.get("data", {}),
+            metadata=request.metadata,
+        )
+
+        # Execute the user profile operation
+        profile_response = await self.execute(profile_request)
+
+        # Convert UserProfileResponse to AgentResponse
+        return AgentResponse(
+            success=profile_response.success,
+            content=profile_response.data if profile_response.success else None,
+            error=profile_response.error,
+            metadata=profile_response.metadata,
+        )
+
     async def _get_profile(self, request: UserProfileRequest) -> UserProfileResponse:
         """
         Get a user's complete profile including preferences and summary of reading history.

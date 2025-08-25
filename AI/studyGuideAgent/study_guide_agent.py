@@ -554,6 +554,42 @@ If the query is about a topic like "love", the JSON might be:
 
         return response
 
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to StudyGuideRequest
+        metadata = request.metadata or {}
+
+        study_guide_request = StudyGuideRequest(
+            request_id=request.request_id,
+            user_id=request.user_id,
+            topic=metadata.get("topic", request.query),
+            audience_level=metadata.get("difficulty", "intermediate"),
+            preferred_translation=metadata.get("scripture_version", "ESV"),
+            user_preferences=metadata.get("personalization", {}),
+        )
+
+        # Execute the study guide creation
+        study_response = await self.execute(study_guide_request, request.user_id)
+
+        # Convert StudyGuideResponse to AgentResponse
+        return AgentResponse(
+            success=study_response.success,
+            content=study_response.content,
+            error=study_response.error,
+            metadata=study_response.metadata,
+        )
+
     def _determine_scripture_focus(
         self, request: StudyGuideRequest
     ) -> tuple[str, List[str]]:

@@ -1419,6 +1419,36 @@ class ScriptureSearchAgent(BaseAgent):
 
         return response
 
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to ScriptureSearchRequest
+        metadata = request.metadata or {}
+
+        search_request = ScriptureSearchRequest(
+            request_id=request.request_id,
+            user_id=request.user_id,
+            query=request.query,
+            metadata=request.metadata,
+            query_type=metadata.get("query_type", "text"),
+            translation=metadata.get("scripture_version", "ESV"),
+            limit=metadata.get("limit", 10),
+            user_preferences=metadata.get("personalization", {}),
+        )
+
+        # Execute the search using the inherited execute method from BaseAgent
+        return await self.execute(search_request)
+
     async def _fetch_user_profile_data(self, user_id: str) -> Optional[Dict[str, Any]]:
         """
         Fetch user profile data for search personalization.

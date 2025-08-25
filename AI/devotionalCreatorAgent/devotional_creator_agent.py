@@ -388,6 +388,44 @@ class DevotionalCreatorAgent(BaseAgent):
 
         return response
 
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to DevotionalRequest
+        metadata = request.metadata or {}
+
+        devotional_request = DevotionalRequest(
+            request_id=request.request_id,
+            user_id=request.user_id,
+            query=request.query,
+            metadata=request.metadata,
+            topic=metadata.get("topic", request.query),
+            length=metadata.get("length", "medium"),
+            style=metadata.get("style", "devotional"),
+            user_preferences=metadata.get("personalization", {}),
+        )
+
+        # Execute the devotional creation
+        devotional_response = await self.execute(devotional_request)
+
+        # Convert DevotionalResponse to AgentResponse
+        return AgentResponse(
+            success=devotional_response.success,
+            content=devotional_response.content,
+            error=devotional_response.error,
+            metadata=devotional_response.metadata,
+        )
+
     async def get_verse_of_the_day(
         self, translation: str = "KJV"
     ) -> VerseOfTheDayResponse:

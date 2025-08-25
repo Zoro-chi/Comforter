@@ -130,6 +130,10 @@ class CommentaryRequest(BaseAIRequest):
 
     verse_text: str = Field(..., description="Bible verse text for commentary")
     verse_reference: Optional[str] = Field(None, description="Scripture reference")
+    commentary_type: str = Field(
+        "complete",
+        description="Type of commentary: historical, theological, practical, or complete",
+    )
     depth: str = Field(
         "standard", description="Commentary depth: basic, standard, detailed"
     )
@@ -575,9 +579,11 @@ async def generate_commentary(
             query=request.verse_text,
             metadata={
                 "verse_reference": request.verse_reference,
+                "commentary_type": request.commentary_type,
                 "depth": request.depth,
                 "personalization": context,
                 "scripture_version": context["scripture_version"],
+                "verse_content": request.verse_text,  # Pass full verse content for multi-verse support
             },
         )
 

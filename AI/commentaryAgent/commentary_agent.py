@@ -222,7 +222,7 @@ class CommentaryAgent(BaseAgent):
         except Exception:
             pass
 
-    async def execute(self, request: AgentRequest) -> AgentResponse:
+    async def execute(self, request: CommentaryRequest) -> AgentResponse:
         """
         Execute the agent on a request.
 
@@ -262,6 +262,58 @@ class CommentaryAgent(BaseAgent):
             return AgentResponse(
                 success=False, error=f"Agent execution failed: {str(e)}"
             )
+
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to CommentaryRequest
+        metadata = request.metadata or {}
+
+        commentary_request = CommentaryRequest(
+            request_id=request.request_id,
+            user_id=request.user_id,
+            query=request.query,
+            metadata=request.metadata,
+            verse_reference=metadata.get("verse_reference"),
+            verse_text=request.query,  # Use query as verse_text
+            commentary_type=metadata.get("commentary_type", "complete"),
+        )
+
+        # Pass verse_content through additional_context for multi-verse support
+        verse_content = metadata.get("verse_content")
+        if verse_content:
+            commentary_request.additional_context = {"verse_content": verse_content}
+
+        # Execute the commentary generation
+        commentary_response = await self.execute(commentary_request)
+
+        # Convert CommentaryResponse to AgentResponse
+        # Use commentary_summary as the main content
+        content = commentary_response.commentary_summary
+        if not content and commentary_response.individual_commentaries:
+            # If no summary but we have individual commentaries, combine them
+            content = "\n\n".join(
+                [
+                    f"**{c.get('verse_reference', 'Verse')}:**\n{c.get('commentary', '')}"
+                    for c in commentary_response.individual_commentaries
+                ]
+            )
+
+        return AgentResponse(
+            success=commentary_response.success,
+            content=content,
+            error=commentary_response.error,
+        )
 
     async def cleanup(self):
         """Close all resources used by the agent."""

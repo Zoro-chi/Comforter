@@ -1419,6 +1419,35 @@ Available tools:
                 conversation_history=request.conversation_history,
             )
 
+    async def process_request(self, request: AgentRequest) -> AgentResponse:
+        """
+        Process a request using the agent's execute method.
+
+        This method provides compatibility with the orchestrator service
+        which expects a process_request method.
+
+        Args:
+            request: The request to process
+
+        Returns:
+            The processed response
+        """
+        # Convert AgentRequest to ChatbotRequest
+        chatbot_request = ChatbotRequest(
+            message=request.query, user_id=request.user_id, metadata=request.metadata
+        )
+
+        # Execute the chatbot
+        chatbot_response = await self.execute(chatbot_request)
+
+        # Convert ChatbotResponse to AgentResponse
+        return AgentResponse(
+            success=chatbot_response.success,
+            content=chatbot_response.message,
+            error=chatbot_response.error,
+            metadata=getattr(chatbot_response, "metadata", None),
+        )
+
     def _verify_tool_selection(self, tool_name: str, query: str) -> bool:
         """
         Verify if the selected tool is appropriate for the given query.
