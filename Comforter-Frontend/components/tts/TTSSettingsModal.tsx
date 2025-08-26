@@ -7,7 +7,7 @@ import {
   StyleSheet,
   ScrollView,
 } from "react-native";
-import { Voice } from "expo-speech";
+import type { Voice } from "expo-speech";
 import { MaterialIcons, AntDesign } from "@expo/vector-icons";
 import { useTTS } from "./TtsProvider";
 import { useTheme } from "@/contexts/ThemeContext";

@@ -1,5 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "@/config/firebase";
+import { userDataSyncService } from "./userDataSyncService";
+import type { UserPreferences } from "@/hooks/useUserPreferences";
 
 const BACKEND_URL =
   process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
@@ -35,14 +37,35 @@ interface PrayerRequest {
   length?: string; // short, medium, long
   use_name?: boolean;
   user_id?: string;
+  user_preferences?: EnhancedUserPreferences; // Enhanced preferences
 }
 
 interface CommentaryRequest {
   verse_reference: string;
   verse_text?: string; // Optional verse text content
   commentary_type: string;
-  user_preferences?: object;
+  user_preferences?: EnhancedUserPreferences; // Enhanced preferences
   user_id?: string; // Optional since aiService will add it
+}
+
+// Enhanced user preferences structure for AI services
+interface EnhancedUserPreferences {
+  // Spiritual context - matches backend UserPreferences model
+  tradition?: string; // christian, catholic, protestant, orthodox, etc.
+  scripture_version?: string; // asv, bsb, kjv, niv, etc.
+  communication_style?: string; // formal, conversational, gentle
+
+  // Content preferences
+  content_focus?: string[]; // scripture, devotionals, prayer, community, growth, comfort
+  interests?: string[]; // scripture, devotionals, prayer, community, growth, comfort
+
+  // User context
+  display_name?: string;
+  use_personalization?: boolean;
+
+  // UI preferences that may affect content
+  font_size?: string;
+  language?: string;
 }
 
 interface StudyGuideRequest {
@@ -58,6 +81,60 @@ interface OrchestrationRequest {
 }
 
 class AIService {
+  /**
+   * Extract and format user preferences for AI services
+   */
+  private async getEnhancedUserPreferences(): Promise<EnhancedUserPreferences> {
+    try {
+      // Load comprehensive user data
+      const userData = await userDataSyncService.loadAllLocalData();
+
+      // Extract spiritual preferences
+      const spiritual = userData.spiritualPreferences || {};
+
+      // Extract user profile
+      const profile = userData.profile || {};
+
+      // Extract user preferences
+      const userPrefs = userData.userPreferences || {};
+
+      const enhanced: EnhancedUserPreferences = {
+        // Spiritual context - these directly influence AI content generation
+        tradition: spiritual.tradition,
+        scripture_version: spiritual.scriptureVersion, // Convert to snake_case
+        communication_style: spiritual.communicationStyle, // Convert to snake_case
+
+        // Content preferences
+        content_focus: spiritual.contentFocus, // Convert to snake_case
+        interests: spiritual.interests,
+
+        // User context for personalization
+        display_name: profile.name || profile.nickname, // Convert to snake_case
+        use_personalization: true, // Default to true if we have user data
+
+        // UI preferences that may affect content
+        font_size: userPrefs.fontSize, // Convert to snake_case
+        language: userPrefs.language || "en",
+      };
+
+      // Remove undefined values to keep payload clean
+      Object.keys(enhanced).forEach((key) => {
+        if (enhanced[key as keyof EnhancedUserPreferences] === undefined) {
+          delete enhanced[key as keyof EnhancedUserPreferences];
+        }
+      });
+
+      console.log("[aiService] Enhanced user preferences:", enhanced);
+      return enhanced;
+    } catch (error) {
+      console.warn(
+        "[aiService] Failed to load enhanced user preferences:",
+        error
+      );
+      return {}; // Return empty object as fallback
+    }
+  }
+
   private async getAuthHeaders(): Promise<{ [key: string]: string }> {
     const user = await AsyncStorage.getItem("user");
     const userData = user ? JSON.parse(user) : null;
@@ -282,7 +359,7 @@ class AIService {
   }
 
   /**
-   * Generate a prayer
+   * Generate a prayer with enhanced user preferences
    */
   async generatePrayer(request: PrayerRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
@@ -292,16 +369,46 @@ class AIService {
     const storedUser = stored ? JSON.parse(stored) : null;
     const userId = request.user_id || storedUser?.id || storedUser?.firebaseUid;
 
-    const requestWithUserId = {
+    // Get enhanced user preferences automatically
+    const enhancedPrefs = await this.getEnhancedUserPreferences();
+
+    // Map communication style to tone if not explicitly set
+    let finalTone = request.tone;
+    if (!finalTone && enhancedPrefs.communication_style) {
+      const toneMapping: Record<string, string> = {
+        formal: "liturgical",
+        conversational: "conversational",
+        gentle: "reverent",
+      };
+      finalTone = toneMapping[enhancedPrefs.communication_style] || "reverent";
+    }
+
+    // Use display name for personalization if requested
+    let useNameInPrayer = request.use_name;
+    if (useNameInPrayer && enhancedPrefs.use_personalization === false) {
+      useNameInPrayer = false;
+    }
+
+    const requestWithEnhancedData = {
       ...request,
+      tone: finalTone || request.tone || "reverent",
+      use_name: useNameInPrayer,
       user_id: userId ? String(userId) : undefined,
+      user_preferences: enhancedPrefs, // Include enhanced preferences
     };
+
+    console.log("[aiService] Prayer request with enhanced preferences:", {
+      tone: requestWithEnhancedData.tone,
+      tradition: enhancedPrefs.tradition,
+      communication_style: enhancedPrefs.communication_style,
+      use_personalization: enhancedPrefs.use_personalization,
+    });
 
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/prayers/generate`,
       {
         method: "POST",
-        body: JSON.stringify(requestWithUserId),
+        body: JSON.stringify(requestWithEnhancedData),
       }
     );
 
@@ -332,16 +439,40 @@ class AIService {
   }
 
   /**
-   * Generate commentary for verses
+   * Generate commentary for verses with enhanced user preferences
    */
   async generateCommentary(request: CommentaryRequest): Promise<any> {
     const headers = await this.getAuthHeaders();
+
+    // Add user_id from auth if not provided
+    const stored = await AsyncStorage.getItem("user");
+    const storedUser = stored ? JSON.parse(stored) : null;
+    const userId = request.user_id || storedUser?.id || storedUser?.firebaseUid;
+
+    // Get enhanced user preferences automatically
+    const enhancedPrefs = await this.getEnhancedUserPreferences();
+
+    const requestWithEnhancedData = {
+      ...request,
+      user_id: userId ? String(userId) : undefined,
+      user_preferences: {
+        ...enhancedPrefs,
+        ...request.user_preferences, // Allow override of auto-detected preferences
+      },
+    };
+
+    console.log("[aiService] Commentary request with enhanced preferences:", {
+      tradition: enhancedPrefs.tradition,
+      communication_style: enhancedPrefs.communication_style,
+      content_focus: enhancedPrefs.content_focus,
+      scripture_version: enhancedPrefs.scripture_version,
+    });
 
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/commentary/generate`,
       {
         method: "POST",
-        body: JSON.stringify(request),
+        body: JSON.stringify(requestWithEnhancedData),
       }
     );
 
@@ -500,6 +631,122 @@ class AIService {
     } else {
       throw new Error("WebSocket connection is not open");
     }
+  }
+
+  /**
+   * Generate personalized devotional content
+   */
+  async generatePersonalizedDevotional(request: any): Promise<any> {
+    const headers = await this.getAuthHeaders();
+
+    // Ensure user_id is present for AI service validation
+    const stored = await AsyncStorage.getItem("user");
+    const storedUser = stored ? JSON.parse(stored) : null;
+    const inferredUserId =
+      storedUser?.id || storedUser?.firebaseUid || storedUser?.user_id;
+
+    const rawUserId = request.user_id || inferredUserId;
+    const userIdString =
+      rawUserId !== undefined && rawUserId !== null
+        ? String(rawUserId)
+        : undefined;
+    if (!userIdString) {
+      console.warn(
+        "aiService.generatePersonalizedDevotional: no user_id could be inferred"
+      );
+    }
+
+    // Get enhanced user preferences to include in request
+    const enhancedPrefs = await this.getEnhancedUserPreferences();
+
+    const payload = {
+      ...request,
+      user_id: userIdString,
+      user_preferences: enhancedPrefs,
+    };
+
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/personalized-devotions/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to generate personalized devotional");
+    }
+
+    const data = await response.json();
+    return data;
+  }
+
+  /**
+   * Get today's personalized devotional
+   */
+  async getTodaysPersonalizedDevotional(): Promise<any> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/personalized-devotions/today`,
+      {
+        method: "GET",
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to get today's personalized devotional");
+    }
+
+    const data = await response.json();
+    return data;
+  }
+
+  /**
+   * Generate a sermon
+   */
+  async generateSermon(request: any): Promise<any> {
+    const headers = await this.getAuthHeaders();
+
+    // Ensure user_id is present for AI service validation
+    const stored = await AsyncStorage.getItem("user");
+    const storedUser = stored ? JSON.parse(stored) : null;
+    const inferredUserId =
+      storedUser?.id || storedUser?.firebaseUid || storedUser?.user_id;
+
+    const rawUserId = request.user_id || inferredUserId;
+    const userIdString =
+      rawUserId !== undefined && rawUserId !== null
+        ? String(rawUserId)
+        : undefined;
+    if (!userIdString) {
+      console.warn("aiService.generateSermon: no user_id could be inferred");
+    }
+
+    // Get enhanced user preferences to include in request
+    const enhancedPrefs = await this.getEnhancedUserPreferences();
+
+    const payload = {
+      ...request,
+      user_id: userIdString,
+      user_preferences: enhancedPrefs,
+      include_sermon: true,
+    };
+
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/sermons/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to generate sermon");
+    }
+
+    const data = await response.json();
+    return data;
   }
 }
 

@@ -48,7 +48,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.736593187125-56tih9lrndhm57igfh9p8b2245ulhdej"
         }
       ],
-      "@react-native-voice/voice"
+      "@react-native-voice/voice",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

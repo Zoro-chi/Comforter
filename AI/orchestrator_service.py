@@ -21,7 +21,7 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, date, timezone, timedelta
 from typing import Dict, List, Any, Optional
 import requests
 import aiohttp
@@ -36,6 +36,11 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+# APScheduler imports for daily devotional generation
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+import pytz
+
 # Add parent directory for imports
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -43,6 +48,9 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from orchestratorAgent.orchestrator_agent import OrchestratorAgent, OrchestratorRequest
 from chatbotAgent.chatbot_agent import ChatbotAgent
 from devotionalCreatorAgent.devotional_creator_agent import DevotionalCreatorAgent
+from personalizedDevotionalAgent.personalized_devotional_agent import (
+    PersonalizedDevotionalAgent,
+)
 from commentaryAgent.commentary_agent import CommentaryAgent
 from prayerAssistantAgent.prayer_assistant_agent import PrayerAssistantAgent
 from studyGuideAgent.study_guide_agent import StudyGuideAgent
@@ -75,11 +83,318 @@ app.add_middleware(
 JWT_SECRET = os.getenv("JWT_SECRET_KEY")
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM")
 
+
+# Startup event handler
+@app.on_event("startup")
+async def startup_event():
+    """Initialize services on app startup"""
+    logger.info("Starting up Orchestrator Service...")
+
+    # Initialize the daily devotional scheduler
+    await start_devotional_scheduler()
+
+    logger.info("Orchestrator Service startup complete")
+
+
+# Shutdown event handler
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Clean up services on app shutdown"""
+    logger.info("Shutting down Orchestrator Service...")
+
+    # Stop the scheduler
+    if scheduler.running:
+        scheduler.shutdown(wait=True)
+        logger.info("Daily devotional scheduler stopped")
+
+    logger.info("Orchestrator Service shutdown complete")
+
+
 # Security scheme
 security = HTTPBearer()
 
 # Get backend URL from environment
 BACKEND_URL = os.getenv("BACKEND_URL")
+
+# Initialize the daily devotional scheduler
+scheduler = AsyncIOScheduler()
+
+
+# Daily devotional generation functions
+async def generate_devotional_for_user(
+    user_data: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """
+    Generate a personalized devotional for a specific user
+    """
+    try:
+        user_id = user_data.get("id") or user_data.get("user_id")
+        if not user_id:
+            logger.error(f"No user ID found in user data: {user_data}")
+            return None
+
+        # Get user timezone or default to UTC
+        user_timezone_str = user_data.get("timezone", "UTC")
+        try:
+            user_tz = pytz.timezone(user_timezone_str)
+        except Exception as e:
+            logger.warning(
+                f"Invalid timezone {user_timezone_str} for user {user_id}, using UTC: {e}"
+            )
+            user_tz = pytz.UTC
+
+        # Get today's date in user's timezone
+        today_local = datetime.now(user_tz).date()
+
+        # Check if we already generated a devotional for this user today
+        existing_devotional = await check_existing_devotional(user_id, today_local)
+        if existing_devotional:
+            logger.info(
+                f"Devotional already exists for user {user_id} on {today_local}"
+            )
+            return existing_devotional
+
+        # Build personalized devotional request
+        personalized_request = PersonalizedDevotionalRequest(
+            user_id=str(user_id),
+            user_preferences=user_data.get("preferences", {}),
+            reading_habit=user_data.get("reading_habit", {}),
+            chat_insights=user_data.get("chat_insights", {}),
+            length="medium",  # Default length
+            focus_theme=None,  # Let AI determine theme
+            include_sermon=False,
+            current_life_season=user_data.get("life_season"),
+        )
+
+        # Generate the devotional
+        agent_request = AgentRequest(
+            request_id=f"daily_{user_id}_{today_local}",
+            user_id=str(user_id),
+            query="Generate daily personalized devotional",
+            metadata={
+                "personalization": {
+                    "user_preferences": user_data.get("preferences", {}),
+                },
+                "reading_habit": user_data.get("reading_habit", {}),
+                "chat_insights": user_data.get("chat_insights", {}),
+                "length": "medium",
+                "include_sermon": False,
+                "life_season": user_data.get("life_season"),
+                "generated_by": "daily_scheduler",
+                "local_date": today_local.isoformat(),
+                "user_timezone": user_timezone_str,
+            },
+        )
+
+        # Use PersonalizedDevotionalAgent to generate content
+        personalized_agent = PersonalizedDevotionalAgent()
+        response = await personalized_agent.process(agent_request)
+
+        if response and response.content:
+            # Save the devotional to backend
+            await save_devotional_to_backend(
+                user_id, today_local, response.content, user_timezone_str
+            )
+            logger.info(
+                f"Successfully generated and saved devotional for user {user_id}"
+            )
+            return response.content
+        else:
+            logger.error(f"Failed to generate devotional for user {user_id}")
+            return None
+
+    except Exception as e:
+        logger.error(
+            f"Error generating devotional for user {user_data.get('id', 'unknown')}: {e}"
+        )
+        return None
+
+
+async def check_existing_devotional(
+    user_id: str, local_date: date
+) -> Optional[Dict[str, Any]]:
+    """
+    Check if a devotional already exists for this user and date
+    """
+    try:
+        if not BACKEND_URL:
+            logger.warning(
+                "BACKEND_URL not configured, cannot check existing devotionals"
+            )
+            return None
+
+        # Make request to backend to check for existing devotional
+        async with aiohttp.ClientSession() as session:
+            url = f"{BACKEND_URL}/api/personalized-devotionals/check"
+            params = {"user_id": user_id, "date": local_date.isoformat()}
+            async with session.get(url, params=params) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    return data.get("devotional") if data.get("exists") else None
+                return None
+    except Exception as e:
+        logger.error(f"Error checking existing devotional for user {user_id}: {e}")
+        return None
+
+
+async def save_devotional_to_backend(
+    user_id: str,
+    local_date: date,
+    devotional_content: Dict[str, Any],
+    user_timezone: str,
+):
+    """
+    Save the generated devotional to the backend database
+    """
+    try:
+        if not BACKEND_URL:
+            logger.warning("BACKEND_URL not configured, cannot save devotional")
+            return
+
+        async with aiohttp.ClientSession() as session:
+            url = f"{BACKEND_URL}/api/personalized-devotionals/save"
+            payload = {
+                "userId": user_id,
+                "date": local_date.isoformat(),
+                "title": devotional_content.get("title", "Daily Devotional"),
+                "content": devotional_content.get("content", ""),
+                "anchor_verse": devotional_content.get("anchor_verse", ""),
+                "daily_theme": devotional_content.get("daily_theme", ""),
+                "action_step": devotional_content.get("action_step", ""),
+                "reflection_question": devotional_content.get(
+                    "reflection_question", ""
+                ),
+                "user_preferences": devotional_content.get("user_preferences", {}),
+                "generation_timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+
+            async with session.post(url, json=payload) as response:
+                if response.status == 201:
+                    logger.info(f"Successfully saved devotional for user {user_id}")
+                else:
+                    logger.error(
+                        f"Failed to save devotional for user {user_id}: {response.status}"
+                    )
+    except Exception as e:
+        logger.error(f"Error saving devotional for user {user_id}: {e}")
+
+
+async def get_users_for_devotional_generation() -> List[Dict[str, Any]]:
+    """
+    Get list of users who should receive daily devotionals
+    """
+    try:
+        if not BACKEND_URL:
+            logger.warning("BACKEND_URL not configured, cannot fetch users")
+            return []
+
+        async with aiohttp.ClientSession() as session:
+            url = f"{BACKEND_URL}/api/personalized-devotionals/subscribers"
+            async with session.get(url) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    return data.get("users", [])
+                else:
+                    logger.error(
+                        f"Failed to fetch users for devotional generation: {response.status}"
+                    )
+                    return []
+    except Exception as e:
+        logger.error(f"Error fetching users for devotional generation: {e}")
+        return []
+
+
+async def daily_devotional_batch_job():
+    """
+    Main daily job to generate devotionals for all users
+    """
+    logger.info("Starting daily devotional batch generation...")
+
+    try:
+        # Get all users who should receive daily devotionals
+        users = await get_users_for_devotional_generation()
+        logger.info(f"Found {len(users)} users for devotional generation")
+
+        if not users:
+            logger.info("No users found for devotional generation")
+            return
+
+        # Limit concurrency to avoid overwhelming the AI service
+        semaphore = asyncio.Semaphore(5)  # Process 5 users concurrently max
+
+        async def process_user(user_data):
+            async with semaphore:
+                try:
+                    result = await generate_devotional_for_user(user_data)
+                    if result:
+                        logger.info(
+                            f"✅ Generated devotional for user {user_data.get('id')}"
+                        )
+                    else:
+                        logger.warning(
+                            f"❌ Failed to generate devotional for user {user_data.get('id')}"
+                        )
+                except Exception as e:
+                    logger.error(f"❌ Error processing user {user_data.get('id')}: {e}")
+
+        # Process all users concurrently with semaphore limit
+        await asyncio.gather(
+            *(process_user(user) for user in users), return_exceptions=True
+        )
+
+        logger.info(
+            f"Completed daily devotional batch generation for {len(users)} users"
+        )
+
+    except Exception as e:
+        logger.error(f"Error in daily devotional batch job: {e}")
+
+
+async def start_devotional_scheduler():
+    """
+    Initialize and start the daily devotional scheduler
+    """
+    try:
+        # Schedule to run daily at 6:00 AM UTC (users can be in different timezones)
+        # This ensures devotionals are ready when users wake up
+        trigger = CronTrigger(hour=6, minute=0, timezone=pytz.UTC)
+
+        scheduler.add_job(
+            daily_devotional_batch_job,
+            trigger=trigger,
+            id="daily_devotional_generation",
+            replace_existing=True,
+            max_instances=1,  # Prevent overlapping runs
+            misfire_grace_time=300,  # 5 minutes grace period
+        )
+
+        scheduler.start()
+        logger.info(
+            "✅ Daily devotional scheduler started successfully (runs at 6:00 AM UTC daily)"
+        )
+
+    except Exception as e:
+        logger.error(f"Failed to start devotional scheduler: {e}")
+
+
+# Manual trigger endpoint for testing/admin use
+async def manual_devotional_generation(user_id: Optional[str] = None):
+    """
+    Manually trigger devotional generation for testing
+    """
+    if user_id:
+        # Generate for specific user
+        users = await get_users_for_devotional_generation()
+        user_data = next((u for u in users if str(u.get("id")) == str(user_id)), None)
+        if user_data:
+            return await generate_devotional_for_user(user_data)
+        else:
+            raise HTTPException(status_code=404, detail="User not found")
+    else:
+        # Generate for all users
+        await daily_devotional_batch_job()
+        return {"message": "Daily devotional generation completed"}
+
 
 if not JWT_SECRET:
     logger.warning("JWT_SECRET not found, JWT verification will be skipped")
@@ -88,6 +403,7 @@ if not JWT_SECRET:
 orchestrator = OrchestratorAgent()
 chatbot = ChatbotAgent()
 devotional_creator = DevotionalCreatorAgent()
+personalized_devotional_agent = PersonalizedDevotionalAgent()
 commentary_agent = CommentaryAgent()
 prayer_assistant = PrayerAssistantAgent()
 study_guide_agent = StudyGuideAgent()
@@ -98,6 +414,35 @@ web_search = WebSearchAgent()
 logger.info("All agents initialized successfully")
 
 # === Request/Response Models ===
+
+
+# === User Preferences Models ===
+
+
+class UserPreferences(BaseModel):
+    """Enhanced user preferences for AI personalization"""
+
+    # Core spiritual preferences
+    display_name: Optional[str] = None
+    tradition: Optional[str] = None  # christian, catholic, protestant, orthodox, etc.
+    scripture_version: Optional[str] = "ESV"
+    communication_style: Optional[str] = "devotional"  # formal, conversational, gentle
+
+    # Content preferences
+    content_focus: Optional[List[str]] = Field(
+        default_factory=list
+    )  # encouragement, teaching, reflection, prayer, worship
+    interests: Optional[List[str]] = Field(
+        default_factory=list
+    )  # scripture, devotionals, prayer, community, growth, comfort
+
+    # Personalization settings
+    use_name_in_ai: bool = True
+    use_personalization: Optional[bool] = True
+
+    # Language and accessibility
+    language: Optional[str] = "en"
+    font_size: Optional[str] = "medium"
 
 
 class BaseAIRequest(BaseModel):
@@ -140,7 +485,7 @@ class CommentaryRequest(BaseAIRequest):
 
 
 class PrayerRequest(BaseAIRequest):
-    """Prayer generation request"""
+    """Prayer generation request with enhanced preferences"""
 
     prompt: str = Field(..., description="Prayer prompt or request")
     tone: str = Field(
@@ -148,6 +493,9 @@ class PrayerRequest(BaseAIRequest):
     )
     length: str = Field("medium", description="Prayer length: short, medium, long")
     use_name: bool = Field(True, description="Use user's name in prayer")
+    user_preferences: Optional[UserPreferences] = Field(
+        None, description="Enhanced user preferences for personalization"
+    )
 
 
 class StudyGuideRequest(BaseAIRequest):
@@ -184,19 +532,35 @@ class OrchestrationRequest(BaseAIRequest):
     )
 
 
-# === User Preferences Models ===
+class PersonalizedDevotionalRequest(BaseAIRequest):
+    """Personalized devotional generation request with advanced user context"""
 
-
-class UserPreferences(BaseModel):
-    """User preferences for personalization"""
-
-    display_name: Optional[str] = None
-    tradition: Optional[str] = None
-    scripture_version: Optional[str] = "ESV"
-    conversation_style: Optional[str] = "devotional"
-    content_focus: Optional[List[str]] = Field(default_factory=list)
-    use_name_in_ai: bool = True
-    language: Optional[str] = "en"
+    theme: Optional[str] = Field(None, description="Optional theme for the devotional")
+    length: str = Field(
+        "medium", description="Devotional length: short, medium, long, extended"
+    )
+    include_sermon: bool = Field(False, description="Include sermon outline/content")
+    reading_history: Optional[List[str]] = Field(
+        None, description="Recent scripture readings"
+    )
+    recent_chat_topics: Optional[List[str]] = Field(
+        None, description="Recent chat conversation topics"
+    )
+    prayer_requests: Optional[List[str]] = Field(
+        None, description="Current prayer requests"
+    )
+    current_life_season: Optional[str] = Field(
+        None, description="Current life circumstances or season"
+    )
+    preferred_themes: Optional[List[str]] = Field(
+        None, description="Preferred devotional themes"
+    )
+    reading_frequency: str = Field(
+        "daily", description="Reading frequency: daily, weekly, occasional"
+    )
+    last_devotional_date: Optional[str] = Field(
+        None, description="Date of last personalized devotional"
+    )
 
 
 # === Authentication & User Context ===
@@ -273,9 +637,9 @@ async def load_user_preferences(
     try:
         logger.info(f"Loading preferences for user_id: {user_id}")
 
-        # Make request to backend user API. Prefer BACKEND_URL env var; inside Docker use the backend service name.
+        # Make request to backend user API using Firebase UID endpoint
         backend_url = os.getenv("BACKEND_URL") or "http://backend:3000"
-        url = f"{backend_url}/api/users/{user_id}"
+        url = f"{backend_url}/api/users/firebase/{user_id}"
 
         # Make the HTTP request
         headers = {}
@@ -305,7 +669,7 @@ async def load_user_preferences(
                             scripture_version=prefs_data.get(
                                 "scripture_version", "ESV"
                             ),
-                            conversation_style=prefs_data.get(
+                            communication_style=prefs_data.get(
                                 "conversation_style", "devotional"
                             ),
                             content_focus=prefs_data.get("content_focus", []),
@@ -357,7 +721,7 @@ def build_personalized_prompt(
             f"User's tradition: {prefs.tradition}. Tailor language and references appropriately."
         )
 
-    if prefs.conversation_style:
+    if prefs.communication_style:
         style_guidance = {
             "devotional": "Use reflective, Scripture-anchored language with gentle pastoral tone.",
             "conversational": "Use warm, modern, relatable language as if talking to a close friend.",
@@ -365,10 +729,10 @@ def build_personalized_prompt(
             "encouraging": "Focus on hope, encouragement, and uplifting language.",
         }
         guidance = style_guidance.get(
-            prefs.conversation_style, "Use appropriate spiritual tone."
+            prefs.communication_style, "Use appropriate spiritual tone."
         )
         personalization_parts.append(
-            f"Conversation style: {prefs.conversation_style}. {guidance}"
+            f"Conversation style: {prefs.communication_style}. {guidance}"
         )
 
     if prefs.scripture_version:
@@ -441,13 +805,66 @@ async def ai_chat(
         auth_header = http_request.headers.get("Authorization")
         prefs = await load_user_preferences(user_id, auth_header)
 
-        # Build personalized prompt
+        # Build enhanced spiritual context for chat
+        chat_guidance = []
+
+        if (
+            hasattr(prefs, "tradition")
+            and prefs.tradition
+            and prefs.tradition != "none"
+        ):
+            tradition_guidance = {
+                "christian": "Respond from a biblical foundation and Christian worldview",
+                "catholic": "Include Catholic spiritual perspectives and teachings when appropriate",
+                "protestant": "Emphasize Protestant theological perspectives and Scripture-centered responses",
+                "orthodox": "Draw from Orthodox spiritual tradition and contemplative wisdom",
+                "nondenominational": "Focus on general Christian faith without specific denominational emphasis",
+                "spiritual": "Provide spiritual guidance without specific religious framework, emphasizing universal spiritual principles",
+            }
+            if prefs.tradition in tradition_guidance:
+                chat_guidance.append(tradition_guidance[prefs.tradition])
+
+        if hasattr(prefs, "communication_style") and prefs.communication_style:
+            style_guidance = {
+                "formal": "Use respectful, traditional spiritual language",
+                "conversational": "Communicate in a friendly, accessible, conversational manner",
+                "gentle": "Use gentle, nurturing language that provides comfort and understanding",
+            }
+            if prefs.communication_style in style_guidance:
+                chat_guidance.append(style_guidance[prefs.communication_style])
+
+        if hasattr(prefs, "content_focus") and prefs.content_focus:
+            focus_guidance = {
+                "scripture": "Incorporate relevant Scripture and biblical insights when appropriate",
+                "devotionals": "Provide devotional insights and spiritual applications",
+                "prayer": "Include prayer suggestions and contemplative elements when relevant",
+                "community": "Highlight community support and fellowship when appropriate",
+                "growth": "Emphasize spiritual development and growth opportunities",
+                "comfort": "Focus on providing comfort, peace, and healing in responses",
+            }
+
+            # Handle multiple content focus areas
+            for focus in (
+                prefs.content_focus
+                if isinstance(prefs.content_focus, list)
+                else [prefs.content_focus]
+            ):
+                if focus in focus_guidance:
+                    chat_guidance.append(focus_guidance[focus])
+
+        # Build personalized prompt with spiritual guidance
         base_prompt = f"The user said: '{request.message}'. Provide a thoughtful, spiritual response that offers comfort, guidance, or insight as appropriate."
+
+        # Add spiritual guidance to the prompt if available
+        if chat_guidance:
+            guidance_text = " ".join(chat_guidance)
+            base_prompt += f" {guidance_text}"
+
         personalized_prompt = build_personalized_prompt(
             base_prompt, prefs, request.use_name
         )
 
-        # Create agent request with personalization
+        # Create agent request with enhanced personalization
         agent_request = AgentRequest(
             request_id=f"chat_{datetime.utcnow().timestamp()}",
             user_id=user_id,
@@ -459,9 +876,11 @@ async def ai_chat(
                 "personalization": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "style": prefs.conversation_style,
+                    "communication_style": getattr(prefs, "communication_style", None),
+                    "content_focus": getattr(prefs, "content_focus", None),
                     "scripture_version": prefs.scripture_version,
                 },
+                "spiritual_guidance": chat_guidance,
             },
         )
 
@@ -475,12 +894,14 @@ async def ai_chat(
                 "used_prefs": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "conversation_style": prefs.conversation_style,
+                    "communication_style": getattr(prefs, "communication_style", None),
+                    "content_focus": getattr(prefs, "content_focus", None),
                     "scripture_version": prefs.scripture_version,
                     "used_name": request.use_name
                     and prefs.use_name_in_ai
                     and bool(prefs.display_name),
                 },
+                "spiritual_guidance": chat_guidance,
                 "agent": "chatbot",
                 "timestamp": datetime.utcnow().isoformat(),
             },
@@ -507,16 +928,65 @@ async def generate_devotional(
         auth_header = http_request.headers.get("Authorization")
         prefs = await load_user_preferences(user_id, auth_header)
 
-        # Build personalized context
+        # Build enhanced personalized context with spiritual preferences
         context = {
             "display_name": prefs.display_name,
             "tradition": prefs.tradition,
             "scripture_version": prefs.scripture_version,
-            "conversation_style": prefs.conversation_style,
+            "conversation_style": prefs.communication_style,
             "content_focus": prefs.content_focus,
             "use_name_in_ai": prefs.use_name_in_ai,
             "language": prefs.language,
         }
+
+        # Build spiritual guidance for devotionals
+        devotional_guidance = []
+
+        if context["tradition"] and context["tradition"] != "none":
+            tradition_guidance = {
+                "christian": "Ground devotional in biblical foundation and Christian teachings",
+                "catholic": "Include Catholic spiritual traditions and contemplative practices",
+                "protestant": "Emphasize Protestant theological perspectives and Scripture-centered reflection",
+                "orthodox": "Draw from Orthodox spiritual tradition and contemplative practices",
+                "nondenominational": "Focus on general Christian faith without specific denominational emphasis",
+                "spiritual": "Provide spiritual guidance without specific religious framework, emphasizing universal spiritual principles",
+            }
+            if context["tradition"] in tradition_guidance:
+                devotional_guidance.append(tradition_guidance[context["tradition"]])
+
+        if context["conversation_style"]:
+            style_guidance = {
+                "formal": "Use reverent, traditional devotional language",
+                "conversational": "Write in accessible, personal devotional style",
+                "gentle": "Use gentle, nurturing language that provides comfort and peace",
+            }
+            if context["conversation_style"] in style_guidance:
+                devotional_guidance.append(
+                    style_guidance[context["conversation_style"]]
+                )
+
+        if context["content_focus"]:
+            focus_guidance = {
+                "scripture": "Provide deep scriptural meditation and reflection",
+                "devotionals": "Include rich devotional applications and spiritual insights",
+                "prayer": "Incorporate contemplative prayer elements and meditation prompts",
+                "community": "Highlight community and fellowship applications",
+                "growth": "Emphasize spiritual development and maturity themes",
+                "comfort": "Focus on comfort, healing, and peace-bringing devotional elements",
+            }
+
+            # Handle multiple content focus areas
+            for focus in (
+                context["content_focus"]
+                if isinstance(context["content_focus"], list)
+                else [context["content_focus"]]
+            ):
+                if focus in focus_guidance:
+                    devotional_guidance.append(focus_guidance[focus])
+
+        # Add guidance to metadata
+        if devotional_guidance:
+            context["devotional_guidance"] = devotional_guidance
 
         agent_request = AgentRequest(
             request_id=f"devotional_{datetime.utcnow().timestamp()}",
@@ -527,6 +997,7 @@ async def generate_devotional(
                 "length": request.length,
                 "personalization": context,
                 "scripture_version": context["scripture_version"],
+                "spiritual_guidance": context.get("devotional_guidance", []),
             },
         )
 
@@ -546,6 +1017,161 @@ async def generate_devotional(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/ai/personalized-devotions/generate")
+async def generate_personalized_devotional(
+    request: PersonalizedDevotionalRequest,
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Generate personalized devotional with user context and preferences"""
+    try:
+        # Use authenticated user's ID
+        user_id = request.user_id or user_info.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID is required")
+
+        auth_header = http_request.headers.get("Authorization")
+        prefs = await load_user_preferences(user_id, auth_header)
+
+        # Build enhanced context with user preferences
+        context = {
+            "display_name": prefs.display_name,
+            "tradition": prefs.tradition,
+            "scripture_version": prefs.scripture_version,
+            "communication_style": prefs.communication_style,
+            "content_focus": prefs.content_focus,
+            "use_name_in_ai": prefs.use_name_in_ai,
+            "language": prefs.language,
+        }
+
+        # Build reading habit context
+        reading_habit = {
+            "frequency": request.reading_frequency,
+            "recent_readings": request.reading_history or [],
+            "last_devotional": request.last_devotional_date,
+        }
+
+        # Build chat insights context
+        chat_insights = {
+            "recent_topics": request.recent_chat_topics or [],
+            "prayer_requests": request.prayer_requests or [],
+            "spiritual_concerns": [],  # Could be extracted from chat analysis
+            "growth_areas": request.preferred_themes or [],
+        }
+
+        # Create agent request with comprehensive metadata
+        agent_request = AgentRequest(
+            request_id=f"personalized_devotional_{datetime.utcnow().timestamp()}",
+            user_id=user_id,
+            query=request.theme or "Daily personalized devotional",
+            metadata={
+                "personalization": context,
+                "reading_habit": reading_habit,
+                "chat_insights": chat_insights,
+                "length": request.length,
+                "theme": request.theme,
+                "include_sermon": request.include_sermon,
+                "life_season": request.current_life_season,
+                "preferred_themes": request.preferred_themes or [],
+                "scripture_version": context["scripture_version"],
+            },
+        )
+
+        response = await personalized_devotional_agent.process_request(agent_request)
+
+        # Parse the response content
+        devotional_data = response.content if isinstance(response.content, dict) else {}
+
+        return {
+            "devotional": devotional_data,
+            "ai_meta": {
+                "used_prefs": context,
+                "reading_context": reading_habit,
+                "chat_context": chat_insights,
+                "agent": "personalized_devotional",
+                "timestamp": datetime.utcnow().isoformat(),
+                "personalization_applied": True,
+                "includes_sermon": request.include_sermon,
+            },
+        }
+
+    except Exception as e:
+        logger.error(f"Error in generate_personalized_devotional: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/ai/personalized-devotions/today")
+async def get_today_personalized_devotional(
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Get today's personalized devotional for the user"""
+    try:
+        user_id = user_info.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID is required")
+
+        # For now, generate a new devotional each time
+        # In the future, this could check a database for today's saved devotional
+        auth_header = http_request.headers.get("Authorization")
+        prefs = await load_user_preferences(user_id, auth_header)
+
+        # Create a default request for today's devotional
+        today_request = PersonalizedDevotionalRequest(
+            user_id=user_id,
+            theme="Daily spiritual nourishment",
+            length="medium",
+            include_sermon=False,
+        )
+
+        # Use the generate endpoint logic
+        return await generate_personalized_devotional(
+            today_request, http_request, user_info
+        )
+
+    except Exception as e:
+        logger.error(f"Error getting today's devotional: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/ai/sermons/generate")
+async def generate_sermon(
+    request: PersonalizedDevotionalRequest,
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Generate sermon content based on devotional theme or custom request"""
+    try:
+        # Force sermon generation
+        request.include_sermon = True
+        request.length = "extended"  # Sermons typically need more content
+
+        # Use the personalized devotional generator with sermon enabled
+        result = await generate_personalized_devotional(
+            request, http_request, user_info
+        )
+
+        # Extract and focus on sermon content
+        devotional_data = result.get("devotional", {})
+        sermon_content = {
+            "title": devotional_data.get("title", "Untitled Sermon"),
+            "scripture_references": devotional_data.get("scripture_references", []),
+            "sermon_outline": devotional_data.get("sermon_outline", ""),
+            "sermon_full_text": devotional_data.get("sermon_full_text", ""),
+            "key_points": devotional_data.get("key_points", []),
+            "applications": devotional_data.get("applications", []),
+        }
+
+        return {
+            "sermon": sermon_content,
+            "ai_meta": result.get("ai_meta", {}),
+        }
+
+    except Exception as e:
+        logger.error(f"Error in generate_sermon: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/ai/commentary/generate")
 async def generate_commentary(
     request: CommentaryRequest,
@@ -562,16 +1188,65 @@ async def generate_commentary(
         auth_header = http_request.headers.get("Authorization")
         prefs = await load_user_preferences(user_id, auth_header)
 
-        # Build personalized context
+        # Build enhanced personalized context with spiritual preferences
         context = {
             "display_name": prefs.display_name,
-            "tradition": prefs.tradition,
+            "tradition": getattr(prefs, "tradition", None),
             "scripture_version": prefs.scripture_version,
-            "conversation_style": prefs.conversation_style,
-            "content_focus": prefs.content_focus,
+            "conversation_style": getattr(prefs, "communication_style", None),
+            "content_focus": getattr(prefs, "content_focus", None),
             "use_name_in_ai": prefs.use_name_in_ai,
-            "language": prefs.language,
+            "language": getattr(prefs, "language", "english"),
         }
+
+        # Build denominational and stylistic guidance for commentary
+        commentary_guidance = []
+
+        if context["tradition"] and context["tradition"] != "none":
+            tradition_guidance = {
+                "christian": "Emphasize biblical foundation and Christian teachings",
+                "catholic": "Include Catholic Church teachings and magisterial insights",
+                "protestant": "Emphasize Protestant theological perspectives and Scripture alone",
+                "orthodox": "Draw from Orthodox theological tradition and patristic wisdom",
+                "nondenominational": "Focus on general Christian faith without specific denominational emphasis",
+                "spiritual": "Provide spiritual guidance without specific religious framework, emphasizing universal spiritual principles",
+            }
+            if context["tradition"] in tradition_guidance:
+                commentary_guidance.append(tradition_guidance[context["tradition"]])
+
+        if context["conversation_style"]:
+            style_guidance = {
+                "formal": "Use scholarly, formal theological language with traditional reverent tone",
+                "conversational": "Write in accessible, conversational tone that feels friendly",
+                "gentle": "Use gentle, nurturing language that provides comfort and care",
+            }
+            if context["conversation_style"] in style_guidance:
+                commentary_guidance.append(
+                    style_guidance[context["conversation_style"]]
+                )
+
+        if context["content_focus"]:
+            focus_guidance = {
+                "scripture": "Provide deep scriptural analysis and cross-references",
+                "devotionals": "Include devotional applications and reflective insights",
+                "prayer": "Include contemplative elements and meditation prompts",
+                "community": "Highlight community and fellowship implications",
+                "growth": "Emphasize spiritual development and maturity",
+                "comfort": "Focus on comfort, healing, and peace-bringing elements",
+            }
+
+            # Handle multiple content focus areas
+            for focus in (
+                context["content_focus"]
+                if isinstance(context["content_focus"], list)
+                else [context["content_focus"]]
+            ):
+                if focus in focus_guidance:
+                    commentary_guidance.append(focus_guidance[focus])
+
+        # Add guidance to metadata
+        if commentary_guidance:
+            context["commentary_guidance"] = commentary_guidance
 
         agent_request = AgentRequest(
             request_id=f"commentary_{datetime.utcnow().timestamp()}",
@@ -584,6 +1259,10 @@ async def generate_commentary(
                 "personalization": context,
                 "scripture_version": context["scripture_version"],
                 "verse_content": request.verse_text,  # Pass full verse content for multi-verse support
+                "spiritual_guidance": context.get("commentary_guidance", []),
+                "tradition": context["tradition"],
+                "communication_style": context["communication_style"],
+                "content_focus": context["content_focus"],
             },
         )
 
@@ -623,14 +1302,64 @@ async def generate_prayer(
             f"Loaded preferences for user {user_id}: display_name='{prefs.display_name}', use_name_in_ai={prefs.use_name_in_ai}, use_name={request.use_name}"
         )
 
-        # Build personalized prayer prompt
-        base_prompt = f"""Generate a {request.tone} prayer in {request.length} length about: {request.prompt}
+        # Map communication style to prayer tone if not explicitly provided
+        prayer_tone = request.tone
+        if hasattr(prefs, "communication_style") and prefs.communication_style:
+            tone_mapping = {
+                "formal": "liturgical",
+                "conversational": "conversational",
+                "gentle": "reverent",
+            }
+            if (
+                not request.tone or request.tone == "personal"
+            ):  # Default or personal tone
+                prayer_tone = tone_mapping.get(prefs.communication_style, request.tone)
+
+        # Build denominational context
+        denominational_context = ""
+        if (
+            hasattr(prefs, "tradition")
+            and prefs.tradition
+            and prefs.tradition != "none"
+        ):
+            denominational_context = (
+                f"Drawing from {prefs.tradition} spiritual tradition, "
+            )
+
+        # Build content focus context based on spiritual interests
+        content_focus_context = ""
+        if hasattr(prefs, "content_focus") and prefs.content_focus:
+            focus_descriptions = {
+                "scripture": "incorporating biblical wisdom and scriptural insights",
+                "devotionals": "with devotional and reflective elements",
+                "prayer": "focusing on contemplative and meditative prayer elements",
+                "community": "emphasizing community and fellowship themes",
+                "growth": "with emphasis on spiritual development and growth",
+                "comfort": "focusing on comfort, peace, and healing themes",
+            }
+
+            # Handle multiple content focus areas
+            applicable_descriptions = []
+            for focus in prefs.content_focus:
+                if focus in focus_descriptions:
+                    applicable_descriptions.append(focus_descriptions[focus])
+
+            if applicable_descriptions:
+                if len(applicable_descriptions) == 1:
+                    content_focus_context = f", {applicable_descriptions[0]}"
+                else:
+                    # Join multiple focus areas
+                    content_focus_context = f", {', '.join(applicable_descriptions[:-1])}, and {applicable_descriptions[-1]}"
+
+        # Build enhanced personalized prayer prompt
+        base_prompt = f"""Generate a {prayer_tone} prayer in {request.length} length about: {request.prompt}
         
         Prayer requirements:
-        - Use {request.tone} tone throughout
+        - {denominational_context}use {prayer_tone} tone throughout
         - Make it {request.length} in length
-        - Include relevant Scripture when appropriate
-        - End with "Amen"
+        - Include relevant Scripture when appropriate{content_focus_context}
+        - Use {prefs.scripture_version} Bible version for any Scripture references
+        - End with "Amen" 
         - Be pastorally sensitive and biblically grounded"""
 
         personalized_prompt = build_personalized_prompt(
@@ -645,10 +1374,10 @@ async def generate_prayer(
 
         # Create prayer preferences from user preferences and request
         prayer_prefs = PrayerPreferences(
-            style=request.tone,
+            style=prayer_tone,  # Use the mapped tone
             length=request.length,
             include_scripture=True,
-            language="english",
+            language=getattr(prefs, "language", "english"),
         )
 
         # Create prayer assistant request
@@ -670,16 +1399,20 @@ async def generate_prayer(
             "ai_meta": {
                 "used_prefs": {
                     "display_name": prefs.display_name,
-                    "tradition": prefs.tradition,
-                    "conversation_style": prefs.conversation_style,
+                    "tradition": getattr(prefs, "tradition", None),
+                    "communication_style": getattr(prefs, "communication_style", None),
+                    "content_focus": getattr(prefs, "content_focus", None),
                     "scripture_version": prefs.scripture_version,
+                    "language": getattr(prefs, "language", "english"),
+                    "mapped_tone": prayer_tone,
+                    "original_tone": request.tone,
                     "used_name": request.use_name
                     and prefs.use_name_in_ai
                     and bool(prefs.display_name),
                 },
                 "agent": "prayer_assistant",
                 "timestamp": datetime.utcnow().isoformat(),
-                "tone": request.tone,
+                "tone": prayer_tone,  # Return the mapped tone
                 "length": request.length,
             },
         }
@@ -705,16 +1438,65 @@ async def generate_study_guide(
         auth_header = http_request.headers.get("Authorization")
         prefs = await load_user_preferences(user_id, auth_header)
 
-        # Build personalized context
+        # Build enhanced personalized context with spiritual preferences
         context = {
             "display_name": prefs.display_name,
             "tradition": prefs.tradition,
             "scripture_version": prefs.scripture_version,
-            "conversation_style": prefs.conversation_style,
+            "conversation_style": prefs.communication_style,
             "content_focus": prefs.content_focus,
             "use_name_in_ai": prefs.use_name_in_ai,
             "language": prefs.language,
         }
+
+        # Build spiritual guidance for study guides
+        study_guide_guidance = []
+
+        if context["tradition"] and context["tradition"] != "none":
+            tradition_guidance = {
+                "christian": "Ground study guide in biblical foundation and Christian theological insights",
+                "catholic": "Include Catholic Church teachings and theological perspectives",
+                "protestant": "Emphasize Protestant theological perspectives and Scripture-centered study",
+                "orthodox": "Draw from Orthodox theological tradition and patristic wisdom",
+                "nondenominational": "Focus on general Christian faith without specific denominational emphasis",
+                "spiritual": "Provide spiritual guidance without specific religious framework, emphasizing universal spiritual principles",
+            }
+            if context["tradition"] in tradition_guidance:
+                study_guide_guidance.append(tradition_guidance[context["tradition"]])
+
+        if context["conversation_style"]:
+            style_guidance = {
+                "formal": "Use scholarly, academic study guide format with traditional language",
+                "conversational": "Write in accessible, discussion-oriented study guide style",
+                "gentle": "Use gentle, nurturing language that encourages spiritual growth",
+            }
+            if context["conversation_style"] in style_guidance:
+                study_guide_guidance.append(
+                    style_guidance[context["conversation_style"]]
+                )
+
+        if context["content_focus"]:
+            focus_guidance = {
+                "scripture": "Provide deep scriptural analysis with extensive cross-references",
+                "devotionals": "Include devotional applications and personal reflection prompts",
+                "prayer": "Incorporate contemplative study elements and prayer applications",
+                "community": "Highlight group discussion questions and community applications",
+                "growth": "Emphasize spiritual development and practical growth applications",
+                "comfort": "Focus on comfort, healing, and peace-bringing study elements",
+            }
+
+            # Handle multiple content focus areas
+            for focus in (
+                context["content_focus"]
+                if isinstance(context["content_focus"], list)
+                else [context["content_focus"]]
+            ):
+                if focus in focus_guidance:
+                    study_guide_guidance.append(focus_guidance[focus])
+
+        # Add guidance to metadata
+        if study_guide_guidance:
+            context["study_guide_guidance"] = study_guide_guidance
 
         agent_request = AgentRequest(
             request_id=f"study_guide_{datetime.utcnow().timestamp()}",
@@ -725,6 +1507,7 @@ async def generate_study_guide(
                 "difficulty": request.difficulty,
                 "personalization": context,
                 "scripture_version": context["scripture_version"],
+                "spiritual_guidance": context.get("study_guide_guidance", []),
             },
         )
 
@@ -765,7 +1548,7 @@ async def search_scripture(
             "display_name": prefs.display_name,
             "tradition": prefs.tradition,
             "scripture_version": prefs.scripture_version,
-            "conversation_style": prefs.conversation_style,
+            "conversation_style": prefs.communication_style,
             "content_focus": prefs.content_focus,
             "use_name_in_ai": prefs.use_name_in_ai,
             "language": prefs.language,
@@ -835,7 +1618,7 @@ async def analyze_user_profile(
                 "personalization": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "style": prefs.conversation_style,
+                    "style": prefs.communication_style,
                 },
             },
         )
@@ -848,7 +1631,7 @@ async def analyze_user_profile(
                 "used_prefs": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "conversation_style": prefs.conversation_style,
+                    "conversation_style": prefs.communication_style,
                 },
                 "agent": "user_profile",
                 "timestamp": datetime.utcnow().isoformat(),
@@ -891,7 +1674,7 @@ async def orchestrate_request(
                 "display_name": prefs.display_name,
                 "tradition": prefs.tradition,
                 "scripture_version": prefs.scripture_version,
-                "conversation_style": prefs.conversation_style,
+                "conversation_style": prefs.communication_style,
                 "content_focus": prefs.content_focus,
                 "use_name_in_ai": prefs.use_name_in_ai,
             },
@@ -903,7 +1686,7 @@ async def orchestrate_request(
                 "personalization": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "style": prefs.conversation_style,
+                    "style": prefs.communication_style,
                 },
             },
         )
@@ -916,7 +1699,7 @@ async def orchestrate_request(
                 "used_prefs": {
                     "display_name": prefs.display_name,
                     "tradition": prefs.tradition,
-                    "conversation_style": prefs.conversation_style,
+                    "conversation_style": prefs.communication_style,
                     "scripture_version": prefs.scripture_version,
                 },
                 "agent": "orchestrator",
@@ -927,6 +1710,119 @@ async def orchestrate_request(
 
     except Exception as e:
         logger.error(f"Error in orchestrate_request: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# === Backend API Endpoints for Daily Devotionals ===
+
+
+@app.get("/api/devotionals/check")
+async def check_devotional_exists(
+    user_id: str,
+    date: str,  # Format: YYYY-MM-DD
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Check if a devotional exists for a user on a specific date"""
+    try:
+        # Verify user authorization (users can only check their own devotionals)
+        if user_info.get("id") != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access")
+
+        # Parse date
+        devotional_date = datetime.strptime(date, "%Y-%m-%d").date()
+
+        # Check if devotional exists
+        existing = await check_existing_devotional(user_id, devotional_date)
+
+        return {"exists": existing is not None, "devotional": existing}
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid date format: {e}")
+    except Exception as e:
+        logger.error(f"Error checking devotional: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/devotionals/save")
+async def save_devotional(
+    devotional_data: Dict[str, Any],
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Save a devotional to the backend"""
+    try:
+        user_id = devotional_data.get("userId")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID is required")
+
+        # Verify user authorization
+        if user_info.get("id") != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access")
+
+        # Extract date from devotional data
+        date_str = devotional_data.get("date")
+        if not date_str:
+            raise HTTPException(status_code=400, detail="Date is required")
+
+        devotional_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+
+        # Save devotional
+        await save_devotional_to_backend(
+            user_id, devotional_date, devotional_data, "UTC"
+        )
+
+        return {"success": True, "message": "Devotional saved successfully"}
+
+    except Exception as e:
+        logger.error(f"Error saving devotional: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/users/devotional-subscribers")
+async def get_devotional_subscribers():
+    """Get list of users subscribed to daily devotionals (admin endpoint)"""
+    try:
+        # This would be an admin-only endpoint in production
+        # Add proper authentication/authorization here
+
+        users = await get_users_for_devotional_generation()
+        return {"users": users}
+
+    except Exception as e:
+        logger.error(f"Error getting devotional subscribers: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/admin/generate-devotionals")
+async def manual_generate_devotionals(
+    request: Dict[str, Any] = None,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Manually trigger devotional generation for testing (admin endpoint)"""
+    try:
+        # This would require admin privileges in production
+        # Add proper admin authentication here
+
+        # Check if specific user requested
+        user_id = request.get("user_id") if request else None
+
+        if user_id:
+            # Generate for specific user
+            result = await manual_devotional_generation(user_id)
+            return {
+                "success": True,
+                "message": f"Devotional generation triggered for user {user_id}",
+                "result": result,
+            }
+        else:
+            # Trigger batch job for all users
+            await daily_devotional_batch_job()
+            return {
+                "success": True,
+                "message": "Daily devotional batch job triggered for all users",
+            }
+
+    except Exception as e:
+        logger.error(f"Error in manual devotional generation: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

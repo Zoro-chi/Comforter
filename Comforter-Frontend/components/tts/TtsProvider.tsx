@@ -5,8 +5,11 @@ import React, {
   useState,
   useEffect,
 } from "react";
-import * as Speech from "expo-speech";
+// Lazy-load expo-speech to avoid crashing on iOS when the native module
+// isn't available (Expo Go). We'll load it on first use.
+let Speech: any = null;
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Platform, NativeModules } from "react-native";
 import { Verse, TTSContextValue, TTSSettings, TTSState } from "@/types/tts";
 
 const TTS_SETTINGS_KEY = "tts_settings";
@@ -17,11 +20,132 @@ const defaultSettings: TTSSettings = {
   voice: undefined,
 };
 
+// Load expo-speech dynamically. Returns true if the module is available
+// and exposes the expected methods.
+const ensureSpeechLoaded = async (): Promise<boolean> => {
+  try {
+    if (!Speech) {
+      console.log("[TTS] Platform:", Platform.OS);
+      console.log("[TTS] Attempting to import expo-speech...");
+
+      // Check native modules first on iOS for better debugging
+      if (Platform.OS === "ios") {
+        console.log("[TTS] iOS detected - checking native modules...");
+        console.log("[TTS] NativeModules object:", typeof NativeModules);
+        console.log(
+          "[TTS] Available native modules:",
+          Object.keys(NativeModules || {}).length
+        );
+        console.log(
+          "[TTS] ExpoSpeech module present:",
+          !!NativeModules?.ExpoSpeech
+        );
+
+        if (!NativeModules?.ExpoSpeech) {
+          console.warn(
+            "[TTS] ExpoSpeech native module not found on iOS - TTS unavailable"
+          );
+          console.warn(
+            "[TTS] This typically happens in Expo Go or when expo-speech is not properly installed"
+          );
+          return false;
+        }
+        console.log("[TTS] Native module found, proceeding with import...");
+      }
+
+      // Try to import the module
+      try {
+        console.log("[TTS] Importing expo-speech module...");
+        const mod = await import("expo-speech");
+        Speech = (mod && mod.default) || mod;
+        console.log("[TTS] Import result:", {
+          module: !!mod,
+          hasDefault: !!(mod && mod.default),
+          speech: !!Speech,
+          type: typeof Speech,
+        });
+      } catch (importError) {
+        console.error("[TTS] Import failed:", importError);
+        console.error("[TTS] Error details:", {
+          message: (importError as any)?.message || "Unknown error",
+          stack:
+            (importError as any)?.stack?.split("\n").slice(0, 3).join("\n") ||
+            "No stack trace",
+        });
+
+        // Additional debugging for different error types
+        const errorMessage = (importError as any)?.message || "";
+        if (errorMessage.includes("Cannot find native module")) {
+          console.warn(
+            "[TTS] Native module not found - running in Expo Go or module not installed"
+          );
+        } else if (errorMessage.includes("null is not an object")) {
+          console.warn(
+            "[TTS] Native module exists but not properly initialized"
+          );
+        }
+
+        return false;
+      }
+    }
+
+    // Validate the imported module
+    console.log("[TTS] Validating Speech object...");
+    const hasSpeakMethod = Speech && typeof Speech.speak === "function";
+    const hasStopMethod = Speech && typeof Speech.stop === "function";
+    const hasGetVoicesMethod =
+      Speech && typeof Speech.getAvailableVoicesAsync === "function";
+
+    console.log("[TTS] Method availability:", {
+      speak: hasSpeakMethod,
+      stop: hasStopMethod,
+      getVoices: hasGetVoicesMethod,
+      allMethods: Object.keys(Speech || {}),
+    });
+
+    const isFullyAvailable = hasSpeakMethod && hasStopMethod;
+
+    if (isFullyAvailable) {
+      console.log("[TTS] ✅ Speech module fully loaded and ready");
+    } else {
+      console.warn(
+        "[TTS] ⚠️ Speech module partially loaded - some methods missing"
+      );
+    }
+
+    return isFullyAvailable;
+  } catch (error) {
+    console.error("[TTS] Unexpected error during Speech loading:", error);
+    console.error(
+      "[TTS] Error type:",
+      (error as any)?.constructor?.name || "Unknown"
+    );
+    Speech = null;
+    return false;
+  }
+};
+
+// Synchronous availability check (best-effort). If the module hasn't been
+// loaded yet this may return false on iOS until `ensureSpeechLoaded` runs.
+const isSpeechAvailable = (): boolean => {
+  try {
+    if (Platform.OS === "ios") {
+      return Speech && typeof Speech.speak === "function";
+    }
+    return true;
+  } catch (error) {
+    console.warn("Speech module not available:", error);
+    return false;
+  }
+};
+
 const TtsContext = createContext<TTSContextValue | null>(null);
 
-export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
+export const TtsProvider = ({
   children,
-}) => {
+}: {
+  children: React.ReactNode;
+}): React.ReactElement => {
   const [state, setState] = useState<TTSState>({
     isPlaying: false,
     isPaused: false,
@@ -69,6 +193,12 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const speakVerse = async (verse: Verse): Promise<void> => {
+    const available = await ensureSpeechLoaded();
+    if (!available) {
+      console.warn("[TTS] Speech not available on this platform");
+      return Promise.resolve();
+    }
+
     return new Promise<void>((resolve, reject) => {
       try {
         // const utterance = `Verse ${verse.num}. ${verse.text}`;
@@ -82,9 +212,9 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
             console.log(`[TTS] Finished speaking verse ${verse.num}`);
             resolve();
           },
-          onError: (error) => {
+          onError: (error: any) => {
             console.error(`[TTS] Error speaking verse ${verse.num}:`, error);
-            resolve(); // Resolve anyway to continue playback
+            resolve(); // Resolve anyway to continue playbook
           },
           onStopped: () => {
             console.log(`[TTS] Stopped speaking verse ${verse.num}`);
@@ -99,6 +229,17 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
         resolve();
       }
     });
+  };
+
+  // Helper function to safely call Speech methods
+  const safeSpeechStop = () => {
+    try {
+      if (isSpeechAvailable()) {
+        Speech.stop();
+      }
+    } catch (error) {
+      console.warn("[TTS] Error stopping speech:", error);
+    }
   };
 
   const runQueue = async (startIndex = 0) => {
@@ -174,6 +315,19 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
       `[TTS] Play requested with ${verses.length} verses, starting at ${startIndex}`
     );
 
+    // Check if TTS is available before attempting playback
+    const ttsAvailable = await ensureSpeechLoaded();
+    if (!ttsAvailable) {
+      console.warn("[TTS] TTS not available - cannot start playback");
+      // On iOS, this is likely due to running in Expo Go
+      if (Platform.OS === "ios") {
+        console.warn("[TTS] iOS TTS unavailable - likely Expo Go environment");
+      }
+      return; // Early return - don't start playback
+    }
+
+    console.log("[TTS] TTS availability confirmed - starting playback");
+
     // Stop any current playback
     stop();
 
@@ -193,16 +347,14 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const pause = () => {
-    console.log("[TTS] Pause requested");
+    console.log("[TTS] Manual pause requested");
     playbackRef.current.shouldStop = true;
     playbackRef.current.isManuallyPaused = true;
-    Speech.stop();
+    playbackRef.current.pausedAtVerse = state.currentVerseIndex;
+    safeSpeechStop();
 
-    setState((prev) => ({
-      ...prev,
-      isPlaying: false,
-      isPaused: true,
-    }));
+    // Mark state as paused for UI
+    setState((prev) => ({ ...prev, isPlaying: false, isPaused: true }));
   };
 
   const resume = () => {
@@ -228,7 +380,7 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
     playbackRef.current.shouldStop = true;
     playbackRef.current.isManuallyPaused = false;
     playbackRef.current.pausedAtVerse = -1;
-    Speech.stop();
+    safeSpeechStop();
 
     setState((prev) => ({
       ...prev,
@@ -255,7 +407,7 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Stop current speech
     playbackRef.current.shouldStop = true;
-    Speech.stop();
+    safeSpeechStop();
 
     if (nextIndex < playbackRef.current.currentQueue.length) {
       setTimeout(() => {
@@ -272,7 +424,7 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Stop current speech
     playbackRef.current.shouldStop = true;
-    Speech.stop();
+    safeSpeechStop();
 
     setTimeout(() => {
       runQueue(prevIndex);
@@ -286,7 +438,7 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Stop current speech
     playbackRef.current.shouldStop = true;
-    Speech.stop();
+    safeSpeechStop();
 
     setTimeout(() => {
       runQueue(verseIndex);
@@ -315,12 +467,23 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const getAvailableVoices = async () => {
     try {
+      const available = await ensureSpeechLoaded();
+      if (!available) {
+        console.warn(
+          "[TTS] Speech not available, returning empty voices array"
+        );
+        return [];
+      }
       const voices = await Speech.getAvailableVoicesAsync();
       return voices || [];
     } catch (error) {
       console.error("[TTS] Failed to get available voices:", error);
       return [];
     }
+  };
+
+  const isAvailable = async (): Promise<boolean> => {
+    return await ensureSpeechLoaded();
   };
 
   const contextValue: TTSContextValue = {
@@ -348,6 +511,7 @@ export const TtsProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Utils
     getAvailableVoices,
+    isAvailable,
   };
 
   return (

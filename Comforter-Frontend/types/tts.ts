@@ -43,4 +43,5 @@ export interface TTSContextValue {
 
   // Utils
   getAvailableVoices: () => Promise<any[]>;
+  isAvailable: () => Promise<boolean>;
 }

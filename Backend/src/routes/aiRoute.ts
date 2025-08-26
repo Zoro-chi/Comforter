@@ -502,4 +502,34 @@ router.post(
   }
 );
 
+// POST /api/ai/personalized-devotions/generate - Personalized devotional generation endpoint
+router.post(
+  "/personalized-devotions/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI(
+      "/ai/personalized-devotions/generate",
+      "POST",
+      req,
+      res,
+      next
+    );
+  }
+);
+
+// GET /api/ai/personalized-devotions/today - Get today's personalized devotional
+router.get(
+  "/personalized-devotions/today",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/personalized-devotions/today", "GET", req, res, next);
+  }
+);
+
+// POST /api/ai/sermons/generate - Sermon generation endpoint
+router.post(
+  "/sermons/generate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI("/ai/sermons/generate", "POST", req, res, next);
+  }
+);
+
 export default router;

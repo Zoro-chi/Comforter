@@ -32,7 +32,7 @@ import { findNodeHandle, UIManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import NetInfo from "@react-native-community/netinfo";
+import SafeNetInfo from "@/utils/safeNetInfo";
 import { userDataSyncService } from "@/services/userDataSyncService";
 
 const LAST_READ_KEY = "scripture_last_read";
@@ -802,21 +802,34 @@ function ScriptureScreenInner({ tts }: { tts: ReturnType<typeof useTTS> }) {
       }
     };
 
-    const unsubscribe = NetInfo.addEventListener((state: any) => {
-      if (state.isConnected) {
-        // attempt sync when we regain connectivity
+    const setupNetworkMonitoring = async () => {
+      // addEventListener is now synchronous
+      const unsubscribe = SafeNetInfo.addEventListener((state: any) => {
+        if (state.isConnected) {
+          // attempt sync when we regain connectivity
+          performSync();
+        }
+      });
+
+      // also try a sync on mount if currently online (but only once)
+      const currentState = await SafeNetInfo.fetch();
+      if (currentState.isConnected) {
         performSync();
       }
+
+      return unsubscribe;
+    };
+
+    let unsubscribe: any = null;
+    setupNetworkMonitoring().then((unsub) => {
+      unsubscribe = unsub;
     });
 
-    // also try a sync on mount if currently online (but only once)
-    NetInfo.fetch().then((s: any) => {
-      if (s.isConnected) {
-        performSync();
+    return () => {
+      if (unsubscribe) {
+        unsubscribe.remove();
       }
-    });
-
-    return () => unsubscribe();
+    };
   }, []); // No dependencies - only run once on mount
 
   const scrollRef = useRef<ScrollView | null>(null);
@@ -1351,31 +1364,43 @@ function ScriptureScreenInner({ tts }: { tts: ReturnType<typeof useTTS> }) {
         <TouchableOpacity
           style={styles.bottomAction}
           activeOpacity={0.7}
-          onPress={() => {
+          onPress={async () => {
             // Always play from the beginning of the chapter (verse 1)
             // If verses are selected, still start from verse 1 but highlight selected ones
             const allVerses = verses;
 
-            if (allVerses.length > 0) {
-              // Stop any current playback first
-              tts.stop();
-
-              // Prepare verses for TTS
-              const ttsVerses = allVerses.map((v) => ({
-                num: v.num,
-                text: v.text,
-              }));
-
-              // Always start from the beginning (index 0)
-              tts.play(ttsVerses, 0);
-
-              toast.success(
-                `Playing chapter from verse 1 (${allVerses.length} verses total)`,
-                "TTS Started"
-              );
-            } else {
+            if (allVerses.length === 0) {
               toast.info("No verses to play", "TTS");
+              return;
             }
+
+            // Check if TTS is available before attempting playback
+            const ttsAvailable = await tts.isAvailable();
+            if (!ttsAvailable) {
+              console.log("[Scripture] TTS not available on this platform");
+              toast.error(
+                "Text-to-Speech is not available on this device. This feature requires a development build with native modules.",
+                "TTS Unavailable"
+              );
+              return;
+            }
+
+            // Stop any current playback first
+            tts.stop();
+
+            // Prepare verses for TTS
+            const ttsVerses = allVerses.map((v) => ({
+              num: v.num,
+              text: v.text,
+            }));
+
+            // Always start from the beginning (index 0)
+            tts.play(ttsVerses, 0);
+
+            toast.success(
+              `Playing chapter from verse 1 (${allVerses.length} verses total)`,
+              "TTS Started"
+            );
           }}
         >
           <MaterialIcons name="play-arrow" size={22} color={colors.primary} />

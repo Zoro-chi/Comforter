@@ -141,17 +141,19 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
-            onPress={() => router.push("/toast-demo")}
+            onPress={() => router.push("/personalizedDevotion")}
           >
             <MaterialCommunityIcons
-              name="bell-ring"
+              name="book-plus"
               size={32}
               color={primary}
               style={styles.cardIcon}
             />
-            <Text style={[styles.cardTitle, { color: text }]}>Toast Demo</Text>
+            <Text style={[styles.cardTitle, { color: text }]}>
+              Personal Devotion
+            </Text>
             <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Test notifications
+              AI-tailored devotionals
             </Text>
           </TouchableOpacity>
         </View>
