@@ -9,6 +9,11 @@ import {
   SafeAreaView,
   RefreshControl,
   ActivityIndicator,
+  Linking,
+  Image,
+  Dimensions,
+  Platform,
+  Modal,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -18,7 +23,6 @@ import {
 } from "@/hooks/usePersonalizedDevotion";
 import { useFontSize } from "@/hooks/useUserPreferences";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Colors } from "@/constants/Colors";
 
 interface PersonalizedDevotionalScreenProps {
   navigation: any;
@@ -41,8 +45,40 @@ const PersonalizedDevotionalScreen: React.FC<
   const [currentDevotional, setCurrentDevotional] =
     useState<PersonalizedDevotionalResponse | null>(null);
 
+  // Get screen dimensions and determine if it's desktop/laptop
+  const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
+  const isDesktop = Platform.OS === "web" && screenWidth > 768;
+
+  // Function to convert YouTube URL to embed URL
+  const getYouTubeEmbedUrl = (url: string) => {
+    const videoId = url.match(
+      /(?:youtu\.be\/|youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/shorts\/)([^&\n?#]+)/
+    );
+    return videoId
+      ? `https://www.youtube.com/embed/${videoId[1]}?autoplay=1&rel=0&modestbranding=1`
+      : url;
+  };
+
+  // Cross-platform video opening function
+  const openVideo = (videoUrl: string) => {
+    if (Platform.OS === "web") {
+      // For web, open in a new tab/window
+      window.open(videoUrl, "_blank");
+    } else {
+      // For mobile, use Linking to open in YouTube app or browser
+      Linking.openURL(videoUrl).catch((err) =>
+        console.error("Couldn't load video", err)
+      );
+    }
+  };
+
   useEffect(() => {
     if (todaysDevotional) {
+      console.log(
+        "Received devotional data:",
+        JSON.stringify(todaysDevotional, null, 2)
+      );
+      console.log("Video data:", todaysDevotional.video);
       setCurrentDevotional(todaysDevotional);
     }
   }, [todaysDevotional]);
@@ -159,6 +195,68 @@ const PersonalizedDevotionalScreen: React.FC<
                 <Text style={[styles.dailyTheme, { fontSize: fontSizeValue }]}>
                   {currentDevotional.daily_theme}
                 </Text>
+              </View>
+            )}
+
+            {/* Video Section */}
+            {currentDevotional.video && (
+              <View style={styles.videoContainer}>
+                <Text
+                  style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
+                >
+                  Recommended Video
+                </Text>
+                <TouchableOpacity
+                  style={[
+                    styles.videoThumbnailContainer,
+                    isDesktop && styles.videoThumbnailContainerDesktop,
+                  ]}
+                  onPress={() => {
+                    openVideo(currentDevotional.video!.url);
+                  }}
+                >
+                  {currentDevotional.video.thumbnail && (
+                    <Image
+                      source={{ uri: currentDevotional.video.thumbnail }}
+                      style={[
+                        styles.videoThumbnail,
+                        isDesktop && styles.videoThumbnailDesktop,
+                      ]}
+                      resizeMode="cover"
+                    />
+                  )}
+                  <View style={styles.playButtonOverlay}>
+                    <Ionicons name="play" size={40} color="white" />
+                  </View>
+                  <View style={styles.videoInfo}>
+                    <Text
+                      style={[styles.videoTitle, { fontSize: fontSizeValue }]}
+                    >
+                      {currentDevotional.video.title}
+                    </Text>
+                    {currentDevotional.video.channelTitle && (
+                      <View style={styles.videoCitation}>
+                        {currentDevotional.video.channelThumbnail && (
+                          <Image
+                            source={{
+                              uri: currentDevotional.video.channelThumbnail,
+                            }}
+                            style={styles.channelThumbnail}
+                            resizeMode="cover"
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.videoChannel,
+                            { fontSize: fontSizeValue - 2 },
+                          ]}
+                        >
+                          {currentDevotional.video.channelTitle}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -504,6 +602,68 @@ const getStyles = (colors: any) =>
       textAlign: "center",
       lineHeight: 22,
       marginBottom: 24,
+    },
+    videoContainer: {
+      marginBottom: 20,
+    },
+    videoThumbnailContainer: {
+      position: "relative",
+      borderRadius: 12,
+      overflow: "hidden",
+      backgroundColor: colors.surface || colors.card,
+      elevation: 2,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+    },
+    videoThumbnailContainerDesktop: {
+      alignSelf: "center",
+      width: "60%",
+      maxWidth: 500,
+    },
+    videoThumbnail: {
+      width: "100%",
+      height: 200,
+      backgroundColor: colors.surface || colors.card,
+    },
+    videoThumbnailDesktop: {
+      height: 300, // More height for desktop
+    },
+    playButtonOverlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: "rgba(0, 0, 0, 0.3)",
+    },
+    videoInfo: {
+      padding: 12,
+    },
+    videoTitle: {
+      color: colors.text,
+      fontWeight: "600",
+      lineHeight: 20,
+      marginBottom: 4,
+    },
+    videoChannel: {
+      color: colors.tabIconDefault,
+      fontWeight: "400",
+    },
+    videoCitation: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 4,
+    },
+    channelThumbnail: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      marginRight: 6,
+      backgroundColor: colors.surface || colors.card,
     },
   });
 

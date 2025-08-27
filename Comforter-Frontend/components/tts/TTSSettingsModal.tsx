@@ -85,21 +85,16 @@ export default function TTSSettingsModal({
         onPress={onClose}
       >
         <TouchableOpacity
-          style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          style={[styles.modalContent, { backgroundColor: colors.background }]}
           activeOpacity={1}
           onPress={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <View
-            style={[
-              styles.header,
-              { borderBottomColor: "rgba(255, 255, 255, 0.2)" },
-            ]}
-          >
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <TouchableOpacity onPress={onClose} activeOpacity={0.7}>
-              <AntDesign name="close" size={24} color="white" />
+              <AntDesign name="close" size={24} color={colors.text} />
             </TouchableOpacity>
-            <Text style={[styles.headerTitle, { color: "white" }]}>
+            <Text style={[styles.headerTitle, { color: colors.text }]}>
               Audio Settings
             </Text>
             <View style={{ width: 24 }} />
@@ -112,14 +107,14 @@ export default function TTSSettingsModal({
             {/* Speech Rate */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <MaterialIcons name="speed" size={20} color="white" />
-                <Text style={[styles.sectionTitle, { color: "white" }]}>
+                <MaterialIcons name="speed" size={20} color={colors.primary} />
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
                   Speed
                 </Text>
                 <Text
                   style={[
                     styles.sectionValue,
-                    { color: "rgba(255, 255, 255, 0.7)" },
+                    { color: colors.tabIconDefault },
                   ]}
                 >
                   {formatRate(settings.rate)}
@@ -130,17 +125,17 @@ export default function TTSSettingsModal({
                   style={[
                     styles.controlButton,
                     {
-                      backgroundColor: "rgba(255, 255, 255, 0.1)",
-                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                   onPress={() => setRate(Math.max(0.5, settings.rate - 0.1))}
                   activeOpacity={0.7}
                 >
-                  <MaterialIcons name="remove" size={20} color="white" />
+                  <MaterialIcons name="remove" size={20} color={colors.text} />
                 </TouchableOpacity>
                 <View style={styles.valueDisplay}>
-                  <Text style={[styles.valueText, { color: "white" }]}>
+                  <Text style={[styles.valueText, { color: colors.text }]}>
                     {formatRate(settings.rate)}
                   </Text>
                 </View>
@@ -148,14 +143,14 @@ export default function TTSSettingsModal({
                   style={[
                     styles.controlButton,
                     {
-                      backgroundColor: "rgba(255, 255, 255, 0.1)",
-                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                   onPress={() => setRate(Math.min(2.0, settings.rate + 0.1))}
                   activeOpacity={0.7}
                 >
-                  <MaterialIcons name="add" size={20} color="white" />
+                  <MaterialIcons name="add" size={20} color={colors.text} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -163,14 +158,14 @@ export default function TTSSettingsModal({
             {/* Speech Pitch */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <MaterialIcons name="tune" size={20} color="white" />
-                <Text style={[styles.sectionTitle, { color: "white" }]}>
+                <MaterialIcons name="tune" size={20} color={colors.primary} />
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
                   Pitch
                 </Text>
                 <Text
                   style={[
                     styles.sectionValue,
-                    { color: "rgba(255, 255, 255, 0.7)" },
+                    { color: colors.tabIconDefault },
                   ]}
                 >
                   {formatPitch(settings.pitch)}
@@ -181,17 +176,17 @@ export default function TTSSettingsModal({
                   style={[
                     styles.controlButton,
                     {
-                      backgroundColor: "rgba(255, 255, 255, 0.1)",
-                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                   onPress={() => setPitch(Math.max(0.5, settings.pitch - 0.1))}
                   activeOpacity={0.7}
                 >
-                  <MaterialIcons name="remove" size={20} color="white" />
+                  <MaterialIcons name="remove" size={20} color={colors.text} />
                 </TouchableOpacity>
                 <View style={styles.valueDisplay}>
-                  <Text style={[styles.valueText, { color: "white" }]}>
+                  <Text style={[styles.valueText, { color: colors.text }]}>
                     {formatPitch(settings.pitch)}
                   </Text>
                 </View>
@@ -199,14 +194,14 @@ export default function TTSSettingsModal({
                   style={[
                     styles.controlButton,
                     {
-                      backgroundColor: "rgba(255, 255, 255, 0.1)",
-                      borderColor: "rgba(255, 255, 255, 0.2)",
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                   onPress={() => setPitch(Math.min(2.0, settings.pitch + 0.1))}
                   activeOpacity={0.7}
                 >
-                  <MaterialIcons name="add" size={20} color="white" />
+                  <MaterialIcons name="add" size={20} color={colors.text} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -217,16 +212,16 @@ export default function TTSSettingsModal({
                 <MaterialIcons
                   name="record-voice-over"
                   size={20}
-                  color="white"
+                  color={colors.primary}
                 />
-                <Text style={[styles.sectionTitle, { color: "white" }]}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>
                   Voice
                 </Text>
                 {loadingVoices && (
                   <Text
                     style={[
                       styles.sectionValue,
-                      { color: "rgba(255, 255, 255, 0.7)" },
+                      { color: colors.tabIconDefault },
                     ]}
                   >
                     Loading...
@@ -239,7 +234,7 @@ export default function TTSSettingsModal({
                   <Text
                     style={[
                       styles.loadingText,
-                      { color: "rgba(255, 255, 255, 0.7)" },
+                      { color: colors.tabIconDefault },
                     ]}
                   >
                     Loading available voices...
@@ -253,21 +248,25 @@ export default function TTSSettingsModal({
                       styles.voiceOption,
                       settings.voice === undefined && styles.selectedVoice,
                       {
-                        backgroundColor: "rgba(255, 255, 255, 0.1)",
+                        backgroundColor: colors.surface,
                         borderColor:
                           settings.voice === undefined
-                            ? "white"
-                            : "rgba(255, 255, 255, 0.3)",
+                            ? colors.primary
+                            : colors.border,
                       },
                     ]}
                     onPress={() => setVoice(undefined as any)}
                     activeOpacity={0.7}
                   >
-                    <Text style={[styles.voiceText, { color: "white" }]}>
+                    <Text style={[styles.voiceText, { color: colors.text }]}>
                       System Default
                     </Text>
                     {settings.voice === undefined && (
-                      <MaterialIcons name="check" size={18} color="white" />
+                      <MaterialIcons
+                        name="check"
+                        size={18}
+                        color={colors.primary}
+                      />
                     )}
                   </TouchableOpacity>
 
@@ -279,11 +278,11 @@ export default function TTSSettingsModal({
                         settings.voice === bestVoices.female.identifier &&
                           styles.selectedVoice,
                         {
-                          backgroundColor: "rgba(255, 255, 255, 0.1)",
+                          backgroundColor: colors.surface,
                           borderColor:
                             settings.voice === bestVoices.female.identifier
-                              ? "white"
-                              : "rgba(255, 255, 255, 0.3)",
+                              ? colors.primary
+                              : colors.border,
                         },
                       ]}
                       onPress={() =>
@@ -293,20 +292,26 @@ export default function TTSSettingsModal({
                       activeOpacity={0.7}
                     >
                       <View style={styles.voiceInfo}>
-                        <Text style={[styles.voiceText, { color: "white" }]}>
+                        <Text
+                          style={[styles.voiceText, { color: colors.text }]}
+                        >
                           Female Voice
                         </Text>
                         <Text
                           style={[
                             styles.voiceSubtext,
-                            { color: "rgba(255, 255, 255, 0.7)" },
+                            { color: colors.tabIconDefault },
                           ]}
                         >
                           {bestVoices.female.name}
                         </Text>
                       </View>
                       {settings.voice === bestVoices.female.identifier && (
-                        <MaterialIcons name="check" size={18} color="white" />
+                        <MaterialIcons
+                          name="check"
+                          size={18}
+                          color={colors.primary}
+                        />
                       )}
                     </TouchableOpacity>
                   )}
@@ -319,11 +324,11 @@ export default function TTSSettingsModal({
                         settings.voice === bestVoices.male.identifier &&
                           styles.selectedVoice,
                         {
-                          backgroundColor: "rgba(255, 255, 255, 0.1)",
+                          backgroundColor: colors.surface,
                           borderColor:
                             settings.voice === bestVoices.male.identifier
-                              ? "white"
-                              : "rgba(255, 255, 255, 0.3)",
+                              ? colors.primary
+                              : colors.border,
                         },
                       ]}
                       onPress={() =>
@@ -332,20 +337,26 @@ export default function TTSSettingsModal({
                       activeOpacity={0.7}
                     >
                       <View style={styles.voiceInfo}>
-                        <Text style={[styles.voiceText, { color: "white" }]}>
+                        <Text
+                          style={[styles.voiceText, { color: colors.text }]}
+                        >
                           Male Voice
                         </Text>
                         <Text
                           style={[
                             styles.voiceSubtext,
-                            { color: "rgba(255, 255, 255, 0.7)" },
+                            { color: colors.tabIconDefault },
                           ]}
                         >
                           {bestVoices.male.name}
                         </Text>
                       </View>
                       {settings.voice === bestVoices.male.identifier && (
-                        <MaterialIcons name="check" size={18} color="white" />
+                        <MaterialIcons
+                          name="check"
+                          size={18}
+                          color={colors.primary}
+                        />
                       )}
                     </TouchableOpacity>
                   )}
@@ -359,8 +370,8 @@ export default function TTSSettingsModal({
                 style={[
                   styles.resetButton,
                   {
-                    backgroundColor: "rgba(255, 255, 255, 0.1)",
-                    borderColor: "rgba(255, 255, 255, 0.3)",
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
                   },
                 ]}
                 onPress={() => {
@@ -373,14 +384,9 @@ export default function TTSSettingsModal({
                 <MaterialIcons
                   name="refresh"
                   size={18}
-                  color="rgba(255, 255, 255, 0.7)"
+                  color={colors.primary}
                 />
-                <Text
-                  style={[
-                    styles.resetButtonText,
-                    { color: "rgba(255, 255, 255, 0.7)" },
-                  ]}
-                >
+                <Text style={[styles.resetButtonText, { color: colors.text }]}>
                   Reset to Defaults
                 </Text>
               </TouchableOpacity>

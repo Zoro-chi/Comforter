@@ -1,7 +1,12 @@
 import { useState, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { aiService } from "@/services/aiService";
 import { useSpiritualPreferences } from "@/hooks/useUserPreferences";
 import { useAuth } from "@/contexts/AuthContext";
+
+// Storage keys for caching
+const DEVOTIONAL_CACHE_PREFIX = "devotional_cache_";
+const CACHE_EXPIRY_HOURS = 24; // Cache for 24 hours
 
 export interface PersonalizedDevotionalRequest {
   theme?: string;
@@ -30,6 +35,15 @@ export interface PersonalizedDevotionalResponse {
   sermon_full_text?: string;
   closing_prayer?: string;
   next_suggested_reading?: string[];
+  video?: {
+    videoId: string;
+    title: string;
+    url: string;
+    thumbnail?: string;
+    channelTitle?: string;
+    channelThumbnail?: string;
+    description?: string;
+  };
 }
 
 export interface SermonResponse {
@@ -40,6 +54,61 @@ export interface SermonResponse {
   key_points: string[];
   applications: string[];
 }
+
+// Helper functions for caching
+const getCacheKey = (userId: string, date: string) =>
+  `${DEVOTIONAL_CACHE_PREFIX}${userId}_${date}`;
+
+const isCacheValid = (cacheTime: number): boolean => {
+  const now = new Date().getTime();
+  const hoursElapsed = (now - cacheTime) / (1000 * 60 * 60);
+  return hoursElapsed < CACHE_EXPIRY_HOURS;
+};
+
+const getCachedDevotional = async (
+  userId: string,
+  date: string
+): Promise<PersonalizedDevotionalResponse | null> => {
+  try {
+    const cacheKey = getCacheKey(userId, date);
+    const cachedData = await AsyncStorage.getItem(cacheKey);
+
+    if (cachedData) {
+      const { devotional, cacheTime } = JSON.parse(cachedData);
+
+      if (isCacheValid(cacheTime)) {
+        console.log(`Using cached devotional for ${date}`);
+        return devotional;
+      } else {
+        // Cache expired, remove it
+        await AsyncStorage.removeItem(cacheKey);
+      }
+    }
+  } catch (error) {
+    console.error("Error reading devotional cache:", error);
+  }
+
+  return null;
+};
+
+const setCachedDevotional = async (
+  userId: string,
+  date: string,
+  devotional: PersonalizedDevotionalResponse
+): Promise<void> => {
+  try {
+    const cacheKey = getCacheKey(userId, date);
+    const cacheData = {
+      devotional,
+      cacheTime: new Date().getTime(),
+    };
+
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(cacheData));
+    console.log(`Cached devotional for ${date}`);
+  } catch (error) {
+    console.error("Error caching devotional:", error);
+  }
+};
 
 export const usePersonalizedDevotion = () => {
   const [isLoading, setIsLoading] = useState(false);
@@ -75,28 +144,65 @@ export const usePersonalizedDevotion = () => {
     }
   };
 
-  const getTodaysDevotional =
-    async (): Promise<PersonalizedDevotionalResponse> => {
-      setIsLoading(true);
-      setError(null);
+  const getTodaysDevotional = async (
+    forceRefresh: boolean = false
+  ): Promise<PersonalizedDevotionalResponse> => {
+    setIsLoading(true);
+    setError(null);
 
-      try {
-        const response = await aiService.getTodaysPersonalizedDevotional();
-        const devotionalData = response.devotional;
+    try {
+      const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD format
 
-        setTodaysDevotional(devotionalData);
-        setIsLoading(false);
-        return devotionalData;
-      } catch (err: any) {
-        const errorMessage =
-          err.response?.data?.detail ||
-          err.message ||
-          "Failed to get today's devotional";
-        setError(errorMessage);
-        setIsLoading(false);
-        throw new Error(errorMessage);
+      // Check if user is available
+      if (!user?.id) {
+        throw new Error("User not authenticated");
       }
-    };
+
+      // Try to get from cache first (unless forcing refresh)
+      if (!forceRefresh) {
+        const cachedDevotional = await getCachedDevotional(
+          String(user.id),
+          today
+        );
+        if (cachedDevotional) {
+          console.log("Using cached devotional");
+          setTodaysDevotional(cachedDevotional);
+          setIsLoading(false);
+          return cachedDevotional;
+        }
+      } else {
+        console.log("Force refresh - bypassing cache");
+        // Clear existing cache
+        const cacheKey = getCacheKey(String(user.id), today);
+        await AsyncStorage.removeItem(cacheKey);
+      }
+
+      // If not in cache, fetch from API
+      console.log("Fetching fresh devotional from API for", today);
+      const response = await aiService.getTodaysPersonalizedDevotional();
+      const devotionalData = response.devotional;
+
+      console.log(
+        "Fresh API response:",
+        JSON.stringify(devotionalData, null, 2)
+      );
+
+      // Cache the result
+      await setCachedDevotional(String(user.id), today, devotionalData);
+
+      setTodaysDevotional(devotionalData);
+      setIsLoading(false);
+      return devotionalData;
+    } catch (err: any) {
+      const errorMessage =
+        err.response?.data?.detail ||
+        err.message ||
+        "Failed to get today's devotional";
+      setError(errorMessage);
+      setIsLoading(false);
+      throw new Error(errorMessage);
+    }
+  };
 
   const generateSermon = async (
     request: PersonalizedDevotionalRequest

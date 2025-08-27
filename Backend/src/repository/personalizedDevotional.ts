@@ -6,14 +6,29 @@ class PersonalizedDevotionalRepository {
   async createPersonalizedDevotional(
     devotionalData: PersonalizedDevotionalDTO
   ): Promise<PersonalizedDevotional> {
-    return await PersonalizedDevotional.create({
+    const processedData = {
       ...devotionalData,
       generation_timestamp: devotionalData.generation_timestamp
         ? new Date(devotionalData.generation_timestamp)
         : new Date(),
       createdAt: new Date(),
       updatedAt: new Date(),
-    });
+      // Map nested video object to individual database fields
+      ...(devotionalData.video && {
+        video_id: devotionalData.video.videoId,
+        video_title: devotionalData.video.title,
+        video_url: devotionalData.video.url,
+        video_thumbnail: devotionalData.video.thumbnail,
+        video_channel_title: devotionalData.video.channelTitle,
+        video_description: devotionalData.video.description,
+        video_meta: devotionalData.video,
+      }),
+    };
+
+    // Remove the nested video object since we've mapped its fields
+    const { video, ...finalData } = processedData;
+
+    return await PersonalizedDevotional.create(finalData);
   }
 
   async findByUserAndDate(
@@ -60,17 +75,27 @@ class PersonalizedDevotionalRepository {
           ? new Date(updateData.createdAt)
           : undefined,
         updatedAt: new Date(),
+        // Map nested video object to individual database fields
+        ...(updateData.video && {
+          video_id: updateData.video.videoId,
+          video_title: updateData.video.title,
+          video_url: updateData.video.url,
+          video_thumbnail: updateData.video.thumbnail,
+          video_channel_title: updateData.video.channelTitle,
+          video_description: updateData.video.description,
+          video_meta: updateData.video,
+        }),
       };
 
-      // Remove undefined values
-      Object.keys(processedUpdateData).forEach(
+      // Remove undefined values and the video object (since we've mapped its fields)
+      const { video, ...finalUpdateData } = processedUpdateData;
+      Object.keys(finalUpdateData).forEach(
         (key) =>
-          processedUpdateData[key as keyof typeof processedUpdateData] ===
-            undefined &&
-          delete processedUpdateData[key as keyof typeof processedUpdateData]
+          finalUpdateData[key as keyof typeof finalUpdateData] === undefined &&
+          delete finalUpdateData[key as keyof typeof finalUpdateData]
       );
 
-      return await devotional.update(processedUpdateData);
+      return await devotional.update(finalUpdateData);
     }
     return null;
   }
@@ -129,10 +154,20 @@ class PersonalizedDevotionalRepository {
         ? new Date(devotionalData.createdAt)
         : new Date(),
       updatedAt: new Date(),
+      // Map nested video object to individual database fields
+      ...(devotionalData.video && {
+        video_id: devotionalData.video.videoId,
+        video_title: devotionalData.video.title,
+        video_url: devotionalData.video.url,
+        video_thumbnail: devotionalData.video.thumbnail,
+        video_channel_title: devotionalData.video.channelTitle,
+        video_description: devotionalData.video.description,
+        video_meta: devotionalData.video,
+      }),
     };
 
-    // Remove the id field for upsert
-    const { id, ...upsertData } = processedData;
+    // Remove the id field and video object for upsert
+    const { id, video, ...upsertData } = processedData;
 
     const [devotional, created] = await PersonalizedDevotional.upsert(
       upsertData

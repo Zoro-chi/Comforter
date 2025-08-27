@@ -26,6 +26,7 @@ from typing import Dict, List, Any, Optional
 import requests
 import aiohttp
 from urllib.parse import urljoin
+import urllib.parse
 
 import jwt
 from jwt import PyJWTError
@@ -191,14 +192,51 @@ async def generate_devotional_for_user(
         response = await personalized_agent.process(agent_request)
 
         if response and response.content:
-            # Save the devotional to backend
+            devotional_content = (
+                response.content if isinstance(response.content, dict) else {}
+            )
+
+            # Add YouTube video search based on the devotional theme
+            try:
+                # Choose the best query for video search: prefer daily_theme, then title, then fallback
+                theme_query = (
+                    devotional_content.get("daily_theme")
+                    or devotional_content.get("title")
+                    or personalized_request.theme
+                    if "personalized_request" in locals()
+                    else "daily devotion"
+                )
+
+                # Optional: restrict search to a specific Christian channel
+                channel_id = os.getenv(
+                    "YOUTUBE_CHANNEL_ID"
+                )  # e.g., a trusted Christian channel
+
+                logger.info(
+                    f"Searching YouTube for devotional video with theme: {theme_query}"
+                )
+                video_info = await search_youtube_video(
+                    theme_query, channel_id=channel_id
+                )
+
+                if video_info:
+                    devotional_content["video"] = video_info
+                    logger.info(f"Added video to devotional: {video_info['title']}")
+                else:
+                    logger.info("No suitable video found for devotional theme")
+
+            except Exception as e:
+                logger.error(f"Failed to attach video to devotional: {e}")
+                # Continue without video - don't break the devotional generation
+
+            # Save the devotional to backend (now includes video metadata)
             await save_devotional_to_backend(
-                user_id, today_local, response.content, user_timezone_str
+                user_id, today_local, devotional_content, user_timezone_str
             )
             logger.info(
                 f"Successfully generated and saved devotional for user {user_id}"
             )
-            return response.content
+            return devotional_content
         else:
             logger.error(f"Failed to generate devotional for user {user_id}")
             return None
@@ -257,7 +295,9 @@ async def save_devotional_to_backend(
                 "userId": user_id,
                 "date": local_date.isoformat(),
                 "title": devotional_content.get("title", "Daily Devotional"),
-                "content": devotional_content.get("content", ""),
+                "content": devotional_content.get(
+                    "content", devotional_content.get("text", "")
+                ),
                 "anchor_verse": devotional_content.get("anchor_verse", ""),
                 "daily_theme": devotional_content.get("daily_theme", ""),
                 "action_step": devotional_content.get("action_step", ""),
@@ -266,6 +306,8 @@ async def save_devotional_to_backend(
                 ),
                 "user_preferences": devotional_content.get("user_preferences", {}),
                 "generation_timestamp": datetime.now(timezone.utc).isoformat(),
+                # Video metadata if available
+                "video": devotional_content.get("video", None),
             }
 
             async with session.post(url, json=payload) as response:
@@ -277,6 +319,291 @@ async def save_devotional_to_backend(
                     )
     except Exception as e:
         logger.error(f"Error saving devotional for user {user_id}: {e}")
+
+
+async def search_youtube_video(
+    query: str, channel_id: Optional[str] = None
+) -> Optional[Dict[str, str]]:
+    """
+    Search YouTube for a single relevant video for `query`.
+    Returns { videoId, title, url, thumbnail } or None.
+    Requires env var YOUTUBE_API_KEY. Optional YOUTUBE_CHANNEL_ID to restrict search.
+    """
+    api_key = os.getenv("YOUTUBE_API_KEY")
+    if not api_key or not query:
+        logger.warning(
+            f"YouTube API key missing: {bool(api_key)}, or empty query: '{query}'"
+        )
+        return None
+
+    # Create a shorter, more searchable query using AI
+    short_query = await create_short_search_query_ai(query)
+    logger.info(f"Original query: '{query}'")
+    logger.info(f"AI-shortened query: '{short_query}'")
+
+    params = {
+        "part": "snippet",
+        "q": short_query,
+        "type": "video",
+        "order": "relevance",
+        "maxResults": 1,
+        "key": api_key,
+        "safeSearch": "strict",
+        "videoDefinition": "any",
+        "videoDuration": "medium",  # 4-20 minutes, good for devotional content
+    }
+
+    if channel_id:
+        params["channelId"] = channel_id
+        logger.info(f"Restricting search to channel: {channel_id}")
+
+    url = "https://www.googleapis.com/youtube/v3/search"
+
+    try:
+        logger.info("Making YouTube API request...")
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, params=params, timeout=10) as resp:
+                logger.info(f"YouTube API response status: {resp.status}")
+                if resp.status != 200:
+                    text = await resp.text()
+                    logger.error(f"YouTube API error {resp.status}: {text}")
+                    return None
+
+                data = await resp.json()
+                items = data.get("items", [])
+                logger.info(f"YouTube API returned {len(items)} items")
+
+                if not items:
+                    logger.info(f"No YouTube videos found for query: {short_query}")
+                    return None
+
+                item = items[0]
+                vid_id = item.get("id", {}).get("videoId")
+                snippet = item.get("snippet", {})
+
+                if not vid_id:
+                    logger.warning("Video ID not found in YouTube response")
+                    return None
+
+                title = snippet.get("title", "")
+                thumbnails = snippet.get("thumbnails", {})
+
+                # Get the best available thumbnail
+                thumb_url = None
+                for quality in ["high", "medium", "default"]:
+                    if quality in thumbnails and thumbnails[quality].get("url"):
+                        thumb_url = thumbnails[quality]["url"]
+                        break
+
+                # Get channel thumbnail for citation
+                channel_id = snippet.get("channelId", "")
+                channel_thumbnail = (
+                    await get_channel_thumbnail(channel_id) if channel_id else None
+                )
+
+                result = {
+                    "videoId": vid_id,
+                    "title": title,
+                    "url": f"https://www.youtube.com/watch?v={vid_id}",
+                    "thumbnail": thumb_url,
+                    "channelTitle": snippet.get("channelTitle", ""),
+                    "channelThumbnail": channel_thumbnail,
+                    "description": (
+                        snippet.get("description", "")[:200] + "..."
+                        if snippet.get("description")
+                        else ""
+                    ),
+                }
+
+                logger.info(f"Successfully found YouTube video: '{title}' ({vid_id})")
+                return result
+
+    except asyncio.TimeoutError:
+        logger.error(f"YouTube search timeout for query: {short_query}")
+        return None
+    except Exception as e:
+        logger.error(f"Error searching YouTube for '{short_query}': {e}")
+        return None
+
+
+async def get_channel_thumbnail(channel_id: str) -> Optional[str]:
+    """
+    Get the thumbnail/avatar for a YouTube channel
+    """
+    api_key = os.getenv("YOUTUBE_API_KEY")
+    if not api_key or not channel_id:
+        return None
+
+    url = "https://www.googleapis.com/youtube/v3/channels"
+    params = {
+        "part": "snippet",
+        "id": channel_id,
+        "key": api_key,
+    }
+
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, params=params, timeout=5) as resp:
+                if resp.status != 200:
+                    logger.debug(f"Failed to get channel thumbnail: {resp.status}")
+                    return None
+
+                data = await resp.json()
+                items = data.get("items", [])
+
+                if not items:
+                    return None
+
+                thumbnails = items[0].get("snippet", {}).get("thumbnails", {})
+                # Get the best available thumbnail
+                for quality in ["high", "medium", "default"]:
+                    if quality in thumbnails and thumbnails[quality].get("url"):
+                        return thumbnails[quality]["url"]
+
+                return None
+
+    except Exception as e:
+        logger.debug(f"Error fetching channel thumbnail: {e}")
+        return None
+
+
+async def create_short_search_query_ai(original_query: str, max_words: int = 3) -> str:
+    """
+    Uses OpenAI to dynamically shorten devotional themes into 3-word YouTube search queries.
+    More intelligent than static keyword matching.
+    """
+    try:
+        # Import OpenAI client (it should already be available in the orchestrator)
+        try:
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        except ImportError:
+            logger.warning("OpenAI not available, falling back to static method")
+            return create_short_search_query_fallback(original_query)
+
+        if not os.getenv("OPENAI_API_KEY"):
+            logger.warning("OpenAI API key not found, falling back to static method")
+            return create_short_search_query_fallback(original_query)
+
+        prompt = f"""
+        Summarize the following devotional theme into exactly {max_words} words for a YouTube search query:
+        "{original_query}"
+        
+        Focus on the most essential spiritual concepts. Use only the core keywords that would find Christian devotional content.
+        Examples:
+        - "Finding daily spiritual nourishment in the midst of life's chaos" → "Spiritual Nourishment Daily"
+        - "God's presence brings peace in uncertain times" → "God's Peace Uncertainty"
+        - "Walking in faith through difficult seasons" → "Faith Through Trials"
+        - "The power of prayer in times of need" → "Prayer Power Times"
+        
+        Return ONLY the {max_words} words, nothing else.
+        """
+
+        response = await client.chat.completions.create(
+            model="gpt-4o-mini",  # Fast and cost-effective
+            messages=[
+                {
+                    "role": "system",
+                    "content": f"You create exactly {max_words}-word search phrases for Christian devotional videos. Be extremely concise and focus only on the core spiritual concept. Do not add 'devotional' or 'Christian' unless it's part of the core theme.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,  # Lower temperature for more consistent results
+            max_tokens=15,  # Slightly more tokens for 3 words
+        )
+
+        shortened_query = response.choices[0].message.content.strip().strip("\"'")
+
+        # Ensure we don't exceed the word count
+        words = shortened_query.split()
+        if len(words) > max_words:
+            shortened_query = " ".join(words[:max_words])
+
+        logger.info(f"AI shortened query: '{original_query}' → '{shortened_query}'")
+        return shortened_query
+
+    except Exception as e:
+        logger.warning(
+            f"Error using AI to shorten query, falling back to static method: {e}"
+        )
+        return create_short_search_query_fallback(original_query)
+
+
+def create_short_search_query_fallback(original_query: str) -> str:
+    """
+    Fallback method for creating short search queries when AI is not available.
+    """
+    query_lower = original_query.lower()
+
+    # Key spiritual terms to prioritize
+    spiritual_keywords = [
+        "faith",
+        "prayer",
+        "god",
+        "jesus",
+        "christ",
+        "holy",
+        "spirit",
+        "devotional",
+        "worship",
+        "praise",
+        "blessing",
+        "grace",
+        "mercy",
+        "love",
+        "peace",
+        "joy",
+        "hope",
+        "strength",
+        "comfort",
+        "healing",
+        "forgiveness",
+        "salvation",
+        "eternal",
+        "heaven",
+        "soul",
+        "heart",
+        "spiritual",
+        "nourishment",
+        "renewal",
+        "refresh",
+        "restore",
+        "daily",
+        "morning",
+        "quiet",
+        "time",
+        "bible",
+        "scripture",
+        "trust",
+        "surrender",
+        "guidance",
+        "wisdom",
+        "purpose",
+        "calling",
+    ]
+
+    # Find spiritual keywords in the query
+    found_keywords = []
+    for keyword in spiritual_keywords:
+        if keyword in query_lower:
+            found_keywords.append(keyword)
+            if len(found_keywords) >= 3:  # Limit to 3 keywords max
+                break
+
+    # If we found spiritual keywords, use them
+    if found_keywords:
+        short_query = " ".join(found_keywords)
+        # Add "christian" or "devotional" if not already present
+        if "devotional" not in short_query and "christian" not in short_query:
+            short_query += " devotional"
+        return short_query
+
+    # Fallback: Extract important words and create combinations
+    important_words = []
+    words = query_lower.replace(",", " ").replace(".", " ").split()
+
+    # Skip common words
 
 
 async def get_users_for_devotional_generation() -> List[Dict[str, Any]]:
@@ -659,20 +986,21 @@ async def load_user_preferences(
 
                         # Get the preferences object from user data
                         prefs_data = user_data.get("preferences", {})
+                        spiritual_prefs = prefs_data.get("spiritualPreferences", {})
                         user_name = user_data.get(
                             "name", None
                         )  # Don't use "Friend" as default
 
                         return UserPreferences(
                             display_name=user_name,  # Use the user's name as display name
-                            tradition=prefs_data.get("tradition"),
-                            scripture_version=prefs_data.get(
-                                "scripture_version", "ESV"
+                            tradition=spiritual_prefs.get("tradition"),
+                            scripture_version=spiritual_prefs.get(
+                                "scriptureVersion", "ESV"
                             ),
-                            communication_style=prefs_data.get(
-                                "conversation_style", "devotional"
+                            communication_style=spiritual_prefs.get(
+                                "communicationStyle", "devotional"
                             ),
-                            content_focus=prefs_data.get("content_focus", []),
+                            content_focus=spiritual_prefs.get("contentFocus", []),
                             use_name_in_ai=prefs_data.get("use_name_in_ai", True),
                             language=prefs_data.get("language", "en"),
                         )
@@ -796,8 +1124,8 @@ async def ai_chat(
 ):
     """AI Chat endpoint with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -920,8 +1248,8 @@ async def generate_devotional(
 ):
     """Generate devotional with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1025,8 +1353,8 @@ async def generate_personalized_devotional(
 ):
     """Generate personalized devotional with user context and preferences"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1081,6 +1409,34 @@ async def generate_personalized_devotional(
 
         # Parse the response content
         devotional_data = response.content if isinstance(response.content, dict) else {}
+
+        # Add YouTube video search based on the devotional theme
+        try:
+            # Choose the best query for video search: prefer daily_theme, then title, then request theme
+            theme_query = (
+                devotional_data.get("daily_theme")
+                or devotional_data.get("title")
+                or request.theme
+                or "daily devotion"
+            )
+
+            # Optional: restrict search to a specific Christian channel
+            channel_id = os.getenv("YOUTUBE_CHANNEL_ID")
+
+            logger.info(
+                f"Searching YouTube for devotional video with theme: {theme_query}"
+            )
+            video_info = await search_youtube_video(theme_query, channel_id=channel_id)
+
+            if video_info:
+                devotional_data["video"] = video_info
+                logger.info(f"Added video to devotional: {video_info['title']}")
+            else:
+                logger.debug("No suitable video found for devotional theme")
+
+        except Exception as e:
+            logger.warning(f"Failed to attach video to devotional: {e}")
+            # Continue without video - don't break the devotional generation
 
         return {
             "devotional": devotional_data,
@@ -1180,8 +1536,8 @@ async def generate_commentary(
 ):
     """Generate commentary with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1193,7 +1549,7 @@ async def generate_commentary(
             "display_name": prefs.display_name,
             "tradition": getattr(prefs, "tradition", None),
             "scripture_version": prefs.scripture_version,
-            "conversation_style": getattr(prefs, "communication_style", None),
+            "communication_style": getattr(prefs, "communication_style", None),
             "content_focus": getattr(prefs, "content_focus", None),
             "use_name_in_ai": prefs.use_name_in_ai,
             "language": getattr(prefs, "language", "english"),
@@ -1214,15 +1570,15 @@ async def generate_commentary(
             if context["tradition"] in tradition_guidance:
                 commentary_guidance.append(tradition_guidance[context["tradition"]])
 
-        if context["conversation_style"]:
+        if context["communication_style"]:
             style_guidance = {
                 "formal": "Use scholarly, formal theological language with traditional reverent tone",
                 "conversational": "Write in accessible, conversational tone that feels friendly",
                 "gentle": "Use gentle, nurturing language that provides comfort and care",
             }
-            if context["conversation_style"] in style_guidance:
+            if context["communication_style"] in style_guidance:
                 commentary_guidance.append(
-                    style_guidance[context["conversation_style"]]
+                    style_guidance[context["communication_style"]]
                 )
 
         if context["content_focus"]:
@@ -1290,8 +1646,8 @@ async def generate_prayer(
 ):
     """Generate prayer with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1430,8 +1786,8 @@ async def generate_study_guide(
 ):
     """Generate study guide with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1535,8 +1891,8 @@ async def search_scripture(
 ):
     """Search scripture with user preferences"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1586,8 +1942,8 @@ async def analyze_user_profile(
 ):
     """Analyze user profile and provide insights"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
@@ -1649,8 +2005,8 @@ async def orchestrate_request(
 ):
     """Multi-agent orchestration with personalization"""
     try:
-        # Use authenticated user's ID
-        user_id = request.user_id or user_info.get("id")
+        # Always use authenticated user's Firebase UID from JWT token
+        user_id = user_info.get("id")  # This is the Firebase UID
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 

@@ -481,95 +481,208 @@ class PersonalizedDevotionalAgent(BaseAgent):
         scripture_refs: List[str],
     ) -> str:
         """
-        Build a comprehensive personalized prompt for AI content generation
+        Build a comprehensive personalized prompt for AI content generation with rich context
         """
         prompt_parts = []
 
         # User Profile Summary
-        prompt_parts.append("USER SPIRITUAL PROFILE:")
+        prompt_parts.append("DEEP USER SPIRITUAL PROFILE:")
 
-        # Spiritual tradition and preferences
+        # Personal Information
+        user_name = request.user_preferences.get("display_name", "")
+        if user_name:
+            prompt_parts.append(
+                f"- Name: {user_name} (use personally when appropriate)"
+            )
+
+        # Spiritual tradition and preferences with detailed context
         if request.user_preferences:
             tradition = request.user_preferences.get("spiritual_tradition", "Christian")
             prompt_parts.append(f"- Spiritual tradition: {tradition}")
 
+            comm_style = request.user_preferences.get(
+                "communication_style", "conversational"
+            )
+            prompt_parts.append(f"- Communication style: {comm_style}")
+
+            if comm_style == "gentle":
+                prompt_parts.append(
+                    "  * Use nurturing, comforting tone; avoid challenging language"
+                )
+            elif comm_style == "formal":
+                prompt_parts.append(
+                    "  * Use reverent, traditional theological language"
+                )
+            elif comm_style == "conversational":
+                prompt_parts.append(
+                    "  * Use warm, accessible language like talking with a trusted friend"
+                )
+
             bible_version = request.user_preferences.get(
-                "preferred_bible_version", "NIV"
+                "preferred_bible_version", "ESV"
             )
             prompt_parts.append(f"- Preferred Bible version: {bible_version}")
 
-        # Reading habits and spiritual maturity
+            interests = request.user_preferences.get("interests", [])
+            if interests:
+                prompt_parts.append(f"- Spiritual interests: {', '.join(interests)}")
+
+        # Reading habits and spiritual maturity indicators
+        prompt_parts.append("\nSPIRITUAL MATURITY INDICATORS:")
         if request.reading_habit:
             if request.reading_habit.reading_streak_days:
-                prompt_parts.append(
-                    f"- Reading consistency: {request.reading_habit.reading_streak_days} day streak"
-                )
+                streak = request.reading_habit.reading_streak_days
+                if streak > 30:
+                    prompt_parts.append(
+                        f"- Consistent reader: {streak} day streak (mature believer)"
+                    )
+                elif streak > 7:
+                    prompt_parts.append(
+                        f"- Regular reader: {streak} day streak (growing in faith)"
+                    )
+                else:
+                    prompt_parts.append(
+                        f"- New to regular reading: {streak} days (gentle encouragement needed)"
+                    )
 
             if request.reading_habit.favorite_books:
-                prompt_parts.append(
-                    f"- Favorite Bible books: {', '.join(request.reading_habit.favorite_books)}"
-                )
+                books = request.reading_habit.favorite_books
+                prompt_parts.append(f"- Favorite Bible books: {', '.join(books)}")
+
+                # Provide context for personalization
+                if any(
+                    book.lower() in ["psalms", "ecclesiastes", "job"] for book in books
+                ):
+                    prompt_parts.append(
+                        "  * Drawn to wisdom/emotional processing - appreciates depth and honesty about struggle"
+                    )
+                if any(
+                    book.lower() in ["romans", "ephesians", "colossians"]
+                    for book in books
+                ):
+                    prompt_parts.append(
+                        "  * Enjoys doctrinal content - can handle theological depth"
+                    )
+                if any(book.lower() in ["matthew", "luke", "john"] for book in books):
+                    prompt_parts.append(
+                        "  * Loves Jesus' teachings - focus on relational aspects of faith"
+                    )
 
             if request.reading_habit.current_study_topics:
                 prompt_parts.append(
-                    f"- Current study topics: {', '.join(request.reading_habit.current_study_topics)}"
+                    f"- Current study focus: {', '.join(request.reading_habit.current_study_topics)}"
                 )
 
-        # Current spiritual and emotional state
+        # Current spiritual and emotional state with context
+        prompt_parts.append("\nCURRENT SPIRITUAL & LIFE CONTEXT:")
         if request.chat_insights:
             if request.chat_insights.recent_questions:
+                questions = request.chat_insights.recent_questions[:3]
                 prompt_parts.append(
-                    f"- Recent spiritual questions: {'; '.join(request.chat_insights.recent_questions[:2])}"
+                    f"- Recent spiritual questions: {'; '.join(questions)}"
+                )
+                prompt_parts.append(
+                    "  * Address these underlying concerns in the devotional"
                 )
 
             if request.chat_insights.spiritual_concerns:
+                concerns = request.chat_insights.spiritual_concerns
                 prompt_parts.append(
-                    f"- Current spiritual concerns: {', '.join(request.chat_insights.spiritual_concerns)}"
+                    f"- Current spiritual concerns: {', '.join(concerns)}"
                 )
 
             if request.chat_insights.emotional_state_indicators:
+                emotions = request.chat_insights.emotional_state_indicators
                 prompt_parts.append(
-                    f"- Emotional state: {', '.join(request.chat_insights.emotional_state_indicators)}"
+                    f"- Emotional state indicators: {', '.join(emotions)}"
                 )
 
-        # Life context
+                # Provide guidance for tone
+                if any(
+                    emotion in emotions
+                    for emotion in ["anxiety", "stress", "overwhelm"]
+                ):
+                    prompt_parts.append(
+                        "  * TONE: Gentle comfort, peace-focused, stress acknowledgment"
+                    )
+                elif any(
+                    emotion in emotions
+                    for emotion in ["joy", "gratitude", "celebration"]
+                ):
+                    prompt_parts.append(
+                        "  * TONE: Celebratory, thanksgiving-focused, maintain momentum"
+                    )
+                elif any(
+                    emotion in emotions
+                    for emotion in ["doubt", "confusion", "questioning"]
+                ):
+                    prompt_parts.append(
+                        "  * TONE: Patient understanding, gentle guidance, affirm questions are normal"
+                    )
+
+        # Life context for practical application
         if request.current_life_season:
             prompt_parts.append(f"- Current life season: {request.current_life_season}")
 
-        # Focus theme and spiritual needs
+            # Add context for different life seasons
+            season_lower = request.current_life_season.lower()
+            if "student" in season_lower:
+                prompt_parts.append(
+                    "  * Include study/exam stress, identity formation, future planning themes"
+                )
+            elif "parent" in season_lower:
+                prompt_parts.append(
+                    "  * Include family dynamics, time management, modeling faith themes"
+                )
+            elif "work" in season_lower or "career" in season_lower:
+                prompt_parts.append(
+                    "  * Include workplace integrity, purpose in work, work-life balance themes"
+                )
+            elif "retired" in season_lower:
+                prompt_parts.append(
+                    "  * Include wisdom sharing, health concerns, legacy themes"
+                )
+
+        # Focus theme and primary spiritual need
         if request.focus_theme:
-            prompt_parts.append(f"- Primary focus need: {request.focus_theme}")
+            prompt_parts.append(f"- PRIMARY SPIRITUAL FOCUS: {request.focus_theme}")
+            prompt_parts.append(
+                "  * Make this the central theme that everything else supports"
+            )
 
-        # Identified spiritual themes from analysis
+        # AI-identified patterns for deeper personalization
         if context.get("spiritual_themes"):
-            unique_themes = list(set(context["spiritual_themes"]))
+            unique_themes = list(set(context["spiritual_themes"][:4]))
             prompt_parts.append(
-                f"- Key spiritual themes identified: {', '.join(unique_themes[:3])}"
+                f"- AI-identified spiritual patterns: {', '.join(unique_themes)}"
             )
 
-        # Suggested scripture focus
+        # Scripture guidance
         if scripture_refs:
-            prompt_parts.append(
-                f"- Suggested scripture books: {', '.join(scripture_refs)}"
-            )
+            prompt_parts.append(f"- Consider verses from: {', '.join(scripture_refs)}")
 
-        prompt_parts.append("\nDEVOTIONAL GENERATION INSTRUCTIONS:")
+        # Detailed generation instructions
+        prompt_parts.append("\n" + "=" * 50)
+        prompt_parts.append("MASTERFUL DEVOTIONAL CREATION INSTRUCTIONS:")
+        prompt_parts.append("=" * 50)
         prompt_parts.append(
-            "Based on this spiritual profile, create a deeply personal daily devotional that:"
+            "Using ALL the context above, create a devotional that feels like it was written specifically for this person's heart and current life situation."
+        )
+        prompt_parts.append("\nKey Personalization Elements:")
+        prompt_parts.append(
+            "1. Address their specific spiritual tradition and communication style"
         )
         prompt_parts.append(
-            "1. Generates an AI-determined daily theme that speaks directly to their current spiritual needs"
+            "2. Connect to their current life season and emotional state"
         )
+        prompt_parts.append("3. Build on their biblical knowledge level and interests")
+        prompt_parts.append("4. Speak to their recent questions and spiritual concerns")
+        prompt_parts.append("5. Use scenarios and examples that fit their daily life")
         prompt_parts.append(
-            "2. Grounds the devotional in a specific Bible verse that addresses their situation"
+            "6. Choose an action step that matches their spiritual maturity and style"
         )
-        prompt_parts.append(
-            "3. Connects scripture to their real-life circumstances and emotional state"
-        )
-        prompt_parts.append("4. Provides practical, actionable spiritual guidance")
-        prompt_parts.append("5. Offers hope, encouragement, and spiritual growth")
 
-        return " ".join(prompt_parts)
+        return "\n".join(prompt_parts)
 
     async def _generate_ai_content(
         self, prompt: str, target_words: int
@@ -597,47 +710,64 @@ class PersonalizedDevotionalAgent(BaseAgent):
 
         try:
             # Create a comprehensive prompt for rich devotional generation
-            system_prompt = """You are a skilled Christian devotional writer who creates deeply personal, scripture-based daily devotionals. Generate content that is:
+            system_prompt = """You are a masterful Christian devotional writer who creates deeply personal, transformative daily devotionals. Your devotionals are known for their:
 
-- SCRIPTURE-GROUNDED: Always start with a specific Bible verse as the anchor
-- CONTEXTUAL & RELATABLE: Connect to real daily experiences (work, family, stress, joy, uncertainty)
-- PRACTICAL: Include a specific action step people can take today
-- THEOLOGICALLY SOUND: Biblically accurate and spiritually enriching
-- PERSONAL: Speak directly to the reader's heart and circumstances
-- THEME-INTELLIGENT: Generate a personalized daily theme based on their spiritual profile
+EXCEPTIONAL QUALITIES:
+- VIVID, SENSORY LANGUAGE: Use concrete imagery and emotional resonance
+- SCRIPTURE GROUNDING: Provide historical/cultural context for verses (1-2 lines)
+- PERSONALIZED DEPTH: Reflect user's spiritual journey, life context, and current needs
+- RELATIONAL TONE: Write as a caring spiritual mentor who knows their heart
+- PRACTICAL WISDOM: Connect ancient truth to modern daily experiences
+- EMOTIONAL INTELLIGENCE: Address their real struggles and celebrations
 
-Generate a rich, meaningful devotional with these exact components:
+CONTENT REQUIREMENTS:
+- 300-400 words for main devotional text (rich, substantive content)
+- Include concrete, relatable scenarios they face
+- Use "when...when...when" patterns for vivid situation painting  
+- Rotate action step styles: prayer, kindness acts, meditation, journaling, verse memorization
+- Create circular closure: ending connects back to opening verse/theme
+- Add scripture context/background when helpful
 
 Respond ONLY with a JSON object in this exact format:
 {
-  "title": "An engaging, personal title",
+  "title": "Compelling, personal title that reflects their spiritual journey",
   "anchor_verse": "Full verse text with reference (e.g., 'Be still, and know that I am God.' - Psalm 46:10)",
-  "daily_theme": "One-sentence personalized message based on user's spiritual profile and current needs",
-  "opening_prayer": "Brief opening prayer (2-3 sentences)",
-  "devotional_text": "Main devotional content that explores the verse, connects to daily life, and provides spiritual insight",
-  "reflection_questions": ["Question 1", "Question 2"],
-  "action_step": "One specific, practical thing they can do today to apply this truth",
-  "closing_prayer": "Brief closing prayer (2-3 sentences)"
+  "daily_theme": "One compelling sentence that captures their personalized spiritual focus for today",
+  "scripture_context": "Brief 1-2 line background/context for the verse when helpful (optional, can be empty string)",
+  "opening_prayer": "Personal, heartfelt opening prayer (2-3 sentences) that acknowledges their current life situation",
+  "devotional_text": "Rich, vivid, personally relevant devotional content (300-400 words) with sensory language, specific scenarios, and emotional depth",
+  "reflection_questions": ["Deep, personally relevant question 1", "Practical application question 2"],
+  "action_step": "One specific, creative, personally meaningful action they can take today (vary the style: prayer, kindness, meditation, journaling)",
+  "closing_prayer": "Circular closing prayer (2-3 sentences) that connects back to the verse/theme and speaks to their heart"
 }
 
 Do not include any other text or formatting outside of this JSON structure."""
 
-            # Create a detailed user prompt with intelligent theme guidance
-            user_prompt = f"""Analyze this user's spiritual profile and create a deeply personal daily devotional:
+            # Create a comprehensive personalized prompt
+            user_prompt = f"""Create a masterful daily devotional for this person based on their spiritual profile:
 
-PERSONALIZATION CONTEXT:
+DEEP PERSONALIZATION CONTEXT:
 {prompt}
 
-REQUIREMENTS:
-- Target length: {target_words} words for the main devotional text
-- INTELLIGENTLY GENERATE a daily theme that directly addresses their current spiritual needs and life circumstances
-- Include a specific Bible verse that speaks to their situation
-- Connect the scripture to their real daily experiences, emotional state, and spiritual concerns
-- Provide practical application they can implement today
-- Make it personally encouraging while challenging spiritual growth
-- Use accessible language that resonates with their heart
+EXCELLENCE STANDARDS:
+- DEPTH: 300-400 words of rich, substantive devotional content
+- PERSONALIZATION: Directly address their spiritual tradition, communication style, and life context
+- VIVID LANGUAGE: Use sensory details and concrete scenarios they face daily
+- EMOTIONAL RESONANCE: Speak to their heart with warmth, understanding, and gentle challenge
+- SCRIPTURE FOUNDATION: Choose a verse that perfectly speaks to their current spiritual needs
+- PRACTICAL WISDOM: Bridge ancient biblical truth with their modern daily experiences
+- CREATIVE ACTION: Provide a fresh, personally meaningful action step (not generic)
 
-Focus on creating content that moves from: user analysis → AI-generated personalized theme → scripture foundation → life application → practical action → spiritual transformation."""
+WRITING TECHNIQUES TO USE:
+1. Open with their name if appropriate and honor their spiritual tradition
+2. Use "When you..." patterns to paint vivid, relatable scenarios
+3. Include specific life contexts (work stress, family moments, quiet times, etc.)
+4. Add brief scripture context when it enriches understanding
+5. Rotate action step styles: contemplative, active service, journaling, prayer variations
+6. Create circular closure connecting ending back to opening verse/theme
+7. Use warm, mentor-like tone that shows you understand their journey
+
+FINAL GOAL: Create a devotional so personally meaningful they feel like you wrote it specifically for their heart and current life season."""
 
             messages = [
                 {"role": "system", "content": system_prompt},
@@ -675,6 +805,9 @@ Focus on creating content that moves from: user analysis → AI-generated person
                             "title": content_data["title"],
                             "anchor_verse": content_data["anchor_verse"],
                             "daily_theme": content_data["daily_theme"],
+                            "scripture_context": content_data.get(
+                                "scripture_context", ""
+                            ),
                             "opening_prayer": content_data["opening_prayer"],
                             "text": content_data["devotional_text"],
                             "action_step": content_data["action_step"],
@@ -705,17 +838,24 @@ Focus on creating content that moves from: user analysis → AI-generated person
 
         # Enhanced fallback content if LLM call fails
         return {
-            "title": "Trusting God's Perfect Timing",
-            "anchor_verse": "To everything there is a season, and a time to every purpose under the heaven. - Ecclesiastes 3:1",
-            "daily_theme": "God's timing is perfect, even when life feels uncertain or delayed.",
-            "opening_prayer": "Heavenly Father, help me trust Your perfect timing even when I cannot see Your plan. Give me patience and faith to wait on You. Amen.",
-            "text": f"Sometimes life feels like we're waiting at a traffic light that never turns green. We're ready to move forward, but circumstances seem to hold us back. Ecclesiastes 3:1 reminds us that God has appointed times and seasons for everything in our lives. What feels like delay to us is actually divine timing to Him. Your current season—whether it's waiting, growing, or transitioning—is exactly where God wants you to be right now. Trust that He is working behind the scenes, preparing you and arranging circumstances for your good and His glory.",
-            "action_step": "Write down one area where you're waiting for God's timing, then pray and surrender it to His perfect plan.",
+            "title": "Walking in God's Unwavering Faithfulness",
+            "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. He will take great delight in you; in his love he will no longer rebuke you, but will rejoice over you with singing. - Zephaniah 3:17",
+            "daily_theme": "Even when life feels uncertain, God's faithful presence surrounds you with unshakeable love and strength.",
+            "scripture_context": "Zephaniah spoke these words to God's people during a time of uncertainty, reminding them that their God was not distant but intimately involved in their lives.",
+            "opening_prayer": "Lord, in this moment of quiet, help me feel Your nearness. When my heart is anxious or weary, remind me that You are the Mighty Warrior who fights for me. Amen.",
+            "text": f"""When you wake in the stillness of morning, when stress presses in during your workday, or when loneliness whispers in the evening quiet—God's presence surrounds you. This isn't just poetic language; it's the bedrock reality of your faith.
+
+Zephaniah's words came to people who felt forgotten, who wondered if God still cared about their daily struggles. Sound familiar? In our fast-paced world, it's easy to feel like God is managing global affairs while missing the details of your personal story. But notice the intimacy in this verse: He "takes great delight" in you. Not in humanity as a concept, but in you—with your specific dreams, fears, and the way you laugh when something catches you off guard.
+
+The phrase "Mighty Warrior" might sound distant, but warriors in ancient times were protectors of those they loved. God isn't just powerful in some cosmic sense; His strength is personally invested in your wellbeing. When anxiety creeps in during that difficult conversation at work, when you're trying to make ends meet this month, or when you're caring for someone you love—His warrior heart is engaged on your behalf.
+
+What transforms this from nice theology to lived reality is remembering that God "rejoices over you with singing." Picture that: the Creator of galaxies singing over your small victories, your growth, your faithfulness in ordinary moments. You are not an afterthought in God's grand plan; you are His beloved, and He celebrates you.""",
+            "action_step": "Set three gentle reminders on your phone today with the words 'God delights in me.' When they appear, pause for ten seconds, smile, and let that truth settle into your heart.",
             "reflection_questions": [
-                "What situation in your life requires trusting God's timing rather than your own?",
-                "How can you find peace in this season of waiting or uncertainty?",
+                "In what area of my life do I most need to remember that God is fighting for me as my Mighty Warrior?",
+                "How does knowing God rejoices over me change how I see myself today?",
             ],
-            "closing_prayer": "Lord, I surrender my timeline to Your perfect will. Help me to be faithful in this season and trust that You are working all things together for good. In Jesus' name, Amen.",
+            "closing_prayer": "Father, just as Zephaniah reminded Your people of Your faithful love, help me rest in that same truth today. When I feel small or forgotten, whisper again that You delight in me. In Jesus' name, Amen.",
         }
 
     def _extract_json_from_response(self, text: str) -> Optional[str]:

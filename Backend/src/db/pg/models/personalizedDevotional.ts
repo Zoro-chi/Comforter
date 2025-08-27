@@ -13,6 +13,14 @@ interface PersonalizedDevotionalAttributes {
   reflection_question: string;
   user_preferences: any; // JSON object
   generation_timestamp: Date;
+  // Video metadata fields
+  video_id?: string;
+  video_title?: string;
+  video_url?: string;
+  video_thumbnail?: string;
+  video_channel_title?: string;
+  video_description?: string;
+  video_meta?: any; // JSON object for additional video metadata
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +49,14 @@ class PersonalizedDevotional
   public reflection_question!: string;
   public user_preferences!: any;
   public generation_timestamp!: Date;
+  // Video metadata fields
+  public video_id?: string;
+  public video_title?: string;
+  public video_url?: string;
+  public video_thumbnail?: string;
+  public video_channel_title?: string;
+  public video_description?: string;
+  public video_meta?: any;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -98,6 +114,42 @@ PersonalizedDevotional.init(
       type: DataTypes.DATE,
       allowNull: false,
       field: "generation_timestamp",
+    },
+    // Video metadata fields
+    video_id: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+      field: "video_id",
+    },
+    video_title: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
+      field: "video_title",
+    },
+    video_url: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
+      field: "video_url",
+    },
+    video_thumbnail: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
+      field: "video_thumbnail",
+    },
+    video_channel_title: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+      field: "video_channel_title",
+    },
+    video_description: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      field: "video_description",
+    },
+    video_meta: {
+      type: DataTypes.JSONB,
+      allowNull: true,
+      field: "video_meta",
     },
     createdAt: {
       type: DataTypes.DATE,

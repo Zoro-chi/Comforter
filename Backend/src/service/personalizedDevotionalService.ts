@@ -9,7 +9,7 @@ import PersonalizedDevotional from "../db/pg/models/personalizedDevotional";
 const toDTO = (
   devotional: PersonalizedDevotional
 ): PersonalizedDevotionalDTO => {
-  return {
+  const dto: PersonalizedDevotionalDTO = {
     id: devotional.id,
     userId: devotional.userId,
     date: devotional.date,
@@ -24,6 +24,21 @@ const toDTO = (
     createdAt: devotional.createdAt?.toISOString(),
     updatedAt: devotional.updatedAt?.toISOString(),
   };
+
+  // Add video metadata if available
+  if (devotional.video_id && devotional.video_url) {
+    dto.video = {
+      videoId: devotional.video_id,
+      title: devotional.video_title || "",
+      url: devotional.video_url,
+      thumbnail: devotional.video_thumbnail,
+      channelTitle: devotional.video_channel_title,
+      channelThumbnail: devotional.video_meta?.channelThumbnail,
+      description: devotional.video_description,
+    };
+  }
+
+  return dto;
 };
 
 export const savePersonalizedDevotional = async (
