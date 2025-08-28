@@ -246,6 +246,41 @@ export const usePersonalizedDevotion = () => {
     return generatePersonalizedDevotional(request);
   };
 
+  const regenerateDevotional =
+    async (): Promise<PersonalizedDevotionalResponse> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        // Clear cached devotional for today
+        const today = new Date().toISOString().split("T")[0];
+        if (user?.id) {
+          const cacheKey = getCacheKey(String(user.id), today);
+          await AsyncStorage.removeItem(cacheKey);
+        }
+
+        const response = await aiService.regeneratePersonalizedDevotional();
+        const devotionalData = response.devotional;
+
+        // Cache the new result
+        if (user?.id) {
+          await setCachedDevotional(String(user.id), today, devotionalData);
+        }
+
+        setTodaysDevotional(devotionalData);
+        setIsLoading(false);
+        return devotionalData;
+      } catch (err: any) {
+        const errorMessage =
+          err.response?.data?.detail ||
+          err.message ||
+          "Failed to regenerate devotional";
+        setError(errorMessage);
+        setIsLoading(false);
+        throw new Error(errorMessage);
+      }
+    };
+
   const generateDevotionalWithSermon = async (
     theme?: string
   ): Promise<PersonalizedDevotionalResponse> => {
@@ -280,6 +315,7 @@ export const usePersonalizedDevotion = () => {
     getTodaysDevotional,
     generateSermon,
     generateQuickDevotional,
+    regenerateDevotional,
     generateDevotionalWithSermon,
     clearError,
   };

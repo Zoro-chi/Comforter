@@ -524,6 +524,20 @@ router.get(
   }
 );
 
+// POST /api/ai/personalized-devotions/regenerate - Regenerate today's personalized devotional
+router.post(
+  "/personalized-devotions/regenerate",
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxyToAI(
+      "/ai/personalized-devotions/regenerate",
+      "POST",
+      req,
+      res,
+      next
+    );
+  }
+);
+
 // POST /api/ai/sermons/generate - Sermon generation endpoint
 router.post(
   "/sermons/generate",

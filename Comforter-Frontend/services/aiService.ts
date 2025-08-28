@@ -748,6 +748,27 @@ class AIService {
     const data = await response.json();
     return data;
   }
+
+  /**
+   * Regenerate today's personalized devotional (premium feature)
+   */
+  async regeneratePersonalizedDevotional(): Promise<any> {
+    const headers = await this.getAuthHeaders();
+
+    const response = await this.fetchWithAuthRetry(
+      `${BACKEND_URL}/api/ai/personalized-devotions/regenerate`,
+      {
+        method: "POST",
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to regenerate personalized devotional");
+    }
+
+    const data = await response.json();
+    return data;
+  }
 }
 
 export const aiService = new AIService();

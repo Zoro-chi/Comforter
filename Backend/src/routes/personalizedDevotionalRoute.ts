@@ -46,8 +46,17 @@ router.post(
         });
       }
 
+      // Map snake_case fields to camelCase for service layer
+      const mappedData = {
+        ...devotionalData,
+        userId: devotionalData.user_id, // Map user_id to userId
+      };
+
+      // Remove the snake_case field to avoid confusion
+      delete mappedData.user_id;
+
       const savedDevotional = await service.savePersonalizedDevotional(
-        devotionalData
+        mappedData
       );
 
       return res.status(201).json({

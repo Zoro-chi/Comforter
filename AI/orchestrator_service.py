@@ -22,9 +22,11 @@ import logging
 import os
 import sys
 from datetime import datetime, date, timezone, timedelta
+from dateutil import parser
 from typing import Dict, List, Any, Optional
 import requests
 import aiohttp
+import httpx
 from urllib.parse import urljoin
 import urllib.parse
 
@@ -280,29 +282,39 @@ async def save_devotional_to_backend(
     local_date: date,
     devotional_content: Dict[str, Any],
     user_timezone: str,
-):
+) -> bool:
     """
     Save the generated devotional to the backend database
+    Returns True if successful, False otherwise
     """
     try:
         if not BACKEND_URL:
             logger.warning("BACKEND_URL not configured, cannot save devotional")
-            return
+            return False
 
         async with aiohttp.ClientSession() as session:
             url = f"{BACKEND_URL}/api/personalized-devotionals/save"
             payload = {
-                "userId": user_id,
+                "user_id": user_id,  # Backend expects snake_case
                 "date": local_date.isoformat(),
                 "title": devotional_content.get("title", "Daily Devotional"),
                 "content": devotional_content.get(
-                    "content", devotional_content.get("text", "")
+                    "devotional_text",
+                    devotional_content.get(
+                        "content", devotional_content.get("text", "")
+                    ),
                 ),
                 "anchor_verse": devotional_content.get("anchor_verse", ""),
                 "daily_theme": devotional_content.get("daily_theme", ""),
                 "action_step": devotional_content.get("action_step", ""),
-                "reflection_question": devotional_content.get(
-                    "reflection_question", ""
+                "reflection_question": (
+                    # Handle both single string and list formats
+                    devotional_content.get("reflection_question", "")
+                    or (
+                        devotional_content.get("reflection_questions", [""])[0]
+                        if devotional_content.get("reflection_questions")
+                        else ""
+                    )
                 ),
                 "user_preferences": devotional_content.get("user_preferences", {}),
                 "generation_timestamp": datetime.now(timezone.utc).isoformat(),
@@ -310,15 +322,23 @@ async def save_devotional_to_backend(
                 "video": devotional_content.get("video", None),
             }
 
+            logger.info(f"Sending devotional payload: {payload}")
+
             async with session.post(url, json=payload) as response:
+                response_text = await response.text()
                 if response.status == 201:
                     logger.info(f"Successfully saved devotional for user {user_id}")
+                    return True
                 else:
                     logger.error(
                         f"Failed to save devotional for user {user_id}: {response.status}"
                     )
+                    logger.error(f"Backend response: {response_text}")
+                    return False
+
     except Exception as e:
         logger.error(f"Error saving devotional for user {user_id}: {e}")
+        return False
 
 
 async def search_youtube_video(
@@ -604,6 +624,69 @@ def create_short_search_query_fallback(original_query: str) -> str:
     words = query_lower.replace(",", " ").replace(".", " ").split()
 
     # Skip common words
+
+
+def transform_devotional_for_frontend(
+    database_devotional: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Transform database devotional fields to match frontend interface expectations.
+
+    Database schema uses:
+    - content (main devotional text)
+    - reflection_question (single string)
+
+    Frontend expects:
+    - devotional_text (main devotional text)
+    - reflection_questions (array of strings)
+    - scripture_references (array)
+    - prayer_points (array)
+    - next_suggested_reading (array)
+    """
+    try:
+        transformed = database_devotional.copy()
+
+        # Transform content -> devotional_text
+        if "content" in transformed and "devotional_text" not in transformed:
+            transformed["devotional_text"] = transformed["content"]
+            # Remove the old field to avoid confusion
+            del transformed["content"]
+
+        # Transform reflection_question -> reflection_questions (array)
+        if (
+            "reflection_question" in transformed
+            and "reflection_questions" not in transformed
+        ):
+            question = transformed["reflection_question"]
+            if question:
+                # If it's a single string, convert to array
+                transformed["reflection_questions"] = (
+                    [question] if isinstance(question, str) else question
+                )
+            else:
+                transformed["reflection_questions"] = []
+            # Remove the old field
+            del transformed["reflection_question"]
+
+        # Ensure required arrays exist even if empty
+        array_fields = [
+            "scripture_references",
+            "prayer_points",
+            "next_suggested_reading",
+        ]
+        for field in array_fields:
+            if field not in transformed:
+                transformed[field] = []
+
+        logger.debug(
+            f"Transformed devotional fields: content->devotional_text, reflection_question->reflection_questions"
+        )
+        return transformed
+
+    except Exception as e:
+        logger.warning(f"Error transforming devotional fields: {e}")
+        # Return original data if transformation fails
+        return database_devotional
 
 
 async def get_users_for_devotional_generation() -> List[Dict[str, Any]]:
@@ -1090,6 +1173,217 @@ Remember to:
 - Keep responses appropriate for spiritual guidance"""
 
 
+async def validate_content_uniqueness(
+    existing_devotional: Dict[str, Any], user_id: str
+) -> float:
+    """
+    Validate content uniqueness and quality for existing devotional.
+    Returns a quality score between 0.0 and 1.0
+    - 0.0-0.3: Poor quality (very generic or repetitive)
+    - 0.4-0.6: Fair quality (somewhat personalized)
+    - 0.7-1.0: Good quality (well personalized and unique)
+    """
+    try:
+        score = 0.0
+
+        # Check 1: Content length and substance (0-0.2 points)
+        content = existing_devotional.get("content", "")
+        if len(content) > 500:  # Substantial content
+            score += 0.1
+        if len(content) > 1000:  # Rich content
+            score += 0.1
+
+        # Check 2: Personalization indicators (0-0.3 points)
+        title = existing_devotional.get("title", "")
+        daily_theme = existing_devotional.get("daily_theme", "")
+        action_step = existing_devotional.get("action_step", "")
+
+        # Look for generic patterns that indicate low personalization
+        generic_phrases = [
+            "dear friend",
+            "beloved",
+            "today we",
+            "let us",
+            "we can",
+            "god wants",
+            "the bible says",
+            "scripture tells us",
+        ]
+
+        combined_text = f"{title} {daily_theme} {content} {action_step}".lower()
+        generic_count = sum(1 for phrase in generic_phrases if phrase in combined_text)
+
+        if generic_count < 2:  # Low generic language
+            score += 0.15
+        if generic_count == 0:  # Very personalized language
+            score += 0.15
+
+        # Check 3: Verse variety and relevance (0-0.2 points)
+        anchor_verse = existing_devotional.get("anchor_verse", "")
+        if anchor_verse and len(anchor_verse) > 20:  # Has substantial verse
+            score += 0.1
+            # Bonus for less common verses (not John 3:16, Jeremiah 29:11, etc.)
+            common_verses = [
+                "john 3:16",
+                "jeremiah 29:11",
+                "philippians 4:13",
+                "romans 8:28",
+            ]
+            if not any(common in anchor_verse.lower() for common in common_verses):
+                score += 0.1
+
+        # Check 4: Specific and actionable guidance (0-0.2 points)
+        if action_step and len(action_step) > 50:  # Substantial action step
+            score += 0.1
+        if (
+            "today" in action_step.lower() or "this week" in action_step.lower()
+        ):  # Time-specific
+            score += 0.1
+
+        # Check 5: Recent generation (0-0.1 points)
+        generation_timestamp = existing_devotional.get("generation_timestamp")
+        if generation_timestamp:
+            try:
+                from dateutil import parser
+
+                gen_time = parser.parse(generation_timestamp)
+                now = datetime.now(timezone.utc)
+                hours_ago = (now - gen_time).total_seconds() / 3600
+
+                if hours_ago < 24:  # Generated within last 24 hours
+                    score += 0.1
+            except ImportError:
+                # Fallback if dateutil not available
+                logger.warning("dateutil not available, skipping timestamp validation")
+                score += 0.05  # Give some points for having a timestamp
+            except Exception:
+                # Any parsing errors
+                score += 0.05
+
+        # Cap the score at 1.0
+        final_score = min(score, 1.0)
+
+        logger.info(f"Content quality score for user {user_id}: {final_score:.2f}")
+        logger.debug(
+            f"Quality breakdown - Length: {len(content)}, Generic count: {generic_count}, Has verse: {bool(anchor_verse)}, Has action: {bool(action_step)}"
+        )
+
+        return final_score
+
+    except Exception as e:
+        logger.warning(f"Error validating content uniqueness: {e}")
+        # On error, return medium score to allow some content reuse but encourage regeneration
+        return 0.5
+
+
+async def check_recent_content_similarity(
+    user_id: str,
+    new_devotional_data: Dict[str, Any],
+    auth_header: str,
+    exclude_today: bool = False,
+) -> float:
+    """
+    Check similarity with recent devotionals to ensure variety across 6 months.
+    Returns similarity score (0.0 = completely different, 1.0 = very similar)
+
+    Args:
+        user_id: User identifier
+        new_devotional_data: Content to compare against recent devotionals (up to 180 days)
+        auth_header: Authorization header for API calls
+        exclude_today: If True, excludes today's devotional from comparison (useful when checking existing content)
+    """
+    try:
+        backend_url = os.getenv("BACKEND_URL", "http://localhost:3000")
+
+        # Get last 6 months of devotionals for comparison (180 days for true uniqueness)
+        end_date = datetime.now().strftime("%Y-%m-%d")
+        start_date = (datetime.now() - timedelta(days=180)).strftime("%Y-%m-%d")
+        today_date = datetime.now().strftime("%Y-%m-%d")
+
+        headers = {"Authorization": auth_header} if auth_header else {}
+
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{backend_url}/api/personalized-devotionals/history/{user_id}",
+                params={
+                    "limit": 200,
+                    "offset": 0,
+                },  # Increased limit for 6 months of data
+                headers=headers,
+                timeout=30.0,
+            )
+
+            if response.status_code != 200:
+                return 0.0  # Assume no similarity if can't fetch history
+
+            data = response.json()
+            recent_devotionals = data.get("devotionals", [])
+
+            if not recent_devotionals:
+                return 0.0  # No history, no similarity
+
+            # Filter out today's devotional if requested (to avoid self-comparison)
+            if exclude_today:
+                recent_devotionals = [
+                    d for d in recent_devotionals if d.get("date") != today_date
+                ]
+
+            if not recent_devotionals:
+                return 0.0  # No other days to compare against
+
+            # Calculate similarity with each recent devotional
+            max_similarity = 0.0
+            new_title = new_devotional_data.get("title", "").lower()
+            new_theme = new_devotional_data.get("daily_theme", "").lower()
+            new_verse = new_devotional_data.get("anchor_verse", "").lower()
+
+            for recent in recent_devotionals:
+                similarity_score = 0.0
+
+                # Compare titles (0-0.4 points)
+                recent_title = recent.get("title", "").lower()
+                if recent_title and new_title:
+                    title_words = set(new_title.split())
+                    recent_title_words = set(recent_title.split())
+                    if title_words and recent_title_words:
+                        title_overlap = len(
+                            title_words.intersection(recent_title_words)
+                        ) / len(title_words.union(recent_title_words))
+                        similarity_score += title_overlap * 0.4
+
+                # Compare themes (0-0.4 points)
+                recent_theme = recent.get("daily_theme", "").lower()
+                if recent_theme and new_theme:
+                    theme_words = set(new_theme.split())
+                    recent_theme_words = set(recent_theme.split())
+                    if theme_words and recent_theme_words:
+                        theme_overlap = len(
+                            theme_words.intersection(recent_theme_words)
+                        ) / len(theme_words.union(recent_theme_words))
+                        similarity_score += theme_overlap * 0.4
+
+                # Compare verses (0-0.2 points)
+                recent_verse = recent.get("anchor_verse", "").lower()
+                if recent_verse and new_verse:
+                    if recent_verse == new_verse:
+                        similarity_score += 0.2
+                    elif any(
+                        word in recent_verse for word in new_verse.split()[:2]
+                    ):  # Same book/chapter
+                        similarity_score += 0.1
+
+                max_similarity = max(max_similarity, similarity_score)
+
+            logger.info(
+                f"Content similarity check for user {user_id}: max similarity = {max_similarity:.2f} (analyzed last 6 months)"
+            )
+            return max_similarity
+
+    except Exception as e:
+        logger.warning(f"Error checking content similarity: {e}")
+        return 0.0  # Assume no similarity on error
+
+
 # === Health Check ===
 
 
@@ -1410,6 +1704,47 @@ async def generate_personalized_devotional(
         # Parse the response content
         devotional_data = response.content if isinstance(response.content, dict) else {}
 
+        # Check for content similarity with recent devotionals (6 months) to ensure long-term variety
+        try:
+            similarity_score = await check_recent_content_similarity(
+                user_id, devotional_data, http_request.headers.get("Authorization")
+            )
+
+            # If content is too similar to recent devotionals (>0.7), try once more with variation
+            if similarity_score > 0.7:
+                logger.info(
+                    f"Generated content too similar to content from last 6 months (similarity: {similarity_score:.2f}), trying again with variation"
+                )
+
+                # Modify the request to encourage variety
+                varied_request = agent_request
+                varied_request.metadata["theme"] = (
+                    f"Fresh perspective on {request.theme or 'daily faith'}"
+                )
+                varied_request.metadata["avoid_repetition"] = True
+                varied_request.query = f"Unique devotional different from recent themes"
+
+                # Try again
+                response = await personalized_devotional_agent.process_request(
+                    varied_request
+                )
+                devotional_data = (
+                    response.content if isinstance(response.content, dict) else {}
+                )
+
+                # Check similarity again
+                new_similarity = await check_recent_content_similarity(
+                    user_id, devotional_data, http_request.headers.get("Authorization")
+                )
+
+                logger.info(
+                    f"Regenerated devotional similarity score: {new_similarity:.2f}"
+                )
+
+        except Exception as e:
+            logger.warning(f"Error during similarity check: {e}")
+            # Continue with original content if similarity check fails
+
         # Add YouTube video search based on the devotional theme
         try:
             # Choose the best query for video search: prefer daily_theme, then title, then request theme
@@ -1438,8 +1773,41 @@ async def generate_personalized_devotional(
             logger.warning(f"Failed to attach video to devotional: {e}")
             # Continue without video - don't break the devotional generation
 
+        # Save the devotional to backend database
+        try:
+            # Get user timezone for proper date calculation
+            user_timezone_str = getattr(prefs, "timezone", "UTC") or "UTC"
+            try:
+                user_tz = pytz.timezone(user_timezone_str)
+            except Exception as e:
+                logger.warning(
+                    f"Invalid timezone {user_timezone_str} for user {user_id}, using UTC: {e}"
+                )
+                user_tz = pytz.UTC
+
+            # Use user's local date, not server date
+            today_date = datetime.now(user_tz).date()
+
+            save_success = await save_devotional_to_backend(
+                user_id, today_date, devotional_data, user_timezone_str
+            )
+            if save_success:
+                logger.info(
+                    f"✅ Devotional saved successfully for user {user_id} on {today_date} ({user_timezone_str})"
+                )
+            else:
+                logger.warning(
+                    f"⚠️ Devotional generated but not saved for user {user_id}"
+                )
+        except Exception as e:
+            logger.error(f"Failed to save devotional to database: {e}")
+            # Continue without saving - don't break the response
+
+        # Transform the devotional data for frontend compatibility
+        transformed_devotional_data = transform_devotional_for_frontend(devotional_data)
+
         return {
-            "devotional": devotional_data,
+            "devotional": transformed_devotional_data,
             "ai_meta": {
                 "used_prefs": context,
                 "reading_context": reading_habit,
@@ -1467,9 +1835,99 @@ async def get_today_personalized_devotional(
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID is required")
 
-        # For now, generate a new devotional each time
-        # In the future, this could check a database for today's saved devotional
         auth_header = http_request.headers.get("Authorization")
+
+        # Get user timezone from preferences (critical for proper daily generation)
+        prefs = await load_user_preferences(user_id, auth_header)
+        user_timezone_str = getattr(prefs, "timezone", "UTC") or "UTC"
+
+        try:
+            user_tz = pytz.timezone(user_timezone_str)
+        except Exception as e:
+            logger.warning(
+                f"Invalid timezone {user_timezone_str} for user {user_id}, using UTC: {e}"
+            )
+            user_tz = pytz.UTC
+
+        # Get today's date in user's timezone (not server timezone!)
+        today_date = datetime.now(user_tz).strftime("%Y-%m-%d")
+        logger.info(
+            f"Checking for devotional on {today_date} in timezone {user_timezone_str} for user {user_id}"
+        )
+
+        backend_url = os.getenv("BACKEND_URL", "http://localhost:3000")
+
+        try:
+            # Check for existing devotional
+            check_url = f"{backend_url}/api/personalized-devotionals/check"
+            headers = {"Authorization": auth_header} if auth_header else {}
+
+            async with httpx.AsyncClient() as client:
+                check_response = await client.get(
+                    check_url,
+                    params={"user_id": user_id, "date": today_date},
+                    headers=headers,
+                    timeout=30.0,
+                )
+
+                if check_response.status_code == 200:
+                    check_data = check_response.json()
+
+                    # If devotional exists, validate content uniqueness AND similarity
+                    if check_data.get("exists") and check_data.get("devotional"):
+                        existing_devotional = check_data["devotional"]
+
+                        # Check content quality and uniqueness
+                        content_quality_score = await validate_content_uniqueness(
+                            existing_devotional, user_id
+                        )
+
+                        # CRITICAL: Also check similarity with 6 months of devotionals to ensure long-term uniqueness
+                        similarity_score = await check_recent_content_similarity(
+                            user_id,
+                            existing_devotional,
+                            auth_header,
+                            exclude_today=True,
+                        )
+
+                        # If content quality is acceptable AND unique enough, return existing
+                        if content_quality_score >= 0.7 and similarity_score < 0.8:
+                            logger.info(
+                                f"Found high-quality, unique existing devotional for user {user_id} on {today_date} (quality: {content_quality_score:.2f}, similarity: {similarity_score:.2f})"
+                            )
+
+                            # Transform database fields to match frontend interface
+                            transformed_devotional = transform_devotional_for_frontend(
+                                existing_devotional
+                            )
+
+                            return {
+                                "success": True,
+                                "devotional": transformed_devotional,
+                                "message": "Retrieved today's devotional",
+                                "content_quality_score": content_quality_score,
+                                "similarity_score": similarity_score,
+                            }
+                        elif similarity_score >= 0.8:
+                            logger.info(
+                                f"Existing devotional too similar to content from last 6 months (similarity: {similarity_score:.2f}), generating fresh content for variety"
+                            )
+                        else:
+                            logger.info(
+                                f"Existing devotional quality insufficient (score: {content_quality_score:.2f}), generating fresh content for premium experience"
+                            )
+
+        except Exception as db_check_error:
+            logger.warning(
+                f"Failed to check database for existing devotional: {db_check_error}"
+            )
+            # Continue to generate new devotional if database check fails
+
+        # If no existing devotional found, generate a new one
+        logger.info(
+            f"No existing devotional found for user {user_id} on {today_date}, generating new one"
+        )
+
         prefs = await load_user_preferences(user_id, auth_header)
 
         # Create a default request for today's devotional
@@ -1487,6 +1945,61 @@ async def get_today_personalized_devotional(
 
     except Exception as e:
         logger.error(f"Error getting today's devotional: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/ai/personalized-devotions/regenerate")
+async def regenerate_todays_devotional(
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Force regenerate today's personalized devotional (premium feature)"""
+    try:
+        user_id = user_info.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID is required")
+
+        # TODO: Add premium user check here
+        # For now, allow all authenticated users to regenerate
+
+        logger.info(f"Force regenerating devotional for premium user {user_id}")
+
+        auth_header = http_request.headers.get("Authorization")
+        prefs = await load_user_preferences(user_id, auth_header)
+
+        # Create a request with variation to ensure different content
+        current_hour = datetime.now().hour
+        theme_variations = [
+            "Fresh daily spiritual insight",
+            "New perspective on faith",
+            "Daily spiritual growth focus",
+            "Fresh spiritual reflection",
+            "Renewed daily inspiration",
+        ]
+
+        today_request = PersonalizedDevotionalRequest(
+            user_id=user_id,
+            theme=theme_variations[current_hour % len(theme_variations)],
+            length="medium",
+            include_sermon=False,
+            # Add timestamp to ensure uniqueness
+            last_devotional_date=datetime.now().isoformat(),
+        )
+
+        # Generate fresh devotional
+        result = await generate_personalized_devotional(
+            today_request, http_request, user_info
+        )
+
+        # Add regeneration flag to response
+        if isinstance(result, dict):
+            result["regenerated"] = True
+            result["message"] = "Generated fresh devotional content"
+
+        return result
+
+    except Exception as e:
+        logger.error(f"Error regenerating devotional: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

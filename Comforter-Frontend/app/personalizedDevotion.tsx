@@ -36,6 +36,7 @@ const PersonalizedDevotionalScreen: React.FC<
     error,
     todaysDevotional,
     getTodaysDevotional,
+    regenerateDevotional,
     clearError,
   } = usePersonalizedDevotion();
 
@@ -96,6 +97,28 @@ const PersonalizedDevotionalScreen: React.FC<
     }
   };
 
+  const handleRegenerate = async () => {
+    Alert.alert(
+      "Generate Fresh Content",
+      "This will create a completely new personalized devotional for today. Your current devotional will be replaced. Continue?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Generate New",
+          style: "default",
+          onPress: async () => {
+            try {
+              const devotional = await regenerateDevotional();
+              setCurrentDevotional(devotional);
+            } catch (err) {
+              console.error("Failed to regenerate devotional:", err);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   if (isLoading && !currentDevotional) {
     const loadingStyles = getStyles(colors);
     return (
@@ -129,17 +152,34 @@ const PersonalizedDevotionalScreen: React.FC<
         <Text style={[styles.headerTitle, { fontSize: fontSizeValue + 2 }]}>
           Personal Devotion
         </Text>
-        {/* <TouchableOpacity
-          style={styles.refreshButton}
-          onPress={handleRefresh}
-          disabled={refreshing}
-        >
-          <Ionicons
-            name="refresh"
-            size={24}
-            color={refreshing ? colors.tabIconDefault : colors.text}
-          />
-        </TouchableOpacity> */}
+        <View style={styles.headerButtons}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={handleRefresh}
+            disabled={refreshing || isLoading}
+          >
+            <Ionicons
+              name="refresh"
+              size={20}
+              color={
+                refreshing || isLoading ? colors.tabIconDefault : colors.text
+              }
+            />
+          </TouchableOpacity>
+          {currentDevotional && (
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={handleRegenerate}
+              disabled={isLoading}
+            >
+              <Ionicons
+                name="sparkles"
+                size={20}
+                color={isLoading ? colors.tabIconDefault : colors.primary}
+              />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {error && (
@@ -460,6 +500,14 @@ const getStyles = (colors: any) =>
       color: colors.text,
       flex: 1,
       textAlign: "center",
+    },
+    headerButtons: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    headerButton: {
+      padding: 8,
+      marginLeft: 4,
     },
     refreshButton: {
       padding: 8,
