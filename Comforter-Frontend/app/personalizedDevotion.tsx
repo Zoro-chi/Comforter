@@ -15,6 +15,7 @@ import {
   Platform,
   Modal,
 } from "react-native";
+import { WebView } from "react-native-webview";
 import { Ionicons } from "@expo/vector-icons";
 import {
   usePersonalizedDevotion,
@@ -45,6 +46,7 @@ const PersonalizedDevotionalScreen: React.FC<
   const [refreshing, setRefreshing] = useState(false);
   const [currentDevotional, setCurrentDevotional] =
     useState<PersonalizedDevotionalResponse | null>(null);
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
 
   // Get screen dimensions and determine if it's desktop/laptop
   const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
@@ -152,7 +154,7 @@ const PersonalizedDevotionalScreen: React.FC<
         <Text style={[styles.headerTitle, { fontSize: fontSizeValue + 2 }]}>
           Personal Devotion
         </Text>
-        <View style={styles.headerButtons}>
+        {/* <View style={styles.headerButtons}>
           <TouchableOpacity
             style={styles.headerButton}
             onPress={handleRefresh}
@@ -179,7 +181,7 @@ const PersonalizedDevotionalScreen: React.FC<
               />
             </TouchableOpacity>
           )}
-        </View>
+        </View> */}
       </View>
 
       {error && (
@@ -246,57 +248,134 @@ const PersonalizedDevotionalScreen: React.FC<
                 >
                   Recommended Video
                 </Text>
-                <TouchableOpacity
-                  style={[
-                    styles.videoThumbnailContainer,
-                    isDesktop && styles.videoThumbnailContainerDesktop,
-                  ]}
-                  onPress={() => {
-                    openVideo(currentDevotional.video!.url);
-                  }}
-                >
-                  {currentDevotional.video.thumbnail && (
-                    <Image
-                      source={{ uri: currentDevotional.video.thumbnail }}
-                      style={[
-                        styles.videoThumbnail,
-                        isDesktop && styles.videoThumbnailDesktop,
-                      ]}
-                      resizeMode="cover"
-                    />
-                  )}
-                  <View style={styles.playButtonOverlay}>
-                    <Ionicons name="play" size={40} color="white" />
-                  </View>
-                  <View style={styles.videoInfo}>
-                    <Text
-                      style={[styles.videoTitle, { fontSize: fontSizeValue }]}
-                    >
-                      {currentDevotional.video.title}
-                    </Text>
-                    {currentDevotional.video.channelTitle && (
-                      <View style={styles.videoCitation}>
-                        {currentDevotional.video.channelThumbnail && (
-                          <Image
-                            source={{
-                              uri: currentDevotional.video.channelThumbnail,
-                            }}
-                            style={styles.channelThumbnail}
-                            resizeMode="cover"
-                          />
+
+                {!isVideoPlaying ? (
+                  // Video Thumbnail - Tap to play
+                  <TouchableOpacity
+                    style={[
+                      styles.videoThumbnailContainer,
+                      isDesktop && styles.videoThumbnailContainerDesktop,
+                    ]}
+                    onPress={() => {
+                      // For all platforms, show embedded player
+                      setIsVideoPlaying(true);
+                    }}
+                  >
+                    {currentDevotional.video.thumbnail && (
+                      <Image
+                        source={{ uri: currentDevotional.video.thumbnail }}
+                        style={[
+                          styles.videoThumbnail,
+                          isDesktop && styles.videoThumbnailDesktop,
+                        ]}
+                        resizeMode="cover"
+                      />
+                    )}
+                    <View style={styles.playButtonOverlay}>
+                      <Ionicons name="play" size={40} color="white" />
+                    </View>
+                    <View style={styles.videoInfo}>
+                      <Text
+                        style={[styles.videoTitle, { fontSize: fontSizeValue }]}
+                      >
+                        {currentDevotional.video.title}
+                      </Text>
+                      {currentDevotional.video.channelTitle && (
+                        <View style={styles.videoCitation}>
+                          {currentDevotional.video.channelThumbnail && (
+                            <Image
+                              source={{
+                                uri: currentDevotional.video.channelThumbnail,
+                              }}
+                              style={styles.channelThumbnail}
+                              resizeMode="cover"
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.videoChannel,
+                              { fontSize: fontSizeValue - 2 },
+                            ]}
+                          >
+                            {currentDevotional.video.channelTitle}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                ) : (
+                  // Embedded Video Player
+                  <View
+                    style={[
+                      styles.videoPlayerContainer,
+                      isDesktop && styles.videoPlayerContainerDesktop,
+                    ]}
+                  >
+                    <View style={styles.videoPlayerHeader}>
+                      <Text
+                        style={[
+                          styles.videoPlayerTitle,
+                          { fontSize: fontSizeValue },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {currentDevotional.video.title}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.closeButton}
+                        onPress={() => setIsVideoPlaying(false)}
+                      >
+                        <Ionicons name="close" size={24} color={colors.text} />
+                      </TouchableOpacity>
+                    </View>
+                    {Platform.OS === "web" ? (
+                      // For web platform, use iframe for embedded playback
+                      <iframe
+                        src={getYouTubeEmbedUrl(currentDevotional.video.url)}
+                        style={{
+                          width: "100%",
+                          height: isDesktop ? 400 : 250,
+                          border: "none",
+                          borderRadius: 8,
+                        }}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        title={currentDevotional.video.title}
+                      />
+                    ) : (
+                      // For mobile platforms, use WebView
+                      <WebView
+                        source={{
+                          uri: getYouTubeEmbedUrl(currentDevotional.video.url),
+                        }}
+                        style={[
+                          styles.webView,
+                          isDesktop && styles.webViewDesktop,
+                        ]}
+                        allowsFullscreenVideo={true}
+                        javaScriptEnabled={true}
+                        domStorageEnabled={true}
+                        startInLoadingState={true}
+                        renderLoading={() => (
+                          <View style={styles.videoLoading}>
+                            <ActivityIndicator
+                              size="large"
+                              color={colors.primary}
+                            />
+                            <Text
+                              style={[
+                                styles.loadingText,
+                                { fontSize: fontSizeValue },
+                              ]}
+                            >
+                              Loading video...
+                            </Text>
+                          </View>
                         )}
-                        <Text
-                          style={[
-                            styles.videoChannel,
-                            { fontSize: fontSizeValue - 2 },
-                          ]}
-                        >
-                          {currentDevotional.video.channelTitle}
-                        </Text>
-                      </View>
+                      />
                     )}
                   </View>
-                </TouchableOpacity>
+                )}
               </View>
             )}
 
@@ -476,7 +555,7 @@ const PersonalizedDevotionalScreen: React.FC<
   );
 };
 
-const getStyles = (colors: any) =>
+const getStyles = (colors: any): any =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -712,6 +791,61 @@ const getStyles = (colors: any) =>
       borderRadius: 10,
       marginRight: 6,
       backgroundColor: colors.surface || colors.card,
+    },
+    videoPlayerContainer: {
+      borderRadius: 12,
+      overflow: "hidden",
+      backgroundColor: colors.surface || colors.card,
+      elevation: 2,
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+    },
+    videoPlayerContainerDesktop: {
+      alignSelf: "center",
+      width: "60%",
+      maxWidth: 500,
+    },
+    videoPlayerHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: 12,
+      backgroundColor: colors.background,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    videoPlayerTitle: {
+      color: colors.text,
+      fontWeight: "600",
+      flex: 1,
+      marginRight: 8,
+    },
+    closeButton: {
+      padding: 4,
+    },
+    webView: {
+      width: "100%",
+      height: 250,
+    },
+    webViewDesktop: {
+      height: 400,
+    },
+    videoLoading: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: colors.surface || colors.card,
+    },
+    loadingText: {
+      color: colors.text,
+      marginTop: 8,
+      textAlign: "center",
     },
   });
 

@@ -1824,6 +1824,147 @@ async def generate_personalized_devotional(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+async def generate_personalized_devotional_force_new(
+    request: PersonalizedDevotionalRequest,
+    http_request: Request,
+    user_info: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Generate a completely new personalized devotional, bypassing all existing content checks.
+    This function is specifically for regeneration requests where we want fresh content.
+    """
+    try:
+        user_id = user_info.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID is required")
+
+        auth_header = http_request.headers.get("Authorization")
+        prefs = await load_user_preferences(user_id, auth_header)
+
+        logger.info(
+            f"🔄 Force generating new devotional for user {user_id} (bypassing existing content)"
+        )
+
+        # Build enhanced context with user preferences
+        context = {
+            "display_name": prefs.display_name,
+            "tradition": prefs.tradition,
+            "scripture_version": prefs.scripture_version,
+            "communication_style": prefs.communication_style,
+            "content_focus": prefs.content_focus,
+            "use_name_in_ai": prefs.use_name_in_ai,
+            "language": prefs.language,
+        }
+
+        # Build reading habit context
+        reading_habit = {
+            "frequency": request.reading_frequency,
+            "recent_readings": request.reading_history or [],
+            "last_devotional": request.last_devotional_date,
+        }
+
+        # Build chat insights context
+        chat_insights = {
+            "recent_topics": request.recent_chat_topics or [],
+            "prayer_requests": request.prayer_requests or [],
+            "spiritual_concerns": [],
+            "growth_areas": request.preferred_themes or [],
+        }
+
+        # Create agent request with comprehensive metadata + variation markers
+        agent_request = AgentRequest(
+            request_id=f"force_new_devotional_{datetime.utcnow().timestamp()}",
+            user_id=user_id,
+            query=f"Generate completely fresh and unique devotional: {request.theme or 'Daily spiritual growth'}",
+            metadata={
+                "personalization": context,
+                "reading_habit": reading_habit,
+                "chat_insights": chat_insights,
+                "length": request.length,
+                "theme": request.theme,
+                "include_sermon": request.include_sermon,
+                "life_season": request.current_life_season,
+                "preferred_themes": request.preferred_themes or [],
+                "scripture_version": context["scripture_version"],
+                "force_regeneration": True,  # Flag to ensure new content
+                "variation_seed": datetime.now().microsecond,  # Add randomness
+            },
+        )
+
+        # Generate NEW content (skip all existing checks)
+        response = await personalized_devotional_agent.process_request(agent_request)
+        devotional_data = response.content if isinstance(response.content, dict) else {}
+
+        # Add YouTube video search based on the NEW devotional theme
+        try:
+            theme_query = (
+                devotional_data.get("daily_theme")
+                or devotional_data.get("title")
+                or request.theme
+                or "daily spiritual growth"
+            )
+
+            channel_id = os.getenv("YOUTUBE_CHANNEL_ID")
+            logger.info(
+                f"Searching YouTube for regenerated devotional video: {theme_query}"
+            )
+
+            video_info = await search_youtube_video(theme_query, channel_id=channel_id)
+            if video_info:
+                devotional_data["video"] = video_info
+                logger.info(
+                    f"Added video to regenerated devotional: {video_info['title']}"
+                )
+
+        except Exception as e:
+            logger.warning(f"Failed to attach video to regenerated devotional: {e}")
+
+        # Save the NEW devotional to backend (this will overwrite existing one)
+        try:
+            user_timezone_str = getattr(prefs, "timezone", "UTC") or "UTC"
+            try:
+                user_tz = pytz.timezone(user_timezone_str)
+            except Exception as e:
+                user_tz = pytz.UTC
+
+            today_date = datetime.now(user_tz).date()
+
+            save_success = await save_devotional_to_backend(
+                user_id, today_date, devotional_data, user_timezone_str
+            )
+            if save_success:
+                logger.info(
+                    f"✅ NEW devotional saved successfully for user {user_id} on {today_date}"
+                )
+            else:
+                logger.warning(
+                    f"⚠️ NEW devotional generated but not saved for user {user_id}"
+                )
+        except Exception as e:
+            logger.error(f"Failed to save NEW devotional to database: {e}")
+
+        # Transform the devotional data for frontend compatibility
+        transformed_devotional_data = transform_devotional_for_frontend(devotional_data)
+
+        return {
+            "devotional": transformed_devotional_data,
+            "ai_meta": {
+                "used_prefs": context,
+                "reading_context": reading_habit,
+                "chat_context": chat_insights,
+                "agent": "personalized_devotional",
+                "timestamp": datetime.utcnow().isoformat(),
+                "personalization_applied": True,
+                "includes_sermon": request.include_sermon,
+                "force_regenerated": True,  # Flag to indicate this was forced regeneration
+            },
+        }
+
+    except Exception as e:
+        logger.error(f"Error in generate_personalized_devotional_force_new: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/ai/personalized-devotions/today")
 async def get_today_personalized_devotional(
     http_request: Request,
@@ -1986,8 +2127,8 @@ async def regenerate_todays_devotional(
             last_devotional_date=datetime.now().isoformat(),
         )
 
-        # Generate fresh devotional
-        result = await generate_personalized_devotional(
+        # Generate fresh devotional (bypass existing content checks for true regeneration)
+        result = await generate_personalized_devotional_force_new(
             today_request, http_request, user_info
         )
 

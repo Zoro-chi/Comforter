@@ -59,24 +59,6 @@ export default function TabLayout() {
           ),
         }}
       />
-      {/* <Tabs.Screen
-        name="personalizedDevotion"
-        options={{
-          title: "Personal",
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="book-plus" size={24} color={color} />
-          ),
-        }}
-      /> */}
-      {/* <Tabs.Screen
-        name="prayers"
-        options={{
-          title: "Prayers",
-          tabBarIcon: ({ color }) => (
-            <MaterialCommunityIcons name="hands-pray" size={24} color={color} />
-          ),
-        }}
-      /> */}
       <Tabs.Screen
         name="discover"
         options={{
