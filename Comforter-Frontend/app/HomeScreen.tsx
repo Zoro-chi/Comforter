@@ -4,6 +4,7 @@ import {
   loadAnonymousPreferences,
   loadAnonymousUserId,
 } from "@/services/anonymousService";
+import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
 import {
   AntDesign,
   FontAwesome5,
@@ -25,6 +26,11 @@ import { ThemedView } from "../components/ThemedView";
 export default function HomeScreen() {
   const { user } = useAuth();
   const { colors } = useTheme();
+  const {
+    devotional,
+    loading: devotionalLoading,
+    error: devotionalError,
+  } = useTodaysDevotional();
   const background = colors.background;
   const card = colors.surface;
   const text = colors.text;
@@ -162,20 +168,45 @@ export default function HomeScreen() {
         <View style={[styles.devotionalCard, { backgroundColor: card }]}>
           <View style={styles.devotionalHeader}>
             <Text style={[styles.devotionalTitle, { color: text }]}>
-              Today's Devotional
+              {devotional?.specialDay || "Today's Devotional"}
             </Text>
             <AntDesign name="book" size={20} color={secondary} />
           </View>
-          <Text style={[styles.devotionalHeading, { color: text }]}>
-            Finding Peace in Storm
-          </Text>
-          <Text style={[styles.devotionalVerse, { color: secondary }]}>
-            "Be still, and know that I am God" - Psalm 46:10. In moments of
-            uncertainty...
-          </Text>
-          <TouchableOpacity>
-            <Text style={[styles.readMore, { color: primary }]}>Read More</Text>
-          </TouchableOpacity>
+
+          {devotionalLoading ? (
+            <View style={styles.devotionalLoading}>
+              <Text style={[styles.devotionalHeading, { color: secondary }]}>
+                Loading today's devotional...
+              </Text>
+            </View>
+          ) : devotionalError || !devotional ? (
+            <View style={styles.devotionalError}>
+              <Text style={[styles.devotionalHeading, { color: text }]}>
+                Devotional Coming Soon
+              </Text>
+              <Text style={[styles.devotionalVerse, { color: secondary }]}>
+                Check back later for today's spiritual inspiration
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={[styles.devotionalHeading, { color: text }]}>
+                {devotional.title}
+              </Text>
+              <Text style={[styles.devotionalVerse, { color: secondary }]}>
+                {devotional.anchorVerse.length > 100
+                  ? `${devotional.anchorVerse.substring(0, 100)}...`
+                  : devotional.anchorVerse}
+              </Text>
+              <TouchableOpacity
+                onPress={() => router.push("/publicDevotional")}
+              >
+                <Text style={[styles.readMore, { color: primary }]}>
+                  Read More
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </ScrollView>
     </ThemedView>
@@ -312,5 +343,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     marginTop: 2,
+  },
+  devotionalLoading: {
+    alignItems: "center",
+    paddingVertical: 16,
+  },
+  devotionalError: {
+    alignItems: "center",
+    paddingVertical: 8,
   },
 });

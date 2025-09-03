@@ -1,0 +1,92 @@
+import PublicDevotionalRepository from "../repository/publicDevotional";
+import {
+  PublicDevotionalDTO,
+  CreatePublicDevotionalDTO,
+} from "../dto/publicDevotional";
+import PublicDevotional from "../db/pg/models/publicDevotional";
+
+// Helper function to convert PublicDevotional model to DTO
+const toDTO = (devotional: PublicDevotional): PublicDevotionalDTO => {
+  const dto: PublicDevotionalDTO = {
+    id: devotional.id.toString(),
+    date: devotional.date,
+    title: devotional.title,
+    devotionalText: devotional.devotional_text,
+    anchorVerse: devotional.anchor_verse,
+    dailyTheme: devotional.daily_theme,
+    openingPrayer: devotional.opening_prayer,
+    closingPrayer: devotional.closing_prayer,
+    reflectionQuestions: devotional.reflection_questions || [],
+    actionStep: devotional.action_step,
+    scriptureReferences: devotional.scripture_references || [],
+    prayerPoints: devotional.prayer_points || [],
+    nextSuggestedReading: devotional.next_suggested_reading || [],
+    specialDay: devotional.special_day,
+    theme: devotional.theme,
+    estimatedReadingTime: devotional.estimated_reading_time,
+    generationTimestamp: devotional.generation_timestamp?.toISOString(),
+    createdAt: devotional.created_at?.toISOString(),
+    updatedAt: devotional.updated_at?.toISOString(),
+  };
+
+  // Add video metadata if available
+  if (devotional.video_id && devotional.video_url) {
+    dto.video = {
+      videoId: devotional.video_id,
+      title: devotional.video_title || "",
+      url: devotional.video_url,
+      thumbnail: devotional.video_thumbnail,
+      channelTitle: devotional.video_channel_title,
+      channelThumbnail: devotional.video_channel_thumbnail,
+      description: devotional.video_description,
+    };
+  }
+
+  return dto;
+};
+
+export const savePublicDevotional = async (
+  data: CreatePublicDevotionalDTO
+): Promise<PublicDevotionalDTO> => {
+  const [devotional] = await PublicDevotionalRepository.upsertPublicDevotional(
+    data
+  );
+  return toDTO(devotional);
+};
+
+export const getTodaysPublicDevotional =
+  async (): Promise<PublicDevotionalDTO | null> => {
+    const devotional = await PublicDevotionalRepository.findTodaysDevotional();
+    return devotional ? toDTO(devotional) : null;
+  };
+
+export const getPublicDevotionalByDate = async (
+  date: string
+): Promise<PublicDevotionalDTO | null> => {
+  const devotional = await PublicDevotionalRepository.findByDate(date);
+  return devotional ? toDTO(devotional) : null;
+};
+
+export const getRecentPublicDevotionals = async (
+  limit: number = 30
+): Promise<PublicDevotionalDTO[]> => {
+  const devotionals = await PublicDevotionalRepository.findRecentDevotionals(
+    limit
+  );
+  return devotionals.map(toDTO);
+};
+
+export const checkPublicDevotionalExists = async (
+  date: string
+): Promise<boolean> => {
+  return await PublicDevotionalRepository.devotionalExistsForDate(date);
+};
+
+export const regeneratePublicDevotional = async (
+  date: string,
+  adminId: string
+): Promise<void> => {
+  // Delete existing devotional for the date to trigger regeneration
+  await PublicDevotionalRepository.deleteByDate(date);
+  // The scheduler job should pick this up and regenerate
+};

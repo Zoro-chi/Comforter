@@ -187,6 +187,8 @@ class VerseOfTheDaySelector:
         date: datetime = None,
         translation: str = "KJV",
         seed: Optional[int] = None,
+        country: str = "US",
+        use_timezone_in_seed: bool = False,
     ) -> Dict[str, Any]:
         """
         Select a verse of the day for the specified date.
@@ -195,6 +197,8 @@ class VerseOfTheDaySelector:
             date: The date to select a verse for (defaults to today)
             translation: Preferred Bible translation
             seed: Optional seed for random selection
+            country: Country code for holiday lookup (default 'US')
+            use_timezone_in_seed: whether to include tz offset in seed (optional)
 
         Returns:
             Dictionary with verse reference and special day info
@@ -202,14 +206,19 @@ class VerseOfTheDaySelector:
         if date is None:
             date = datetime.now()
 
-        # Use date as seed if not provided
-        if seed is None:
-            seed = int(date.strftime("%Y%m%d"))
+        # normalize to date object for comparisons (holidays uses date keys)
+        date_obj = date.date() if isinstance(date, datetime) else date
 
+        # Use date as seed if not provided; optionally include TZ offset
+        if seed is None:
+            seed_str = date_obj.isoformat()
+            if use_timezone_in_seed and isinstance(date, datetime) and date.tzinfo:
+                seed_str += date.tzinfo.tzname(date) or ""
+            seed = int("".join(filter(str.isdigit, seed_str)))
         random.seed(seed)
 
         # Check for special days
-        special_day = self._detect_special_day(date)
+        special_day = self._detect_special_day(date_obj, country=country)
 
         if special_day:
             logger.info(f"Today is {special_day['name']}, selecting a relevant verse")
@@ -235,63 +244,72 @@ class VerseOfTheDaySelector:
                 "theme": "Daily Inspiration",
             }
 
-    def _detect_special_day(self, date: datetime = None) -> Optional[Dict[str, Any]]:
+    def _detect_special_day(
+        self, date: datetime = None, country: str = "US"
+    ) -> Optional[Dict[str, Any]]:
         """
         Detect if the specified date is a special day or holiday.
 
         Args:
-            date: The date to check (defaults to today)
+            date: The date to check (defaults to today). Accepts date or datetime.date.
+            country: Country code for holidays lookup.
 
         Returns:
             Dictionary containing special day information or None
         """
         if date is None:
-            date = datetime.now()
+            date = datetime.now().date()
+
+        # ensure we have a date object
+        date_obj = date if not isinstance(date, datetime) else date.date()
 
         # Check standard holidays from the holidays package
-        if date in self.holidays_us:
-            holiday_name = self.holidays_us[date]
-
-            # Map to our internal holiday ID if available
-            if holiday_name in self.custom_holiday_map:
+        try:
+            # use .get for safe lookup
+            holiday_name = self.holidays_us.get(date_obj)
+            if holiday_name and holiday_name in self.custom_holiday_map:
                 holiday_id = self.custom_holiday_map[holiday_name]
                 return {"id": holiday_id, "name": holiday_name}
+        except Exception:
+            logger.exception("Holiday lookup failed")
 
         # Check for moving religious holidays using dateutil
-        year_easter = easter.easter(date.year)
-        good_friday = year_easter - timedelta(days=2)
-        pentecost = year_easter + timedelta(days=49)
+        try:
+            year_easter = easter.easter(date_obj.year)
+            good_friday = year_easter - timedelta(days=2)
+            pentecost = year_easter + timedelta(days=49)
 
-        # Check special religious dates
-        if date.month == year_easter.month and date.day == year_easter.day:
-            return {"id": "easter", "name": "Easter Sunday"}
+            # Check special religious dates
+            if date_obj == year_easter:
+                return {"id": "easter", "name": "Easter Sunday"}
 
-        if date.month == good_friday.month and date.day == good_friday.day:
-            return {"id": "good_friday", "name": "Good Friday"}
+            if date_obj == good_friday:
+                return {"id": "good_friday", "name": "Good Friday"}
 
-        if date.month == pentecost.month and date.day == pentecost.day:
-            return {"id": "pentecost", "name": "Pentecost"}
+            if date_obj == pentecost:
+                return {"id": "pentecost", "name": "Pentecost"}
+
+        except Exception:
+            logger.exception("Easter calculation failed")
 
         # Check for Mother's Day (2nd Sunday in May)
-        if date.month == 5:  # May
-            # Find the second Sunday
-            first_day = datetime(date.year, 5, 1)
+        if date_obj.month == 5:
+            first_day = datetime(date_obj.year, 5, 1).date()
             days_until_sunday = (6 - first_day.weekday()) % 7
             first_sunday = first_day + timedelta(days=days_until_sunday)
             second_sunday = first_sunday + timedelta(days=7)
 
-            if date.day == second_sunday.day:
+            if date_obj == second_sunday:
                 return {"id": "mothers_day", "name": "Mother's Day"}
 
         # Check for Father's Day (3rd Sunday in June)
-        if date.month == 6:  # June
-            # Find the third Sunday
-            first_day = datetime(date.year, 6, 1)
+        if date_obj.month == 6:
+            first_day = datetime(date_obj.year, 6, 1).date()
             days_until_sunday = (6 - first_day.weekday()) % 7
             first_sunday = first_day + timedelta(days=days_until_sunday)
             third_sunday = first_sunday + timedelta(days=14)
 
-            if date.day == third_sunday.day:
+            if date_obj == third_sunday:
                 return {"id": "fathers_day", "name": "Father's Day"}
 
         # No special day detected

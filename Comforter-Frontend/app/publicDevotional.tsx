@@ -1,0 +1,674 @@
+import React from "react";
+import {
+  ScrollView,
+  Text,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Platform,
+  ActivityIndicator,
+  Share,
+  Alert,
+} from "react-native";
+import { useRouter, useLocalSearchParams, Stack } from "expo-router";
+import { AntDesign, MaterialIcons } from "@expo/vector-icons";
+import { WebView } from "react-native-webview";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
+import {
+  publicDevotionalService,
+  TodaysDevotional,
+} from "@/services/publicDevotionalService";
+import { publicDevotionalInteractionService } from "@/services/publicDevotionalInteractionService";
+import { ThemedView } from "@/components/ThemedView";
+
+export default function PublicDevotionalScreen() {
+  const router = useRouter();
+  const { date } = useLocalSearchParams();
+  const { colors } = useTheme();
+  const { user } = useAuth();
+  const {
+    devotional: todaysDevotional,
+    loading,
+    error,
+  } = useTodaysDevotional();
+
+  const [specificDevotional, setSpecificDevotional] =
+    React.useState<TodaysDevotional | null>(null);
+  const [specificLoading, setSpecificLoading] = React.useState(false);
+  const [specificError, setSpecificError] = React.useState<string | null>(null);
+
+  // Interaction state
+  const [liked, setLiked] = React.useState(false);
+  const [likesCount, setLikesCount] = React.useState(0);
+  const [commentsCount, setCommentsCount] = React.useState(0);
+  const [interactionsLoading, setInteractionsLoading] = React.useState(true);
+
+  // If a specific date is requested, fetch that devotional
+  React.useEffect(() => {
+    if (date && typeof date === "string") {
+      setSpecificLoading(true);
+      publicDevotionalService
+        .getDevotionalByDate(date)
+        .then(setSpecificDevotional)
+        .catch(() => setSpecificError("Failed to load devotional"))
+        .finally(() => setSpecificLoading(false));
+    }
+  }, [date]);
+
+  // Use specific devotional if date provided, otherwise use today's
+  const currentDevotional = specificDevotional || todaysDevotional;
+  const isLoading = specificLoading || loading;
+  const currentError = specificError || error;
+
+  // Load interaction data (stats and like status)
+  React.useEffect(() => {
+    const loadInteractions = async () => {
+      if (!currentDevotional?.id) return;
+
+      setInteractionsLoading(true);
+      try {
+        // Load stats
+        const stats =
+          await publicDevotionalInteractionService.getDevotionalStats(
+            currentDevotional.id
+          );
+        setLikesCount(stats.likes);
+        setCommentsCount(stats.comments);
+
+        // Load like status if user is authenticated
+        if (user) {
+          const likeStatus =
+            await publicDevotionalInteractionService.getLikeStatus(
+              currentDevotional.id
+            );
+          setLiked(likeStatus.liked);
+        }
+      } catch (error) {
+        console.error("Error loading interactions:", error);
+      } finally {
+        setInteractionsLoading(false);
+      }
+    };
+
+    loadInteractions();
+  }, [currentDevotional?.id, user]);
+
+  // Handle like button press
+  const handleLike = async () => {
+    console.log(
+      "Like button pressed, user:",
+      user ? "Authenticated" : "Not authenticated"
+    );
+
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in to like devotionals", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign In", onPress: () => router.push("/auth") },
+      ]);
+      return;
+    }
+
+    if (!currentDevotional?.id) {
+      console.log("No devotional ID available");
+      return;
+    }
+
+    // Double-check authentication is ready
+    const isAuthenticated =
+      await publicDevotionalInteractionService.isUserAuthenticated();
+    if (!isAuthenticated) {
+      Alert.alert(
+        "Authentication Error",
+        "Please sign in again to like devotionals",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Sign In", onPress: () => router.push("/auth") },
+        ]
+      );
+      return;
+    }
+
+    console.log(
+      "Attempting to toggle like for devotional:",
+      currentDevotional.id
+    );
+
+    try {
+      const response = await publicDevotionalInteractionService.toggleLike(
+        currentDevotional.id,
+        user?.name || undefined
+      );
+      console.log("Like response:", response);
+      setLiked(response.liked);
+      setLikesCount(response.likes);
+      setCommentsCount(response.comments);
+    } catch (error) {
+      console.error("Like error:", error);
+      if (error instanceof Error && error.message.includes("sign in")) {
+        Alert.alert(
+          "Authentication Required",
+          "Please sign in to like devotionals",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Sign In", onPress: () => router.push("/auth") },
+          ]
+        );
+      } else {
+        Alert.alert(
+          "Error",
+          error instanceof Error ? error.message : "Failed to update like"
+        );
+      }
+    }
+  };
+
+  // Handle share
+  const handleShare = async () => {
+    if (!currentDevotional) return;
+
+    const shareText = `${
+      currentDevotional.title
+    }\n\n${currentDevotional.devotionalText?.slice(
+      0,
+      240
+    )}...\n\nRead the full devotional in the Comforter app!`;
+
+    try {
+      await Share.share({
+        message: shareText,
+        title: currentDevotional.title,
+      });
+    } catch (error) {
+      console.error("Error sharing:", error);
+    }
+  };
+
+  // Navigate to comments
+  const handleCommentsPress = () => {
+    if (!currentDevotional?.id) return;
+    router.push(`/devotionalComments?devotionalId=${currentDevotional.id}`);
+  };
+
+  const { background, surface, text, secondary, primary } = colors;
+
+  // Format the anchor verse for display
+  const formatAnchorVerse = (
+    verse: string
+  ): { text: string; reference: string } => {
+    if (!verse) return { text: "", reference: "" };
+
+    // Extract verse reference and text
+    const versePattern = /^"([^"]+)"\s*-\s*(.+)$/;
+    const match = verse.match(versePattern);
+
+    if (match) {
+      const [, verseText, reference] = match;
+      return { text: verseText, reference };
+    }
+
+    // Fallback: assume the whole string is the verse
+    return { text: verse, reference: "" };
+  };
+
+  const verseData = formatAnchorVerse(currentDevotional?.anchorVerse || "");
+
+  const renderVideo = () => {
+    if (!currentDevotional?.video) return null;
+
+    const { video } = currentDevotional;
+    const videoId = video.videoId;
+    const embedUrl = `https://www.youtube.com/embed/${videoId}`;
+
+    if (Platform.OS === "web") {
+      // Use iframe for web
+      return (
+        <View style={styles.videoContainer}>
+          <iframe
+            src={embedUrl}
+            style={{
+              width: "100%",
+              height: 200,
+              border: "none",
+              borderRadius: 12,
+            }}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </View>
+      );
+    } else {
+      // Use WebView for mobile
+      return (
+        <View style={styles.videoContainer}>
+          <WebView
+            source={{ uri: embedUrl }}
+            style={styles.webView}
+            allowsFullscreenVideo
+            mediaPlaybackRequiresUserAction={false}
+          />
+        </View>
+      );
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <ThemedView style={[styles.container, { backgroundColor: background }]}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={primary} />
+          <Text style={[styles.loadingText, { color: secondary }]}>
+            Loading today's devotional...
+          </Text>
+        </View>
+      </ThemedView>
+    );
+  }
+
+  if (currentError || !currentDevotional) {
+    return (
+      <ThemedView style={[styles.container, { backgroundColor: background }]}>
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <AntDesign name="arrowleft" size={24} color={text} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: text }]}>
+            Today's Devotional
+          </Text>
+        </View>
+
+        <View style={styles.errorContainer}>
+          <AntDesign name="exclamationcircleo" size={48} color={secondary} />
+          <Text style={[styles.errorText, { color: text }]}>
+            {currentError || "No devotional available"}
+          </Text>
+          <Text style={[styles.errorSubtext, { color: secondary }]}>
+            Please check back later for today's devotional
+          </Text>
+        </View>
+      </ThemedView>
+    );
+  }
+
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: "Today's Devotion",
+          headerShown: true,
+        }}
+      />
+      <ThemedView style={[styles.container, { backgroundColor: background }]}>
+        {/* Header */}
+        <View style={styles.header}>
+          {/* <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <AntDesign name="arrowleft" size={24} color={text} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: text }]}>
+            {currentDevotional.specialDay || "Today's Devotional"}
+          </Text> */}
+        </View>
+
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Date and Special Day */}
+          <View style={styles.dateContainer}>
+            <Text style={[styles.dateText, { color: secondary }]}>
+              {new Date(currentDevotional.date).toLocaleDateString("en-US", {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}
+            </Text>
+            {currentDevotional.specialDay && (
+              <View
+                style={[styles.specialDayBadge, { backgroundColor: primary }]}
+              >
+                <Text style={styles.specialDayText}>
+                  {currentDevotional.specialDay}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Main Content Card */}
+          <View style={[styles.contentCard, { backgroundColor: surface }]}>
+            {/* Title */}
+            <Text style={[styles.title, { color: text }]}>
+              {currentDevotional.title}
+            </Text>
+
+            {/* Daily Theme */}
+            {currentDevotional.dailyTheme && (
+              <Text style={[styles.theme, { color: secondary }]}>
+                {currentDevotional.dailyTheme}
+              </Text>
+            )}
+
+            {/* Anchor Verse */}
+            {verseData.text && (
+              <View style={styles.verseContainer}>
+                <Text style={[styles.verseText, { color: text }]}>
+                  "{verseData.text}"
+                </Text>
+                {verseData.reference && (
+                  <Text style={[styles.verseReference, { color: primary }]}>
+                    — {verseData.reference}
+                  </Text>
+                )}
+              </View>
+            )}
+
+            {/* Devotional Content */}
+            <Text style={[styles.devotionalContent, { color: text }]}>
+              {currentDevotional.devotionalText}
+            </Text>
+
+            {/* Video */}
+            {renderVideo()}
+
+            {/* Reading Time */}
+            {currentDevotional.estimatedReadingTime && (
+              <View style={styles.readingTimeContainer}>
+                <AntDesign name="clockcircleo" size={14} color={secondary} />
+                <Text style={[styles.readingTime, { color: secondary }]}>
+                  {currentDevotional.estimatedReadingTime} min read
+                </Text>
+              </View>
+            )}
+
+            {/* Interactions Bar */}
+            <View style={styles.interactionsBar}>
+              <View style={styles.interactionsLeft}>
+                {/* Like Button */}
+                <TouchableOpacity
+                  style={styles.interactionButton}
+                  onPress={handleLike}
+                  disabled={interactionsLoading}
+                >
+                  <MaterialIcons
+                    name={liked ? "favorite" : "favorite-border"}
+                    size={22}
+                    color={liked ? "#FF6B6B" : secondary}
+                  />
+                  {interactionsLoading ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={secondary}
+                      style={{ marginLeft: 6 }}
+                    />
+                  ) : (
+                    <Text style={[styles.interactionCount, { color: text }]}>
+                      {likesCount}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                {/* Comments Button */}
+                <TouchableOpacity
+                  style={styles.interactionButton}
+                  onPress={handleCommentsPress}
+                  disabled={interactionsLoading}
+                >
+                  <MaterialIcons
+                    name="chat-bubble-outline"
+                    size={22}
+                    color={secondary}
+                  />
+                  {interactionsLoading ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={secondary}
+                      style={{ marginLeft: 6 }}
+                    />
+                  ) : (
+                    <Text style={[styles.interactionCount, { color: text }]}>
+                      {commentsCount}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              {/* Share Button */}
+              <TouchableOpacity
+                style={styles.interactionButton}
+                onPress={handleShare}
+              >
+                <MaterialIcons name="share" size={22} color={primary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Action Card */}
+          <View style={[styles.actionCard, { backgroundColor: surface }]}>
+            <Text style={[styles.actionTitle, { color: text }]}>
+              Continue Your Journey
+            </Text>
+            <TouchableOpacity
+              style={[styles.actionButton, { backgroundColor: primary }]}
+              onPress={() => router.push("/personalizedDevotion")}
+            >
+              <Text style={styles.actionButtonText}>
+                Get Personal Devotional
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.secondaryActionButton, { borderColor: primary }]}
+              onPress={() => router.push("/chat")}
+            >
+              <Text style={[styles.secondaryActionText, { color: primary }]}>
+                Chat with AI
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </ThemedView>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 16,
+  },
+  loadingText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    gap: 16,
+  },
+  errorText: {
+    fontSize: 18,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  errorSubtext: {
+    fontSize: 14,
+    textAlign: "center",
+    opacity: 0.8,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: Platform.OS === "ios" ? 60 : 40,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 16,
+  },
+  backButton: {
+    padding: 8,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    flex: 1,
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  dateContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  dateText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+  specialDayBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  specialDayText: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  contentCard: {
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "700",
+    marginBottom: 8,
+    lineHeight: 32,
+  },
+  theme: {
+    fontSize: 16,
+    fontWeight: "500",
+    marginBottom: 16,
+    opacity: 0.8,
+  },
+  verseContainer: {
+    marginBottom: 20,
+    paddingLeft: 16,
+    borderLeftWidth: 3,
+    borderLeftColor: "#ddd",
+  },
+  verseText: {
+    fontSize: 18,
+    fontWeight: "400",
+    fontStyle: "italic",
+    lineHeight: 26,
+    marginBottom: 8,
+  },
+  verseReference: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  devotionalContent: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: "400",
+    marginBottom: 20,
+  },
+  videoContainer: {
+    marginBottom: 20,
+  },
+  webView: {
+    height: 200,
+    borderRadius: 12,
+  },
+  readingTimeContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    justifyContent: "center",
+  },
+  readingTime: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  actionCard: {
+    borderRadius: 18,
+    padding: 20,
+    marginBottom: 32,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  actionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 16,
+    textAlign: "center",
+  },
+  actionButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  actionButtonText: {
+    color: "white",
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  secondaryActionButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+  },
+  secondaryActionText: {
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  interactionsBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingTop: 16,
+    marginTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E5E5",
+  },
+  interactionsLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 24,
+  },
+  interactionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+  interactionCount: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+});

@@ -24,6 +24,7 @@ import {
 } from "@/hooks/usePersonalizedDevotion";
 import { useFontSize } from "@/hooks/useUserPreferences";
 import { useTheme } from "@/contexts/ThemeContext";
+import { Stack } from "expo-router";
 
 interface PersonalizedDevotionalScreenProps {
   navigation: any;
@@ -149,12 +150,19 @@ const PersonalizedDevotionalScreen: React.FC<
   const styles = getStyles(colors);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { fontSize: fontSizeValue + 2 }]}>
-          Personal Devotion
-        </Text>
-        {/* <View style={styles.headerButtons}>
+    <>
+      <Stack.Screen
+        options={{
+          title: "Personalized Devotion",
+          headerShown: true,
+        }}
+      />
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          {/* <Text style={[styles.headerTitle, { fontSize: fontSizeValue + 2 }]}>
+            Personal Devotion
+          </Text> */}
+          {/* <View style={styles.headerButtons}>
           <TouchableOpacity
             style={styles.headerButton}
             onPress={handleRefresh}
@@ -182,205 +190,222 @@ const PersonalizedDevotionalScreen: React.FC<
             </TouchableOpacity>
           )}
         </View> */}
-      </View>
-
-      {error && (
-        <View style={styles.errorContainer}>
-          <Text style={[styles.errorText, { fontSize: fontSizeValue - 1 }]}>
-            {error}
-          </Text>
-          <TouchableOpacity onPress={clearError}>
-            <Ionicons name="close" size={20} color={colors.primary} />
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <ScrollView
-        style={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-        }
-      >
-        {/* Daily Devotion Info */}
-        <View style={styles.infoSection}>
-          <Text style={[styles.infoTitle, { fontSize: fontSizeValue + 1 }]}>
-            Your Daily Devotion
-          </Text>
-          <Text style={[styles.infoText, { fontSize: fontSizeValue - 1 }]}>
-            Receive a personalized devotional each day, tailored to your
-            spiritual preferences and current journey.
-          </Text>
         </View>
 
-        {/* Devotional Content */}
-        {currentDevotional && (
-          <View style={styles.devotionalContainer}>
-            {/* Title */}
-            <Text style={[styles.title, { fontSize: fontSizeValue + 4 }]}>
-              {currentDevotional.title}
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={[styles.errorText, { fontSize: fontSizeValue - 1 }]}>
+              {error}
             </Text>
+            <TouchableOpacity onPress={clearError}>
+              <Ionicons name="close" size={20} color={colors.primary} />
+            </TouchableOpacity>
+          </View>
+        )}
 
-            {/* Anchor Verse */}
-            {currentDevotional.anchor_verse && (
-              <View style={styles.anchorVerseContainer}>
-                <Text
-                  style={[styles.anchorVerse, { fontSize: fontSizeValue + 1 }]}
-                >
-                  {currentDevotional.anchor_verse}
-                </Text>
-              </View>
-            )}
+        <ScrollView
+          style={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+        >
+          {/* Daily Devotion Info */}
+          <View style={styles.infoSection}>
+            <Text style={[styles.infoTitle, { fontSize: fontSizeValue + 1 }]}>
+              Your Daily Devotion
+            </Text>
+            <Text style={[styles.infoText, { fontSize: fontSizeValue - 1 }]}>
+              Receive a personalized devotional each day, tailored to your
+              spiritual preferences and current journey.
+            </Text>
+          </View>
 
-            {/* Daily Theme */}
-            {currentDevotional.daily_theme && (
-              <View style={styles.themeContainer}>
-                <Text style={[styles.dailyTheme, { fontSize: fontSizeValue }]}>
-                  {currentDevotional.daily_theme}
-                </Text>
-              </View>
-            )}
+          {/* Devotional Content */}
+          {currentDevotional && (
+            <View style={styles.devotionalContainer}>
+              {/* Title */}
+              <Text style={[styles.title, { fontSize: fontSizeValue + 4 }]}>
+                {currentDevotional.title}
+              </Text>
 
-            {/* Video Section */}
-            {currentDevotional.video && (
-              <View style={styles.videoContainer}>
-                <Text
-                  style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
-                >
-                  Recommended Video
-                </Text>
-
-                {!isVideoPlaying ? (
-                  // Video Thumbnail - Tap to play
-                  <TouchableOpacity
+              {/* Anchor Verse */}
+              {currentDevotional.anchor_verse && (
+                <View style={styles.anchorVerseContainer}>
+                  <Text
                     style={[
-                      styles.videoThumbnailContainer,
-                      isDesktop && styles.videoThumbnailContainerDesktop,
+                      styles.anchorVerse,
+                      { fontSize: fontSizeValue + 1 },
                     ]}
-                    onPress={() => {
-                      // For all platforms, show embedded player
-                      setIsVideoPlaying(true);
-                    }}
                   >
-                    {currentDevotional.video.thumbnail && (
-                      <Image
-                        source={{ uri: currentDevotional.video.thumbnail }}
-                        style={[
-                          styles.videoThumbnail,
-                          isDesktop && styles.videoThumbnailDesktop,
-                        ]}
-                        resizeMode="cover"
-                      />
-                    )}
-                    <View style={styles.playButtonOverlay}>
-                      <Ionicons name="play" size={40} color="white" />
-                    </View>
-                    <View style={styles.videoInfo}>
-                      <Text
-                        style={[styles.videoTitle, { fontSize: fontSizeValue }]}
-                      >
-                        {currentDevotional.video.title}
-                      </Text>
-                      {currentDevotional.video.channelTitle && (
-                        <View style={styles.videoCitation}>
-                          {currentDevotional.video.channelThumbnail && (
-                            <Image
-                              source={{
-                                uri: currentDevotional.video.channelThumbnail,
-                              }}
-                              style={styles.channelThumbnail}
-                              resizeMode="cover"
-                            />
-                          )}
-                          <Text
-                            style={[
-                              styles.videoChannel,
-                              { fontSize: fontSizeValue - 2 },
-                            ]}
-                          >
-                            {currentDevotional.video.channelTitle}
-                          </Text>
-                        </View>
+                    {currentDevotional.anchor_verse}
+                  </Text>
+                </View>
+              )}
+
+              {/* Daily Theme */}
+              {currentDevotional.daily_theme && (
+                <View style={styles.themeContainer}>
+                  <Text
+                    style={[styles.dailyTheme, { fontSize: fontSizeValue }]}
+                  >
+                    {currentDevotional.daily_theme}
+                  </Text>
+                </View>
+              )}
+
+              {/* Video Section */}
+              {currentDevotional.video && (
+                <View style={styles.videoContainer}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: fontSizeValue + 1 },
+                    ]}
+                  >
+                    Recommended Video
+                  </Text>
+
+                  {!isVideoPlaying ? (
+                    // Video Thumbnail - Tap to play
+                    <TouchableOpacity
+                      style={[
+                        styles.videoThumbnailContainer,
+                        isDesktop && styles.videoThumbnailContainerDesktop,
+                      ]}
+                      onPress={() => {
+                        // For all platforms, show embedded player
+                        setIsVideoPlaying(true);
+                      }}
+                    >
+                      {currentDevotional.video.thumbnail && (
+                        <Image
+                          source={{ uri: currentDevotional.video.thumbnail }}
+                          style={[
+                            styles.videoThumbnail,
+                            isDesktop && styles.videoThumbnailDesktop,
+                          ]}
+                          resizeMode="cover"
+                        />
                       )}
-                    </View>
-                  </TouchableOpacity>
-                ) : (
-                  // Embedded Video Player
-                  <View
-                    style={[
-                      styles.videoPlayerContainer,
-                      isDesktop && styles.videoPlayerContainerDesktop,
-                    ]}
-                  >
-                    <View style={styles.videoPlayerHeader}>
-                      <Text
-                        style={[
-                          styles.videoPlayerTitle,
-                          { fontSize: fontSizeValue },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {currentDevotional.video.title}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.closeButton}
-                        onPress={() => setIsVideoPlaying(false)}
-                      >
-                        <Ionicons name="close" size={24} color={colors.text} />
-                      </TouchableOpacity>
-                    </View>
-                    {Platform.OS === "web" ? (
-                      // For web platform, use iframe for embedded playback
-                      <iframe
-                        src={getYouTubeEmbedUrl(currentDevotional.video.url)}
-                        style={{
-                          width: "100%",
-                          height: isDesktop ? 400 : 250,
-                          border: "none",
-                          borderRadius: 8,
-                        }}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                        title={currentDevotional.video.title}
-                      />
-                    ) : (
-                      // For mobile platforms, use WebView
-                      <WebView
-                        source={{
-                          uri: getYouTubeEmbedUrl(currentDevotional.video.url),
-                        }}
-                        style={[
-                          styles.webView,
-                          isDesktop && styles.webViewDesktop,
-                        ]}
-                        allowsFullscreenVideo={true}
-                        javaScriptEnabled={true}
-                        domStorageEnabled={true}
-                        startInLoadingState={true}
-                        renderLoading={() => (
-                          <View style={styles.videoLoading}>
-                            <ActivityIndicator
-                              size="large"
-                              color={colors.primary}
-                            />
+                      <View style={styles.playButtonOverlay}>
+                        <Ionicons name="play" size={40} color="white" />
+                      </View>
+                      <View style={styles.videoInfo}>
+                        <Text
+                          style={[
+                            styles.videoTitle,
+                            { fontSize: fontSizeValue },
+                          ]}
+                        >
+                          {currentDevotional.video.title}
+                        </Text>
+                        {currentDevotional.video.channelTitle && (
+                          <View style={styles.videoCitation}>
+                            {currentDevotional.video.channelThumbnail && (
+                              <Image
+                                source={{
+                                  uri: currentDevotional.video.channelThumbnail,
+                                }}
+                                style={styles.channelThumbnail}
+                                resizeMode="cover"
+                              />
+                            )}
                             <Text
                               style={[
-                                styles.loadingText,
-                                { fontSize: fontSizeValue },
+                                styles.videoChannel,
+                                { fontSize: fontSizeValue - 2 },
                               ]}
                             >
-                              Loading video...
+                              {currentDevotional.video.channelTitle}
                             </Text>
                           </View>
                         )}
-                      />
-                    )}
-                  </View>
-                )}
-              </View>
-            )}
+                      </View>
+                    </TouchableOpacity>
+                  ) : (
+                    // Embedded Video Player
+                    <View
+                      style={[
+                        styles.videoPlayerContainer,
+                        isDesktop && styles.videoPlayerContainerDesktop,
+                      ]}
+                    >
+                      <View style={styles.videoPlayerHeader}>
+                        <Text
+                          style={[
+                            styles.videoPlayerTitle,
+                            { fontSize: fontSizeValue },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {currentDevotional.video.title}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.closeButton}
+                          onPress={() => setIsVideoPlaying(false)}
+                        >
+                          <Ionicons
+                            name="close"
+                            size={24}
+                            color={colors.text}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                      {Platform.OS === "web" ? (
+                        // For web platform, use iframe for embedded playback
+                        <iframe
+                          src={getYouTubeEmbedUrl(currentDevotional.video.url)}
+                          style={{
+                            width: "100%",
+                            height: isDesktop ? 400 : 250,
+                            border: "none",
+                            borderRadius: 8,
+                          }}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          title={currentDevotional.video.title}
+                        />
+                      ) : (
+                        // For mobile platforms, use WebView
+                        <WebView
+                          source={{
+                            uri: getYouTubeEmbedUrl(
+                              currentDevotional.video.url
+                            ),
+                          }}
+                          style={[
+                            styles.webView,
+                            isDesktop && styles.webViewDesktop,
+                          ]}
+                          allowsFullscreenVideo={true}
+                          javaScriptEnabled={true}
+                          domStorageEnabled={true}
+                          startInLoadingState={true}
+                          renderLoading={() => (
+                            <View style={styles.videoLoading}>
+                              <ActivityIndicator
+                                size="large"
+                                color={colors.primary}
+                              />
+                              <Text
+                                style={[
+                                  styles.loadingText,
+                                  { fontSize: fontSizeValue },
+                                ]}
+                              >
+                                Loading video...
+                              </Text>
+                            </View>
+                          )}
+                        />
+                      )}
+                    </View>
+                  )}
+                </View>
+              )}
 
-            {/* Scripture References */}
-            {/* {currentDevotional.scripture_references && (
+              {/* Scripture References */}
+              {/* {currentDevotional.scripture_references && (
               <View style={styles.scriptureContainer}>
                 <Text
                   style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
@@ -398,160 +423,176 @@ const PersonalizedDevotionalScreen: React.FC<
               </View>
             )} */}
 
-            {/* Opening Prayer */}
-            {currentDevotional.opening_prayer && (
+              {/* Opening Prayer */}
+              {currentDevotional.opening_prayer && (
+                <View style={styles.section}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: fontSizeValue + 1 },
+                    ]}
+                  >
+                    Opening Prayer
+                  </Text>
+                  <Text
+                    style={[styles.sectionText, { fontSize: fontSizeValue }]}
+                  >
+                    {currentDevotional.opening_prayer}
+                  </Text>
+                </View>
+              )}
+
+              {/* Devotional Text */}
               <View style={styles.section}>
                 <Text
                   style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
                 >
-                  Opening Prayer
+                  Devotional
                 </Text>
-                <Text style={[styles.sectionText, { fontSize: fontSizeValue }]}>
-                  {currentDevotional.opening_prayer}
+                <Text
+                  style={[styles.devotionalText, { fontSize: fontSizeValue }]}
+                >
+                  {currentDevotional.devotional_text}
                 </Text>
               </View>
-            )}
 
-            {/* Devotional Text */}
-            <View style={styles.section}>
+              {/* Reflection Questions */}
+              {currentDevotional.reflection_questions &&
+                currentDevotional.reflection_questions.length > 0 && (
+                  <View style={styles.section}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { fontSize: fontSizeValue + 1 },
+                      ]}
+                    >
+                      Reflection Questions
+                    </Text>
+                    {currentDevotional.reflection_questions.map(
+                      (question, index) => (
+                        <Text
+                          key={index}
+                          style={[styles.listItem, { fontSize: fontSizeValue }]}
+                        >
+                          {index + 1}. {question}
+                        </Text>
+                      )
+                    )}
+                  </View>
+                )}
+
+              {/* Action Step */}
+              {currentDevotional.action_step && (
+                <View style={styles.actionStepContainer}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: fontSizeValue + 1 },
+                    ]}
+                  >
+                    Today's Action Step
+                  </Text>
+                  <Text
+                    style={[styles.actionStepText, { fontSize: fontSizeValue }]}
+                  >
+                    {currentDevotional.action_step}
+                  </Text>
+                </View>
+              )}
+
+              {/* Prayer Points */}
+              {currentDevotional.prayer_points &&
+                currentDevotional.prayer_points.length > 0 && (
+                  <View style={styles.section}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { fontSize: fontSizeValue + 1 },
+                      ]}
+                    >
+                      Prayer Points
+                    </Text>
+                    {currentDevotional.prayer_points.map((point, index) => (
+                      <Text
+                        key={index}
+                        style={[styles.listItem, { fontSize: fontSizeValue }]}
+                      >
+                        • {point}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+
+              {/* Closing Prayer */}
+              {currentDevotional.closing_prayer && (
+                <View style={styles.section}>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { fontSize: fontSizeValue + 1 },
+                    ]}
+                  >
+                    Closing Prayer
+                  </Text>
+                  <Text
+                    style={[styles.sectionText, { fontSize: fontSizeValue }]}
+                  >
+                    {currentDevotional.closing_prayer}
+                  </Text>
+                </View>
+              )}
+
+              {/* Next Suggested Reading */}
+              {currentDevotional.next_suggested_reading &&
+                currentDevotional.next_suggested_reading.length > 0 && (
+                  <View style={styles.section}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { fontSize: fontSizeValue + 1 },
+                      ]}
+                    >
+                      Suggested Reading
+                    </Text>
+                    {currentDevotional.next_suggested_reading.map(
+                      (reading, index) => (
+                        <Text
+                          key={index}
+                          style={[styles.listItem, { fontSize: fontSizeValue }]}
+                        >
+                          • {reading}
+                        </Text>
+                      )
+                    )}
+                  </View>
+                )}
+
+              {/* End of devotional content */}
+            </View>
+          )}
+
+          {/* Empty State */}
+          {!currentDevotional && !isLoading && (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="book-outline"
+                size={64}
+                color={colors.tabIconDefault}
+              />
               <Text
-                style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
+                style={[styles.emptyTitle, { fontSize: fontSizeValue + 2 }]}
               >
-                Devotional
+                Your Daily Devotional
               </Text>
-              <Text
-                style={[styles.devotionalText, { fontSize: fontSizeValue }]}
-              >
-                {currentDevotional.devotional_text}
+              <Text style={[styles.emptyText, { fontSize: fontSizeValue }]}>
+                Your personalized daily devotional will appear here. Pull down
+                to refresh if you don't see today's devotion.
               </Text>
             </View>
-
-            {/* Reflection Questions */}
-            {currentDevotional.reflection_questions &&
-              currentDevotional.reflection_questions.length > 0 && (
-                <View style={styles.section}>
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { fontSize: fontSizeValue + 1 },
-                    ]}
-                  >
-                    Reflection Questions
-                  </Text>
-                  {currentDevotional.reflection_questions.map(
-                    (question, index) => (
-                      <Text
-                        key={index}
-                        style={[styles.listItem, { fontSize: fontSizeValue }]}
-                      >
-                        {index + 1}. {question}
-                      </Text>
-                    )
-                  )}
-                </View>
-              )}
-
-            {/* Action Step */}
-            {currentDevotional.action_step && (
-              <View style={styles.actionStepContainer}>
-                <Text
-                  style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
-                >
-                  Today's Action Step
-                </Text>
-                <Text
-                  style={[styles.actionStepText, { fontSize: fontSizeValue }]}
-                >
-                  {currentDevotional.action_step}
-                </Text>
-              </View>
-            )}
-
-            {/* Prayer Points */}
-            {currentDevotional.prayer_points &&
-              currentDevotional.prayer_points.length > 0 && (
-                <View style={styles.section}>
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { fontSize: fontSizeValue + 1 },
-                    ]}
-                  >
-                    Prayer Points
-                  </Text>
-                  {currentDevotional.prayer_points.map((point, index) => (
-                    <Text
-                      key={index}
-                      style={[styles.listItem, { fontSize: fontSizeValue }]}
-                    >
-                      • {point}
-                    </Text>
-                  ))}
-                </View>
-              )}
-
-            {/* Closing Prayer */}
-            {currentDevotional.closing_prayer && (
-              <View style={styles.section}>
-                <Text
-                  style={[styles.sectionTitle, { fontSize: fontSizeValue + 1 }]}
-                >
-                  Closing Prayer
-                </Text>
-                <Text style={[styles.sectionText, { fontSize: fontSizeValue }]}>
-                  {currentDevotional.closing_prayer}
-                </Text>
-              </View>
-            )}
-
-            {/* Next Suggested Reading */}
-            {currentDevotional.next_suggested_reading &&
-              currentDevotional.next_suggested_reading.length > 0 && (
-                <View style={styles.section}>
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { fontSize: fontSizeValue + 1 },
-                    ]}
-                  >
-                    Suggested Reading
-                  </Text>
-                  {currentDevotional.next_suggested_reading.map(
-                    (reading, index) => (
-                      <Text
-                        key={index}
-                        style={[styles.listItem, { fontSize: fontSizeValue }]}
-                      >
-                        • {reading}
-                      </Text>
-                    )
-                  )}
-                </View>
-              )}
-
-            {/* End of devotional content */}
-          </View>
-        )}
-
-        {/* Empty State */}
-        {!currentDevotional && !isLoading && (
-          <View style={styles.emptyState}>
-            <Ionicons
-              name="book-outline"
-              size={64}
-              color={colors.tabIconDefault}
-            />
-            <Text style={[styles.emptyTitle, { fontSize: fontSizeValue + 2 }]}>
-              Your Daily Devotional
-            </Text>
-            <Text style={[styles.emptyText, { fontSize: fontSizeValue }]}>
-              Your personalized daily devotional will appear here. Pull down to
-              refresh if you don't see today's devotion.
-            </Text>
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </>
   );
 };
 

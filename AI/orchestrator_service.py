@@ -51,6 +51,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from orchestratorAgent.orchestrator_agent import OrchestratorAgent, OrchestratorRequest
 from chatbotAgent.chatbot_agent import ChatbotAgent
 from devotionalCreatorAgent.devotional_creator_agent import DevotionalCreatorAgent
+from publicDevotionalAgent.public_devotional_agent import PublicDevotionalAgent
 from personalizedDevotionalAgent.personalized_devotional_agent import (
     PersonalizedDevotionalAgent,
 )
@@ -782,6 +783,110 @@ async def start_devotional_scheduler():
         logger.info(
             "✅ Daily devotional scheduler started successfully (runs at 6:00 AM UTC daily)"
         )
+
+    except Exception as e:
+        logger.error(f"Failed to start devotional scheduler: {e}")
+
+
+async def generate_daily_public_devotional():
+    """
+    Generate today's public devotional if it doesn't already exist
+    """
+    try:
+        today_date = datetime.now(timezone.utc).date().isoformat()
+        logger.info(f"🙏 Starting daily public devotional generation for {today_date}")
+
+        # Check if public devotional already exists for today
+        backend_url = BACKEND_URL or "http://localhost:3000"
+        check_url = f"{backend_url}/api/devotionals/public/exists/{today_date}"
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            check_response = await client.get(check_url)
+
+            if check_response.status_code == 200:
+                check_data = check_response.json()
+                if check_data.get("exists", False):
+                    logger.info(f"✅ Public devotional already exists for {today_date}")
+                    return
+
+        # Generate new public devotional
+        public_agent = PublicDevotionalAgent()
+        agent_request = AgentRequest(
+            request_id=f"public_devotional_{today_date}",
+            user_id="system",
+            query="Generate today's public devotional",
+            metadata={
+                "date": today_date,
+                "generated_by": "daily_scheduler",
+                "public": True,
+            },
+        )
+
+        logger.info("🤖 Generating public devotional content...")
+        response = await public_agent.process(agent_request)
+
+        if response and response.content:
+            # Save to backend
+            save_url = f"{backend_url}/api/devotionals/public"
+
+            # Prepare the data for the backend API
+            save_data = {"date": today_date, **response.content}
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                save_response = await client.post(save_url, json=save_data)
+
+                if save_response.status_code in [200, 201]:
+                    logger.info(
+                        f"✅ Public devotional generated and saved for {today_date}"
+                    )
+                else:
+                    logger.error(
+                        f"❌ Failed to save public devotional: {save_response.status_code}"
+                    )
+                    logger.error(f"Response: {save_response.text}")
+        else:
+            logger.error("❌ Failed to generate public devotional content")
+
+    except Exception as e:
+        logger.error(f"❌ Error in daily public devotional generation: {e}")
+        import traceback
+
+        logger.error(traceback.format_exc())
+
+
+async def start_devotional_scheduler():
+    """
+    Initialize and start the daily devotional scheduler
+    """
+    try:
+        # Schedule personalized devotional generation at 6:00 AM UTC
+        personal_trigger = CronTrigger(hour=6, minute=0, timezone=pytz.UTC)
+
+        scheduler.add_job(
+            daily_devotional_batch_job,
+            trigger=personal_trigger,
+            id="daily_devotional_generation",
+            replace_existing=True,
+            max_instances=1,
+            misfire_grace_time=300,
+        )
+
+        # Schedule public devotional generation at 5:00 AM UTC (1 hour before personalized)
+        public_trigger = CronTrigger(hour=5, minute=0, timezone=pytz.UTC)
+
+        scheduler.add_job(
+            generate_daily_public_devotional,
+            trigger=public_trigger,
+            id="public_devotional_generation",
+            replace_existing=True,
+            max_instances=1,
+            misfire_grace_time=300,
+        )
+
+        scheduler.start()
+        logger.info("✅ Daily devotional scheduler started successfully:")
+        logger.info("  - Public devotionals: 5:00 AM UTC daily")
+        logger.info("  - Personalized devotionals: 6:00 AM UTC daily")
 
     except Exception as e:
         logger.error(f"Failed to start devotional scheduler: {e}")
@@ -2878,6 +2983,31 @@ async def root():
         ],
         "timestamp": datetime.utcnow().isoformat(),
     }
+
+
+@app.post("/ai/admin/trigger-public-devotional")
+async def trigger_public_devotional_generation(
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Admin endpoint to manually trigger public devotional generation"""
+    try:
+        # TODO: Add admin role check here
+        user_id = user_info.get("id")
+        logger.info(f"Manual public devotional generation triggered by user {user_id}")
+
+        # Call the public devotional generation function
+        await generate_daily_public_devotional()
+
+        return {
+            "success": True,
+            "message": "Public devotional generation completed",
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+    except Exception as e:
+        logger.error(f"Error in manual public devotional trigger: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":

@@ -593,7 +593,6 @@ export default function PrayersScreen() {
         options={{
           headerShown: true,
           title: "Prayers",
-          headerBackTitle: "Home",
         }}
       />
 
