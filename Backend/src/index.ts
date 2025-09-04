@@ -8,6 +8,7 @@ import { connectToSQLDB, sequelize } from "./db/pg/connection";
 
 import authRouter from "./routes/authRoute";
 import userRouter from "./routes/userRoute";
+import userStatsRouter from "./routes/userStatsRoute";
 import devotionalRouter from "./routes/devotionalRoute";
 import personalizedDevotionalRouter from "./routes/personalizedDevotionalRoute";
 import publicDevotionalRouter from "./routes/publicDevotional";
@@ -56,6 +57,7 @@ connectToSQLDB().then(() => {
 app.use("/api/auth", authRouter);
 app.use("/api/test", testRouter);
 app.use("/api/users", userRouter);
+app.use("/api/stats", userStatsRouter);
 app.use("/api/devotional", devotionalRouter);
 app.use("/api/personalized-devotionals", personalizedDevotionalRouter);
 app.use("/api/devotionals/public", publicDevotionalRouter);

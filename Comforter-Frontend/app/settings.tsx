@@ -1,5 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useToast } from "@/contexts/ToastContext";
+import { updateProfile, updateEmail } from "firebase/auth";
 import {
   Feather,
   FontAwesome5,
@@ -7,24 +9,169 @@ import {
   MaterialIcons,
 } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import useDisplayName from "@/hooks/useDisplayName";
+import { useUserStats } from "@/hooks/useUserStats";
 import {
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 
 export default function SettingsScreen() {
   const { colors } = useTheme();
-  const { user, signOut } = useAuth();
+  const { user, signOut, firebaseUser, refreshUserProfile } = useAuth();
+  const { showToast } = useToast();
   const router = useRouter();
+  const { stats, loading: statsLoading } = useUserStats();
+
+  // Profile editing state
+  const [isEditModalVisible, setIsEditModalVisible] = useState(false);
+  const [editingName, setEditingName] = useState(user?.name || "");
+  const [editingEmail, setEditingEmail] = useState(user?.email || "");
+  const [isSaving, setIsSaving] = useState(false);
 
   // Display name (uses anonymous prefs if available)
   const displayName = useDisplayName();
   const isAnonymous = !!user?.anonUserId;
+
+  const openEditModal = () => {
+    if (isAnonymous) {
+      showToast({
+        type: "warning",
+        message: "Please sign in to edit your profile",
+      });
+      return;
+    }
+
+    setEditingName(user?.name || "");
+    setEditingEmail(user?.email || "");
+    setIsEditModalVisible(true);
+  };
+
+  const closeEditModal = () => {
+    setIsEditModalVisible(false);
+    setEditingName(user?.name || "");
+    setEditingEmail(user?.email || "");
+  };
+
+  const handleSaveProfile = async () => {
+    if (!user || !firebaseUser) {
+      showToast({
+        type: "error",
+        message: "Please sign in to update your profile",
+      });
+      return;
+    }
+
+    if (!editingName.trim()) {
+      showToast({
+        type: "warning",
+        message: "Name cannot be empty",
+      });
+      return;
+    }
+
+    if (!editingEmail.trim()) {
+      showToast({
+        type: "warning",
+        message: "Email cannot be empty",
+      });
+      return;
+    }
+
+    setIsSaving(true);
+
+    try {
+      // Update Firebase profile first
+      if (firebaseUser) {
+        // Update display name in Firebase
+        if (editingName !== firebaseUser.displayName) {
+          await updateProfile(firebaseUser, {
+            displayName: editingName,
+          });
+        }
+
+        // Update email in Firebase (may require re-authentication)
+        if (editingEmail !== firebaseUser.email) {
+          await updateEmail(firebaseUser, editingEmail);
+        }
+      }
+
+      // Update backend profile
+      const response = await fetch(
+        `${
+          process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000"
+        }/api/users/${user.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${await firebaseUser.getIdToken()}`,
+          },
+          body: JSON.stringify({
+            name: editingName,
+            email: editingEmail,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        if (errorData.error) {
+          throw new Error(errorData.error);
+        }
+        throw new Error("Failed to update profile");
+      }
+
+      // Refresh user profile data in AuthContext and localStorage
+      try {
+        console.log("Settings: Refreshing user profile after update...");
+        await refreshUserProfile();
+        console.log("Settings: Profile refresh completed successfully");
+      } catch (refreshError) {
+        console.warn(
+          "Failed to refresh user profile, but update was successful:",
+          refreshError
+        );
+        // Don't throw here - the update was successful, just refresh failed
+      }
+
+      showToast({
+        type: "success",
+        message: "Profile updated successfully!",
+      });
+
+      setIsEditModalVisible(false);
+    } catch (error: any) {
+      console.error("Error updating profile:", error);
+
+      let errorMessage = "Failed to update profile";
+      if (error?.code === "auth/requires-recent-login") {
+        errorMessage = "Please sign in again to change your email";
+      } else if (error?.code === "auth/email-already-in-use") {
+        errorMessage = "This email is already in use";
+      } else if (error?.code === "auth/invalid-email") {
+        errorMessage = "Please enter a valid email address";
+      } else if (error?.message === "Email is already in use") {
+        errorMessage = "This email is already registered to another account";
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+
+      showToast({
+        type: "error",
+        message: errorMessage,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <>
@@ -61,9 +208,14 @@ export default function SettingsScreen() {
           </View>
           <TouchableOpacity
             style={styles.editButton}
-            onPress={() => router.push("/profile")}
+            onPress={openEditModal}
+            disabled={isAnonymous}
           >
-            <Feather name="edit-2" size={18} color={colors.secondary} />
+            <Feather
+              name="edit-2"
+              size={18}
+              color={isAnonymous ? colors.border : colors.secondary}
+            />
           </TouchableOpacity>
         </View>
 
@@ -71,7 +223,7 @@ export default function SettingsScreen() {
         <View style={styles.statsRow}>
           <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
             <Text style={[styles.statNumber, { color: colors.primary }]}>
-              7
+              {statsLoading ? "-" : stats.streak_count}
             </Text>
             <Text style={[styles.statLabel, { color: colors.secondary }]}>
               Streak
@@ -79,18 +231,18 @@ export default function SettingsScreen() {
           </View>
           <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
             <Text style={[styles.statNumber, { color: colors.primary }]}>
-              12
+              {statsLoading ? "-" : stats.total_devotionals_completed}
             </Text>
             <Text style={[styles.statLabel, { color: colors.secondary }]}>
-              Devotional
+              Devotionals
             </Text>
           </View>
           <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
             <Text style={[styles.statNumber, { color: colors.primary }]}>
-              3
+              {statsLoading ? "-" : stats.days_active_30d}
             </Text>
             <Text style={[styles.statLabel, { color: colors.secondary }]}>
-              Prayers
+              Days Active
             </Text>
           </View>
         </View>
@@ -345,6 +497,109 @@ export default function SettingsScreen() {
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Profile Edit Modal */}
+      <Modal
+        visible={isEditModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={closeEditModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+          >
+            <View
+              style={[styles.modalHeader, { borderBottomColor: colors.border }]}
+            >
+              <Text style={[styles.modalTitle, { color: colors.text }]}>
+                Edit Profile
+              </Text>
+              <TouchableOpacity onPress={closeEditModal} disabled={isSaving}>
+                <Feather name="x" size={24} color={colors.secondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalBody}>
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>
+                Full Name
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    color: colors.text,
+                    borderColor: colors.border,
+                  },
+                ]}
+                value={editingName}
+                onChangeText={setEditingName}
+                placeholder="Enter your full name"
+                placeholderTextColor={colors.secondary}
+                editable={!isSaving}
+              />
+
+              <Text style={[styles.fieldLabel, { color: colors.text }]}>
+                Email Address
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    color: colors.text,
+                    borderColor: colors.border,
+                  },
+                ]}
+                value={editingEmail}
+                onChangeText={setEditingEmail}
+                placeholder="Enter your email address"
+                placeholderTextColor={colors.secondary}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                editable={!isSaving}
+              />
+            </View>
+
+            <View
+              style={[styles.modalFooter, { borderTopColor: colors.border }]}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.cancelButton,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+                onPress={closeEditModal}
+                disabled={isSaving}
+              >
+                <Text style={[styles.cancelButtonText, { color: colors.text }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.saveButton,
+                  { backgroundColor: colors.primary },
+                  isSaving && { opacity: 0.7 },
+                ]}
+                onPress={handleSaveProfile}
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <ActivityIndicator color="white" size="small" />
+                ) : (
+                  <Text style={styles.saveButtonText}>Save Changes</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -485,6 +740,91 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.85)", // Darker overlay for better visibility
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 20, // Slightly more rounded for better visual separation
+    padding: 0,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 8, // Increased shadow for better depth
+    },
+    shadowOpacity: 0.5, // Stronger shadow
+    shadowRadius: 16, // Larger shadow blur
+    elevation: 10, // Higher elevation on Android
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255, 255, 255, 0.1)", // Subtle border for definition
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    // borderBottomColor will be set dynamically in the component
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  modalBody: {
+    padding: 20,
+  },
+  fieldLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+    marginBottom: 8,
+    marginTop: 16,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginBottom: 8,
+  },
+  modalFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    padding: 20,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    // borderTopColor will be set dynamically in the component
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: "center",
+    borderWidth: 1,
+    // backgroundColor and borderColor will be set dynamically
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: "500",
+  },
+  saveButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  saveButtonText: {
+    color: "white",
     fontSize: 16,
     fontWeight: "600",
   },

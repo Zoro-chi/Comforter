@@ -3,6 +3,7 @@ import {
   getUserProfile,
   getUserProfileByFirebaseUid,
   updateUserProfile,
+  checkEmailExists,
 } from "../service/userService";
 import {
   getUserPreferences,
@@ -11,7 +12,12 @@ import {
 import { getPrayersByUserId } from "../service/prayerService";
 import { getStudyGroupsByUserId } from "../service/studyGroupService";
 import { validateRequest } from "../utils/validator";
-import { UserDTO, UserProfileSchema } from "../dto/user";
+import {
+  UserDTO,
+  UserProfileSchema,
+  UserProfileUpdateDTO,
+  UserProfileUpdateSchema,
+} from "../dto/user";
 import { RequestAuthourizer } from "../middleware/auth";
 
 const router = express.Router();
@@ -49,12 +55,18 @@ router.put(
   RequestAuthourizer,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const err = validateRequest<UserDTO>(req.body, UserProfileSchema);
+      const err = validateRequest<UserProfileUpdateDTO>(
+        req.body,
+        UserProfileUpdateSchema
+      );
       if (err) return res.status(400).json({ err });
 
       const response = await updateUserProfile(Number(req.params.id), req.body);
       return res.status(200).json({ response });
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message === "Email is already in use") {
+        return res.status(400).json({ error: error.message });
+      }
       next(error);
     }
   }

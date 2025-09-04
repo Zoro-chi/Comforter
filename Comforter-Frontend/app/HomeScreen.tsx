@@ -5,6 +5,7 @@ import {
   loadAnonymousUserId,
 } from "@/services/anonymousService";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
+import { useUserStats } from "@/hooks/useUserStats";
 import {
   AntDesign,
   FontAwesome5,
@@ -14,6 +15,8 @@ import { useRouter } from "expo-router";
 import React from "react";
 import useDisplayName from "@/hooks/useDisplayName";
 import {
+  ActivityIndicator,
+  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -31,6 +34,11 @@ export default function HomeScreen() {
     loading: devotionalLoading,
     error: devotionalError,
   } = useTodaysDevotional();
+  const {
+    recordDevotionalComplete,
+    markDevotionalComplete,
+    getDevotionalProgress,
+  } = useUserStats();
   const background = colors.background;
   const card = colors.surface;
   const text = colors.text;
@@ -40,6 +48,10 @@ export default function HomeScreen() {
 
   // Display name (uses anonymous prefs if available)
   const displayName = useDisplayName();
+
+  // Completion state
+  const [isCompleted, setIsCompleted] = React.useState(false);
+  const [completionLoading, setCompletionLoading] = React.useState(false);
 
   // Dynamic greeting based on device time
   const now = new Date();
@@ -70,6 +82,84 @@ export default function HomeScreen() {
   } else {
     greeting = `${word} Evening`;
   }
+
+  // Load devotional completion status
+  React.useEffect(() => {
+    const loadCompletionStatus = async () => {
+      if (!devotional?.id || !user) return;
+
+      try {
+        const devotionalIdNumber = Number(devotional.id);
+        if (isNaN(devotionalIdNumber)) {
+          console.error("Invalid devotional ID:", devotional.id);
+          setIsCompleted(false);
+          return;
+        }
+
+        const progress = await getDevotionalProgress(devotionalIdNumber);
+        setIsCompleted(progress.completed);
+      } catch (error) {
+        console.error("Error loading completion status:", error);
+        // If there's an error, assume not completed
+        setIsCompleted(false);
+      }
+    };
+
+    loadCompletionStatus();
+  }, [devotional?.id, user]);
+
+  // Handle mark devotional as complete
+  const handleMarkDevotionalComplete = async () => {
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in to track your progress", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign In", onPress: () => router.push("/auth") },
+      ]);
+      return;
+    }
+
+    if (!devotional?.id) {
+      Alert.alert("Error", "No devotional available.");
+      return;
+    }
+
+    const devotionalIdNumber = Number(devotional.id);
+    if (isNaN(devotionalIdNumber)) {
+      Alert.alert("Error", "Invalid devotional ID.");
+      return;
+    }
+
+    if (isCompleted) return; // Already completed
+
+    setCompletionLoading(true);
+    try {
+      const result = await markDevotionalComplete(devotionalIdNumber);
+
+      setIsCompleted(true);
+
+      if (result.newCompletion) {
+        Alert.alert(
+          "Devotional Complete! 🎉",
+          "Great job on completing today's devotional! Your streak and progress have been updated.",
+          [{ text: "Continue", style: "default" }]
+        );
+      } else {
+        Alert.alert(
+          "Already Completed",
+          "You've already completed this devotional. Great work!",
+          [{ text: "Continue", style: "default" }]
+        );
+      }
+    } catch (error) {
+      console.error("Error marking complete:", error);
+      Alert.alert(
+        "Error",
+        "Failed to mark devotional as complete. Please try again."
+      );
+    } finally {
+      setCompletionLoading(false);
+    }
+  };
 
   return (
     <ThemedView style={{ flex: 1, backgroundColor: background }}>
@@ -198,13 +288,35 @@ export default function HomeScreen() {
                   ? `${devotional.anchorVerse.substring(0, 100)}...`
                   : devotional.anchorVerse}
               </Text>
-              <TouchableOpacity
-                onPress={() => router.push("/publicDevotional")}
-              >
-                <Text style={[styles.readMore, { color: primary }]}>
-                  Read More
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.devotionalActions}>
+                <TouchableOpacity
+                  onPress={() => router.push("/publicDevotional")}
+                  style={styles.readMoreButton}
+                >
+                  <Text style={[styles.readMore, { color: primary }]}>
+                    Read More
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleMarkDevotionalComplete}
+                  disabled={completionLoading || isCompleted}
+                  style={[
+                    styles.completeButton,
+                    {
+                      backgroundColor: isCompleted ? "#4CAF50" : primary,
+                      opacity: completionLoading ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  {completionLoading ? (
+                    <ActivityIndicator size="small" color="white" />
+                  ) : (
+                    <Text style={styles.completeButtonText}>
+                      {isCompleted ? "Completed ✓" : "Mark Complete"}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </>
           )}
         </View>
@@ -343,6 +455,29 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     marginTop: 2,
+  },
+  devotionalActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 12,
+    gap: 12,
+  },
+  readMoreButton: {
+    flex: 1,
+  },
+  completeButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    minWidth: 100,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  completeButtonText: {
+    color: "white",
+    fontSize: 13,
+    fontWeight: "600",
   },
   devotionalLoading: {
     alignItems: "center",

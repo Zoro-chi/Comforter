@@ -61,6 +61,7 @@ interface AuthContextType {
     spiritualPreferences?: any;
     userPreferences?: any;
   }) => Promise<void>;
+  refreshUserProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -660,6 +661,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const refreshUserProfile = async (): Promise<void> => {
+    if (!firebaseUser || !user) {
+      console.log("AuthContext: Cannot refresh profile - no user found");
+      return;
+    }
+
+    try {
+      console.log("AuthContext: Refreshing user profile...");
+
+      // Fetch fresh user data from backend
+      const token = await firebaseUser.getIdToken();
+      const response = await fetch(
+        `${
+          process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000"
+        }/api/users/${user.id}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch updated user profile");
+      }
+
+      const responseData = await response.json();
+
+      // Update local user state
+      const refreshedUser: User = {
+        ...user,
+        name: responseData.response.data.name,
+        email: responseData.response.data.email,
+        preferences: responseData.response.data.preferences,
+        // Keep other existing properties
+      };
+
+      setUser(refreshedUser);
+
+      // Update localStorage
+      await AsyncStorage.setItem("user", JSON.stringify(refreshedUser));
+
+      console.log("AuthContext: User profile refreshed successfully");
+    } catch (error) {
+      console.error("AuthContext: Failed to refresh user profile:", error);
+      throw error;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -675,6 +725,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         updateAnonymousPreferences,
         ensureUserSynced,
         saveComprehensiveUserData,
+        refreshUserProfile,
       }}
     >
       {children}

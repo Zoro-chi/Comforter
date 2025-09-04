@@ -9,10 +9,13 @@ export default function useDisplayName(): string {
 
   // Initialize from user preferences if available
   const initial = (() => {
+    // Prioritize the main user.name field over preferences.userProfile.name
+    // This ensures profile updates are immediately reflected
+    if (user?.name) {
+      return user.name;
+    }
     const profile = (user?.preferences as any)?.userProfile || {};
-    return (
-      profile.name || profile.nickname || (user?.name as string) || "Friend"
-    );
+    return profile.name || profile.nickname || "Friend";
   })();
 
   const [displayName, setDisplayName] = useState<string>(initial);
@@ -41,11 +44,12 @@ export default function useDisplayName(): string {
             const parsed = JSON.parse(raw);
             const prefs =
               (parsed.preferences as any) || parsed.userProfile || {};
+            // Prioritize the main name field over nested preferences
             const savedName =
+              parsed.name ||
               prefs?.userProfile?.name ||
               prefs?.userProfile?.nickname ||
               prefs?.name ||
-              parsed.name ||
               parsed.userProfile?.name ||
               parsed.userProfile?.nickname;
             if (mounted && savedName) {
@@ -61,13 +65,17 @@ export default function useDisplayName(): string {
     })();
 
     // Update from user (sync with backend or auth changes)
-    const profile = (user?.preferences as any)?.userProfile || {};
-    const nameFromProfile =
-      profile.name || profile.nickname || (user?.name as string);
-    if (nameFromProfile) {
-      setDisplayName(nameFromProfile);
-    } else if (!user) {
-      setDisplayName("Friend");
+    // Prioritize the main user.name field over preferences.userProfile.name
+    if (user?.name) {
+      setDisplayName(user.name);
+    } else {
+      const profile = (user?.preferences as any)?.userProfile || {};
+      const nameFromProfile = profile.name || profile.nickname;
+      if (nameFromProfile) {
+        setDisplayName(nameFromProfile);
+      } else if (!user) {
+        setDisplayName("Friend");
+      }
     }
 
     // If this is an anonymous user, prefer locally stored anonymous preferences
@@ -112,11 +120,12 @@ export default function useDisplayName(): string {
             const parsed = JSON.parse(raw);
             const prefs =
               (parsed.preferences as any) || parsed.userProfile || {};
+            // Prioritize the main name field over nested preferences
             const savedName =
+              parsed.name ||
               prefs?.userProfile?.name ||
               prefs?.userProfile?.nickname ||
               prefs?.name ||
-              parsed.name ||
               parsed.userProfile?.name ||
               parsed.userProfile?.nickname;
             if (savedName) {
@@ -126,9 +135,13 @@ export default function useDisplayName(): string {
           }
 
           // Fallback to user object if available
+          // Prioritize the main user.name field
+          if (user?.name) {
+            setDisplayName(user.name);
+            return;
+          }
           const profile = (user?.preferences as any)?.userProfile || {};
-          const nameFromProfile =
-            profile.name || profile.nickname || (user?.name as string);
+          const nameFromProfile = profile.name || profile.nickname;
           if (nameFromProfile) {
             setDisplayName(nameFromProfile);
             return;

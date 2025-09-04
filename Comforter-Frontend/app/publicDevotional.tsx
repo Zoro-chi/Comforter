@@ -16,6 +16,7 @@ import { WebView } from "react-native-webview";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
+import { useUserStats } from "@/hooks/useUserStats";
 import {
   publicDevotionalService,
   TodaysDevotional,
@@ -33,6 +34,11 @@ export default function PublicDevotionalScreen() {
     loading,
     error,
   } = useTodaysDevotional();
+  const {
+    recordDevotionalComplete,
+    markDevotionalComplete,
+    getDevotionalProgress,
+  } = useUserStats();
 
   const [specificDevotional, setSpecificDevotional] =
     React.useState<TodaysDevotional | null>(null);
@@ -44,6 +50,8 @@ export default function PublicDevotionalScreen() {
   const [likesCount, setLikesCount] = React.useState(0);
   const [commentsCount, setCommentsCount] = React.useState(0);
   const [interactionsLoading, setInteractionsLoading] = React.useState(true);
+  const [isCompleted, setIsCompleted] = React.useState(false);
+  const [completionLoading, setCompletionLoading] = React.useState(false);
 
   // If a specific date is requested, fetch that devotional
   React.useEffect(() => {
@@ -93,6 +101,31 @@ export default function PublicDevotionalScreen() {
     };
 
     loadInteractions();
+  }, [currentDevotional?.id, user]);
+
+  // Load devotional completion status
+  React.useEffect(() => {
+    const loadCompletionStatus = async () => {
+      if (!currentDevotional?.id || !user) return;
+
+      try {
+        const devotionalIdNumber = Number(currentDevotional.id);
+        if (isNaN(devotionalIdNumber)) {
+          console.error("Invalid devotional ID:", currentDevotional.id);
+          setIsCompleted(false);
+          return;
+        }
+
+        const progress = await getDevotionalProgress(devotionalIdNumber);
+        setIsCompleted(progress.completed);
+      } catch (error) {
+        console.error("Error loading completion status:", error);
+        // If there's an error, assume not completed
+        setIsCompleted(false);
+      }
+    };
+
+    loadCompletionStatus();
   }, [currentDevotional?.id, user]);
 
   // Handle like button press
@@ -182,6 +215,59 @@ export default function PublicDevotionalScreen() {
       });
     } catch (error) {
       console.error("Error sharing:", error);
+    }
+  };
+
+  // Handle mark as complete
+  const handleMarkComplete = async () => {
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in to track your progress", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign In", onPress: () => router.push("/auth") },
+      ]);
+      return;
+    }
+
+    if (!currentDevotional?.id) {
+      Alert.alert("Error", "No devotional selected.");
+      return;
+    }
+
+    const devotionalIdNumber = Number(currentDevotional.id);
+    if (isNaN(devotionalIdNumber)) {
+      Alert.alert("Error", "Invalid devotional ID.");
+      return;
+    }
+
+    if (isCompleted) return; // Already completed
+
+    setCompletionLoading(true);
+    try {
+      const result = await markDevotionalComplete(devotionalIdNumber);
+
+      setIsCompleted(true);
+
+      if (result.newCompletion) {
+        Alert.alert(
+          "Devotional Complete! 🎉",
+          "Great job on completing today's devotional! Your streak and progress have been updated.",
+          [{ text: "Continue", style: "default" }]
+        );
+      } else {
+        Alert.alert(
+          "Already Completed",
+          "You've already completed this devotional. Great work!",
+          [{ text: "Continue", style: "default" }]
+        );
+      }
+    } catch (error) {
+      console.error("Error marking complete:", error);
+      Alert.alert(
+        "Error",
+        "Failed to mark devotional as complete. Please try again."
+      );
+    } finally {
+      setCompletionLoading(false);
     }
   };
 
@@ -451,6 +537,40 @@ export default function PublicDevotionalScreen() {
             <Text style={[styles.actionTitle, { color: text }]}>
               Continue Your Journey
             </Text>
+
+            {/* Mark as Complete Button */}
+            <TouchableOpacity
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: isCompleted ? "#4CAF50" : primary,
+                  opacity: completionLoading ? 0.7 : 1,
+                },
+              ]}
+              onPress={handleMarkComplete}
+              disabled={completionLoading || isCompleted}
+            >
+              {completionLoading ? (
+                <View style={styles.buttonContent}>
+                  <ActivityIndicator size="small" color="white" />
+                  <Text style={[styles.actionButtonText, { marginLeft: 8 }]}>
+                    Marking Complete...
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.buttonContent}>
+                  <MaterialIcons
+                    name={isCompleted ? "check-circle" : "check"}
+                    size={20}
+                    color="white"
+                  />
+                  <Text style={[styles.actionButtonText, { marginLeft: 8 }]}>
+                    {isCompleted ? "Completed! ✓" : "Mark as Complete"}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[styles.actionButton, { backgroundColor: primary }]}
               onPress={() => router.push("/personalizedDevotion")}
@@ -634,6 +754,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     textAlign: "center",
+  },
+  buttonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
   secondaryActionButton: {
     paddingVertical: 14,
