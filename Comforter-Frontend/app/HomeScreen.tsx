@@ -12,6 +12,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import React from "react";
 import useDisplayName from "@/hooks/useDisplayName";
 import {
@@ -71,21 +72,22 @@ export default function HomeScreen() {
   };
 
   const getDevotionalCardWidth = () => {
+    const height = getDevotionalCardHeight();
+    // Video aspect ratio is 640x360 (16:9), so width = height * (16/9)
+    const videoAspectWidth = height * (16 / 9);
     const maxWidth = 580; // Maximum width for large screens (reduced by 20px)
 
     if (isLargeScreen) {
-      // Center with max width on large screens
-      return Math.min(screenWidth * 0.7, maxWidth);
+      // Use video aspect ratio but cap at maxWidth, and ensure it fits screen
+      return Math.min(videoAspectWidth, maxWidth, screenWidth * 0.9);
     } else if (isTablet) {
-      // Take most of the width on tablets
-      return screenWidth * 0.85;
+      // Use video aspect ratio but ensure it fits screen
+      return Math.min(videoAspectWidth, screenWidth * 0.85);
     } else {
-      // Full width minus margins on mobile
-      return screenWidth - 32; // Account for 16px margins on each side
+      // Use video aspect ratio but ensure it fits mobile screen
+      return Math.min(videoAspectWidth, screenWidth - 32);
     }
-  };
-
-  // Display name (uses anonymous prefs if available)
+  }; // Display name (uses anonymous prefs if available)
   const displayName = useDisplayName();
 
   // Completion state
@@ -146,6 +148,27 @@ export default function HomeScreen() {
 
     loadCompletionStatus();
   }, [devotional?.id, user]);
+
+  // Refresh completion status when screen comes into focus
+  useFocusEffect(
+    React.useCallback(() => {
+      const refreshCompletionStatus = async () => {
+        if (!devotional?.id || !user) return;
+
+        try {
+          const devotionalIdNumber = Number(devotional.id);
+          if (isNaN(devotionalIdNumber)) return;
+
+          const progress = await getDevotionalProgress(devotionalIdNumber);
+          setIsCompleted(progress.completed);
+        } catch (error) {
+          console.error("Error refreshing completion status:", error);
+        }
+      };
+
+      refreshCompletionStatus();
+    }, [devotional?.id, user, getDevotionalProgress])
+  );
 
   // Handle mark devotional as complete
   const handleMarkDevotionalComplete = async () => {
@@ -351,6 +374,11 @@ export default function HomeScreen() {
                   >
                     {devotional?.specialDay || "Today's Devotional"}
                   </Text>
+                  {isCompleted && (
+                    <View style={styles.completionIndicator}>
+                      <Text style={styles.completionText}>Completed ✅</Text>
+                    </View>
+                  )}
                   <AntDesign name="book" size={22} color={secondary} />
                 </View>
 
@@ -567,6 +595,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 6, // Reduced from 8
     gap: 8,
+  },
+  completionIndicator: {
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  completionText: {
+    fontSize: 15,
+    color: "#4CAF50",
+    fontWeight: "700",
   },
   devotionalTitle: {
     fontSize: 20, // Increased from 15
