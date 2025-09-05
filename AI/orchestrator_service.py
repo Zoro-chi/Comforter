@@ -97,6 +97,9 @@ async def startup_event():
     # Initialize the daily devotional scheduler
     await start_devotional_scheduler()
 
+    # Check for missed devotionals and generate them
+    await check_and_generate_missed_devotionals()
+
     logger.info("Orchestrator Service startup complete")
 
 
@@ -788,6 +791,182 @@ async def start_devotional_scheduler():
         logger.error(f"Failed to start devotional scheduler: {e}")
 
 
+async def select_random_video():
+    """
+    Select a random video from the backend video service that hasn't been used in 6 months
+    """
+    try:
+        backend_url = BACKEND_URL or "http://localhost:3000"
+        video_url = f"{backend_url}/api/videos/select"
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(video_url, json={"monthsThreshold": 6})
+
+            if response.status_code == 200:
+                video_data = response.json()
+                if video_data.get("success") and video_data.get("data"):
+                    return video_data["data"]["s3Key"]
+                else:
+                    logger.warning("🎥 No available videos found for devotional")
+                    return None
+            else:
+                logger.error(
+                    f"❌ Failed to select video: {response.status_code} - {response.text}"
+                )
+                return None
+
+    except Exception as e:
+        logger.error(f"❌ Error selecting video: {e}")
+        return None
+
+
+async def check_and_generate_missed_devotionals():
+    """
+    Check for missed public devotionals from the last 7 days and generate them.
+    This runs at startup to handle cases where the container was offline.
+    """
+    try:
+        logger.info("🔍 Checking for missed public devotionals from the last 7 days...")
+
+        backend_url = BACKEND_URL or "http://localhost:3000"
+        today = datetime.now(timezone.utc).date()
+
+        # Check the last 7 days for missing devotionals
+        for days_back in range(7):
+            check_date = today - timedelta(days=days_back)
+            date_str = check_date.isoformat()
+
+            try:
+                # Check if devotional exists for this date
+                check_url = f"{backend_url}/api/devotionals/public/exists/{date_str}"
+
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    check_response = await client.get(check_url)
+
+                    if check_response.status_code == 200:
+                        check_data = check_response.json()
+
+                        if not check_data.get("exists", False):
+                            logger.info(
+                                f"📅 Missing public devotional for {date_str}, generating now..."
+                            )
+
+                            # Generate the missing devotional
+                            await generate_public_devotional_for_date(date_str)
+                        else:
+                            logger.info(f"✅ Public devotional exists for {date_str}")
+                    else:
+                        logger.warning(
+                            f"Failed to check devotional existence for {date_str}: {check_response.status_code}"
+                        )
+
+            except Exception as e:
+                logger.error(f"Error checking devotional for {date_str}: {e}")
+                continue
+
+        logger.info("✅ Finished checking for missed devotionals")
+
+    except Exception as e:
+        logger.error(f"❌ Error in check_and_generate_missed_devotionals: {e}")
+
+
+async def generate_public_devotional_for_date(date_str: str):
+    """
+    Generate a public devotional for a specific date (for missed devotionals)
+    """
+    try:
+        logger.info(f"🙏 Generating public devotional for {date_str}")
+
+        # Generate new public devotional
+        public_agent = PublicDevotionalAgent()
+        agent_request = AgentRequest(
+            request_id=f"missed_public_devotional_{date_str}",
+            user_id="system",
+            query=f"Generate public devotional for {date_str}",
+            metadata={
+                "date": date_str,
+                "generated_by": "startup_missed_check",
+                "public": True,
+                "backfill": True,
+            },
+        )
+
+        logger.info(f"🤖 Generating public devotional content for {date_str}...")
+        response = await public_agent.process(agent_request)
+
+        if response and response.content:
+            # Save to backend
+            backend_url = BACKEND_URL or "http://localhost:3000"
+            save_url = f"{backend_url}/api/devotionals/public"
+
+            # Transform snake_case fields to camelCase for backend DTO
+            def snake_to_camel(snake_str):
+                components = snake_str.split("_")
+                return components[0] + "".join(
+                    word.capitalize() for word in components[1:]
+                )
+
+            def transform_devotional_for_backend(content):
+                """Transform snake_case fields to camelCase for backend DTO"""
+                transformed = {}
+
+                field_mapping = {
+                    "devotional_text": "devotionalText",
+                    "anchor_verse": "anchorVerse",
+                    "daily_theme": "dailyTheme",
+                    "opening_prayer": "openingPrayer",
+                    "closing_prayer": "closingPrayer",
+                    "reflection_questions": "reflectionQuestions",
+                    "action_step": "actionStep",
+                    "scripture_references": "scriptureReferences",
+                    "prayer_points": "prayerPoints",
+                    "next_suggested_reading": "nextSuggestedReading",
+                    "special_day": "specialDay",
+                    "estimated_reading_time": "estimatedReadingTime",
+                    "generation_timestamp": "generationTimestamp",
+                }
+
+                for key, value in content.items():
+                    # Use mapping if exists, otherwise keep original key
+                    new_key = field_mapping.get(key, key)
+                    transformed[new_key] = value
+
+                return transformed
+
+            # Prepare the data for the backend API
+            transformed_content = transform_devotional_for_backend(response.content)
+
+            # Select a random video for this devotional
+            video_s3_key = await select_random_video()
+            if video_s3_key:
+                transformed_content["videoS3Key"] = video_s3_key
+                logger.info(f"🎥 Selected video for devotional: {video_s3_key}")
+
+            save_data = {"date": date_str, **transformed_content}
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                save_response = await client.post(save_url, json=save_data)
+
+                if save_response.status_code in [200, 201]:
+                    logger.info(
+                        f"✅ Missed public devotional generated and saved for {date_str}"
+                    )
+                else:
+                    logger.error(
+                        f"❌ Failed to save missed public devotional for {date_str}: {save_response.status_code}"
+                    )
+                    logger.error(f"Response: {save_response.text}")
+        else:
+            logger.error(
+                f"❌ Failed to generate public devotional content for {date_str}"
+            )
+
+    except Exception as e:
+        logger.error(
+            f"❌ Error generating missed public devotional for {date_str}: {e}"
+        )
+
+
 async def generate_daily_public_devotional():
     """
     Generate today's public devotional if it doesn't already exist
@@ -829,8 +1008,44 @@ async def generate_daily_public_devotional():
             # Save to backend
             save_url = f"{backend_url}/api/devotionals/public"
 
+            # Transform snake_case fields to camelCase for backend DTO
+            def transform_devotional_for_backend(content):
+                """Transform snake_case fields to camelCase for backend DTO"""
+                transformed = {}
+
+                field_mapping = {
+                    "devotional_text": "devotionalText",
+                    "anchor_verse": "anchorVerse",
+                    "daily_theme": "dailyTheme",
+                    "opening_prayer": "openingPrayer",
+                    "closing_prayer": "closingPrayer",
+                    "reflection_questions": "reflectionQuestions",
+                    "action_step": "actionStep",
+                    "scripture_references": "scriptureReferences",
+                    "prayer_points": "prayerPoints",
+                    "next_suggested_reading": "nextSuggestedReading",
+                    "special_day": "specialDay",
+                    "estimated_reading_time": "estimatedReadingTime",
+                    "generation_timestamp": "generationTimestamp",
+                }
+
+                for key, value in content.items():
+                    # Use mapping if exists, otherwise keep original key
+                    new_key = field_mapping.get(key, key)
+                    transformed[new_key] = value
+
+                return transformed
+
             # Prepare the data for the backend API
-            save_data = {"date": today_date, **response.content}
+            transformed_content = transform_devotional_for_backend(response.content)
+
+            # Select a random video for this devotional
+            video_s3_key = await select_random_video()
+            if video_s3_key:
+                transformed_content["videoS3Key"] = video_s3_key
+                logger.info(f"🎥 Selected video for daily devotional: {video_s3_key}")
+
+            save_data = {"date": today_date, **transformed_content}
 
             async with httpx.AsyncClient(timeout=30.0) as client:
                 save_response = await client.post(save_url, json=save_data)
@@ -3007,6 +3222,31 @@ async def trigger_public_devotional_generation(
 
     except Exception as e:
         logger.error(f"Error in manual public devotional trigger: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/ai/admin/check-missed-devotionals")
+async def manual_check_missed_devotionals(
+    http_request: Request,
+    user_info: Dict[str, Any] = Depends(get_current_user),
+):
+    """Admin endpoint to manually check and generate missed devotionals"""
+    try:
+        # TODO: Add admin role check here
+        user_id = user_info.get("id")
+        logger.info(f"Manual missed devotional check triggered by user {user_id}")
+
+        # Call the missed devotional check function
+        await check_and_generate_missed_devotionals()
+
+        return {
+            "success": True,
+            "message": "Missed devotional check completed",
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+    except Exception as e:
+        logger.error(f"Error in manual missed devotional check: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

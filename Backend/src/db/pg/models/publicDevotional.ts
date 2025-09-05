@@ -24,6 +24,7 @@ interface PublicDevotionalAttributes {
   video_channel_thumbnail?: string;
   video_description?: string;
   video_meta?: any; // JSON object for additional video metadata
+  video_s3_key?: string; // S3 key for background video
   // Special day info
   special_day?: string;
   theme?: string;
@@ -66,6 +67,7 @@ class PublicDevotional
   public video_channel_thumbnail?: string;
   public video_description?: string;
   public video_meta?: any;
+  public video_s3_key?: string;
 
   // Special day info
   public special_day?: string;
@@ -172,6 +174,14 @@ PublicDevotional.init(
     video_meta: {
       type: DataTypes.JSON,
       allowNull: true,
+    },
+    video_s3_key: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+      references: {
+        model: "videos",
+        key: "s3_key",
+      },
     },
     // Special day info
     special_day: {

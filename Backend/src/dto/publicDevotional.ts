@@ -23,6 +23,8 @@ export interface PublicDevotionalDTO {
   prayerPoints?: string[];
   nextSuggestedReading?: string[];
   video?: VideoMetadata;
+  videoS3Key?: string; // S3 key for video background
+  videoUrl?: string; // Presigned URL for video access
   specialDay?: string;
   theme?: string;
   estimatedReadingTime?: number;
@@ -45,6 +47,7 @@ export interface CreatePublicDevotionalDTO {
   prayerPoints?: string[];
   nextSuggestedReading?: string[];
   video?: VideoMetadata;
+  videoS3Key?: string; // S3 key for video background
   specialDay?: string;
   theme?: string;
   estimatedReadingTime?: number;

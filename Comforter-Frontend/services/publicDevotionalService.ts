@@ -10,6 +10,8 @@ export interface TodaysDevotional {
   date: string;
   specialDay?: string;
   estimatedReadingTime?: number;
+  videoS3Key?: string;
+  videoUrl?: string;
   video?: {
     videoId: string;
     title: string;

@@ -20,6 +20,7 @@ import websocketRouter, { setWebSocketService } from "./routes/websocketRoute";
 import conversationRouter from "./routes/conversationRoute";
 import bookmarkRouter from "./routes/bookmarkRoute";
 import testRouter from "./routes/test";
+import videosRouter from "./routes/videos";
 
 import {
   HandleErrorWithLogger,
@@ -68,6 +69,7 @@ app.use("/api/ai", aiRouter);
 app.use("/api/websocket", websocketRouter);
 app.use("/api/conversations", conversationRouter);
 app.use("/api/bookmarks", bookmarkRouter);
+app.use("/api/videos", videosRouter);
 
 // Define a simple route
 app.get("/", (req: Request, res: Response) => {

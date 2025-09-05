@@ -4,9 +4,12 @@ import {
   CreatePublicDevotionalDTO,
 } from "../dto/publicDevotional";
 import PublicDevotional from "../db/pg/models/publicDevotional";
+import { s3VideoService } from "./s3VideoService";
 
 // Helper function to convert PublicDevotional model to DTO
-const toDTO = (devotional: PublicDevotional): PublicDevotionalDTO => {
+const toDTO = async (
+  devotional: PublicDevotional
+): Promise<PublicDevotionalDTO> => {
   const dto: PublicDevotionalDTO = {
     id: devotional.id.toString(),
     date: devotional.date,
@@ -27,7 +30,25 @@ const toDTO = (devotional: PublicDevotional): PublicDevotionalDTO => {
     generationTimestamp: devotional.generation_timestamp?.toISOString(),
     createdAt: devotional.created_at?.toISOString(),
     updatedAt: devotional.updated_at?.toISOString(),
+    videoS3Key: devotional.video_s3_key, // Include video S3 key
   };
+
+  // Generate presigned URL for S3 video if available
+  if (devotional.video_s3_key) {
+    try {
+      const presignedUrl = await s3VideoService.generatePresignedUrl(
+        devotional.video_s3_key,
+        3600
+      ); // 1 hour expiry
+      dto.videoUrl = presignedUrl;
+    } catch (error) {
+      console.error(
+        `Failed to generate presigned URL for video ${devotional.video_s3_key}:`,
+        error
+      );
+      // Don't fail the entire request if video URL generation fails
+    }
+  }
 
   // Add video metadata if available
   if (devotional.video_id && devotional.video_url) {
@@ -51,20 +72,20 @@ export const savePublicDevotional = async (
   const [devotional] = await PublicDevotionalRepository.upsertPublicDevotional(
     data
   );
-  return toDTO(devotional);
+  return await toDTO(devotional);
 };
 
 export const getTodaysPublicDevotional =
   async (): Promise<PublicDevotionalDTO | null> => {
     const devotional = await PublicDevotionalRepository.findTodaysDevotional();
-    return devotional ? toDTO(devotional) : null;
+    return devotional ? await toDTO(devotional) : null;
   };
 
 export const getPublicDevotionalByDate = async (
   date: string
 ): Promise<PublicDevotionalDTO | null> => {
   const devotional = await PublicDevotionalRepository.findByDate(date);
-  return devotional ? toDTO(devotional) : null;
+  return devotional ? await toDTO(devotional) : null;
 };
 
 export const getRecentPublicDevotionals = async (
@@ -73,7 +94,9 @@ export const getRecentPublicDevotionals = async (
   const devotionals = await PublicDevotionalRepository.findRecentDevotionals(
     limit
   );
-  return devotionals.map(toDTO);
+  return Promise.all(
+    devotionals.map(async (devotional) => await toDTO(devotional))
+  );
 };
 
 export const checkPublicDevotionalExists = async (

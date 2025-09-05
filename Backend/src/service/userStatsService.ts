@@ -19,16 +19,27 @@ export interface ActivityRecordData {
 }
 
 // Calculate if two dates are consecutive days
-function isConsecutiveDay(current: Date, previous: Date): boolean {
-  const currentTime = current.getTime();
-  const previousTime = previous.getTime();
+function isConsecutiveDay(current: Date, previous: Date | string): boolean {
+  const currentDate = current instanceof Date ? current : new Date(current);
+  const previousDate = previous instanceof Date ? previous : new Date(previous);
+
+  // Set both dates to midnight for accurate day comparison
+  const currentMidnight = new Date(currentDate);
+  currentMidnight.setHours(0, 0, 0, 0);
+
+  const previousMidnight = new Date(previousDate);
+  previousMidnight.setHours(0, 0, 0, 0);
+
   const oneDayMs = 24 * 60 * 60 * 1000;
-  return currentTime - previousTime === oneDayMs;
+  return currentMidnight.getTime() - previousMidnight.getTime() === oneDayMs;
 }
 
 // Calculate if two dates are the same day
-function isSameDay(date1: Date, date2: Date): boolean {
-  return date1.getTime() === date2.getTime();
+function isSameDay(date1: Date, date2: Date | string): boolean {
+  const d1 = date1 instanceof Date ? date1 : new Date(date1);
+  const d2 = date2 instanceof Date ? date2 : new Date(date2);
+
+  return d1.toDateString() === d2.toDateString();
 }
 
 export const recordUserActivity = async (

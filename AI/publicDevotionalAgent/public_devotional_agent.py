@@ -5,13 +5,16 @@ Generates daily devotionals for public consumption (all users).
 These are broad, inspirational, and accessible to all spiritual maturity levels.
 """
 
+import os
 import logging
 import json
-import os
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
 from devotionalCreatorAgent.verse_of_day import VerseOfTheDaySelector
+
+# Import LLM client
+import groq
 
 logger = logging.getLogger("agent.public_devotional")
 
@@ -22,9 +25,59 @@ class PublicDevotionalAgent(BaseAgent):
     """
 
     def __init__(self):
-        super().__init__()
+        super().__init__(name="public_devotional", config={})
         self.verse_selector = VerseOfTheDaySelector()
         self.agent_name = "PublicDevotionalAgent"
+
+        # Initialize LLM client
+        groq_api_key = os.getenv("GROQ_API_KEY")
+        if not groq_api_key:
+            self.logger.warning("GROQ_API_KEY not found in environment variables")
+        self.client = groq.Groq(api_key=groq_api_key)
+
+    async def process(self, request) -> Dict[str, Any]:
+        """
+        Process a request to generate a public devotional.
+
+        Args:
+            request: AgentRequest containing query and metadata
+
+        Returns:
+            AgentResponse containing the generated devotional
+        """
+        try:
+            # Extract date from metadata or use today
+            date_str = request.metadata.get("date")
+            if date_str:
+                date = datetime.fromisoformat(date_str.replace("Z", "+00:00")).replace(
+                    tzinfo=None
+                )
+            else:
+                date = datetime.now()
+
+            # Generate the devotional
+            devotional_content = self.generate_public_devotional(date)
+
+            # Return as AgentResponse format expected by orchestrator
+            from baseAgent.base_agent import AgentResponse
+
+            response = AgentResponse(
+                success=True,
+                content=devotional_content,
+                metadata={
+                    "date": date.strftime("%Y-%m-%d"),
+                    "agent": "public_devotional",
+                    "generated_by": request.metadata.get("generated_by", "system"),
+                },
+            )
+
+            return response
+
+        except Exception as e:
+            self.logger.error(f"Error processing public devotional request: {e}")
+            from baseAgent.base_agent import AgentResponse
+
+            return AgentResponse(success=False, error=str(e), content=None)
 
     def generate_public_devotional(self, date: datetime = None) -> Dict[str, Any]:
         """
@@ -133,19 +186,49 @@ Make this devotional encouraging, biblically grounded, and relevant to modern li
         Generate devotional content using AI.
         """
         try:
-            # Use the base agent's AI generation method
-            response = self.generate_response(
-                message=prompt,
-                context={
-                    "agent_type": "public_devotional",
-                    "format": "json",
-                    "tone": "inspirational",
-                },
+            # Use Groq to generate the devotional content
+            response = self.client.chat.completions.create(
+                model="llama-3.1-8b-instant",  # Use current available model
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are a compassionate Christian author writing daily devotionals for a broad audience. Always respond with valid JSON in the exact format requested.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.7,  # Balanced creativity and consistency
+                max_tokens=2000,
             )
-            return response
+
+            content = response.choices[0].message.content.strip()
+
+            # Clean up any markdown formatting if present
+            if content.startswith("```json"):
+                content = content[7:-3].strip()
+            elif content.startswith("```"):
+                content = content[3:-3].strip()
+
+            return content
+
         except Exception as e:
-            logger.error(f"AI generation failed: {str(e)}")
-            raise
+            self.logger.error(f"AI generation failed: {str(e)}")
+            # Return a fallback JSON structure
+            return json.dumps(
+                {
+                    "title": "Daily Inspiration",
+                    "daily_theme": "Trust in God's faithful provision",
+                    "opening_prayer": "Lord, open our hearts to receive your word today.",
+                    "devotional_text": "God's word provides us with daily strength and guidance. In times of uncertainty, we can rest in His promises and find peace in His presence.",
+                    "reflection_questions": [
+                        "How is God working in my life today?",
+                        "What am I grateful for right now?",
+                    ],
+                    "action_step": "Take a moment to thank God for one specific blessing.",
+                    "prayer_points": ["For daily wisdom", "For grateful hearts"],
+                    "closing_prayer": "Thank you, Lord, for your constant love. Amen.",
+                    "next_suggested_reading": ["Psalm 23", "Philippians 4:13"],
+                }
+            )
 
     def _parse_devotional_response(
         self, ai_response: str, verse_info: Dict[str, Any], date: datetime

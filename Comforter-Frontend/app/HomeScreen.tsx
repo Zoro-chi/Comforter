@@ -17,6 +17,7 @@ import useDisplayName from "@/hooks/useDisplayName";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   Platform,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ import {
   View,
 } from "react-native";
 import { ThemedView } from "../components/ThemedView";
+import { Video, ResizeMode } from "expo-av";
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -45,6 +47,43 @@ export default function HomeScreen() {
   const secondary = colors.secondary;
   const primary = colors.primary;
   const router = useRouter();
+
+  // Get responsive dimensions for devotional card
+  const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
+  const isTablet = screenWidth >= 768;
+  const isLargeScreen = screenWidth >= 1024;
+
+  // Calculate responsive devotional card height and width
+  const getDevotionalCardHeight = () => {
+    const minHeight = 300; // Minimum height for readability
+    const maxHeight = 500; // Maximum height to prevent too large cards
+
+    if (isLargeScreen) {
+      // For large screens (desktop/large tablet landscape)
+      return Math.max(minHeight, Math.min(screenHeight * 0.45, maxHeight));
+    } else if (isTablet) {
+      // For tablets
+      return Math.max(minHeight, Math.min(screenHeight * 0.4, 400));
+    } else {
+      // For mobile phones
+      return Math.max(minHeight, Math.min(screenHeight * 0.35, 350));
+    }
+  };
+
+  const getDevotionalCardWidth = () => {
+    const maxWidth = 580; // Maximum width for large screens (reduced by 20px)
+
+    if (isLargeScreen) {
+      // Center with max width on large screens
+      return Math.min(screenWidth * 0.7, maxWidth);
+    } else if (isTablet) {
+      // Take most of the width on tablets
+      return screenWidth * 0.85;
+    } else {
+      // Full width minus margins on mobile
+      return screenWidth - 32; // Account for 16px margins on each side
+    }
+  };
 
   // Display name (uses anonymous prefs if available)
   const displayName = useDisplayName();
@@ -255,71 +294,134 @@ export default function HomeScreen() {
         </View>
 
         {/* Today's Devotional */}
-        <View style={[styles.devotionalCard, { backgroundColor: card }]}>
-          <View style={styles.devotionalHeader}>
-            <Text style={[styles.devotionalTitle, { color: text }]}>
-              {devotional?.specialDay || "Today's Devotional"}
-            </Text>
-            <AntDesign name="book" size={20} color={secondary} />
-          </View>
+        {devotional && (
+          <View style={styles.devotionalCardContainer}>
+            <TouchableOpacity
+              style={[
+                styles.devotionalCard,
+                {
+                  height: getDevotionalCardHeight(),
+                  width: getDevotionalCardWidth(),
+                },
+              ]}
+              onPress={() => router.push("/publicDevotional")}
+              activeOpacity={0.9}
+            >
+              {/* Video Background */}
+              {devotional.videoUrl && (
+                <Video
+                  source={{ uri: devotional.videoUrl }}
+                  style={styles.videoBackground}
+                  shouldPlay
+                  isLooping
+                  isMuted
+                  resizeMode={ResizeMode.COVER}
+                />
+              )}
 
-          {devotionalLoading ? (
-            <View style={styles.devotionalLoading}>
-              <Text style={[styles.devotionalHeading, { color: secondary }]}>
-                Loading today's devotional...
-              </Text>
-            </View>
-          ) : devotionalError || !devotional ? (
-            <View style={styles.devotionalError}>
-              <Text style={[styles.devotionalHeading, { color: text }]}>
-                Devotional Coming Soon
-              </Text>
-              <Text style={[styles.devotionalVerse, { color: secondary }]}>
-                Check back later for today's spiritual inspiration
-              </Text>
-            </View>
-          ) : (
-            <>
-              <Text style={[styles.devotionalHeading, { color: text }]}>
-                {devotional.title}
-              </Text>
-              <Text style={[styles.devotionalVerse, { color: secondary }]}>
-                {devotional.anchorVerse.length > 100
-                  ? `${devotional.anchorVerse.substring(0, 100)}...`
-                  : devotional.anchorVerse}
-              </Text>
-              <View style={styles.devotionalActions}>
-                <TouchableOpacity
-                  onPress={() => router.push("/publicDevotional")}
-                  style={styles.readMoreButton}
-                >
-                  <Text style={[styles.readMore, { color: primary }]}>
-                    Read More
+              {/* Fallback to local video if no S3 video */}
+              {!devotional.videoUrl && (
+                <Video
+                  source={require("../assets/images/3671388-sd_640_360_30fps.mp4")}
+                  style={styles.videoBackground}
+                  shouldPlay
+                  isLooping
+                  isMuted
+                  resizeMode={ResizeMode.COVER}
+                />
+              )}
+
+              {/* Video Overlay */}
+              <View style={styles.videoOverlay} />
+
+              {/* Content */}
+              <View style={styles.devotionalContent}>
+                {/* Header with title */}
+                <View style={styles.devotionalHeader}>
+                  <Text
+                    style={[
+                      styles.devotionalTitle,
+                      {
+                        color: text,
+                        textShadowColor: "rgba(0, 0, 0, 0.8)",
+                        textShadowOffset: { width: 1, height: 1 },
+                        textShadowRadius: 4,
+                      },
+                    ]}
+                  >
+                    {devotional?.specialDay || "Today's Devotional"}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleMarkDevotionalComplete}
-                  disabled={completionLoading || isCompleted}
+                  <AntDesign name="book" size={22} color={secondary} />
+                </View>
+
+                {/* Title */}
+                <Text
                   style={[
-                    styles.completeButton,
+                    styles.devotionalHeading,
                     {
-                      backgroundColor: isCompleted ? "#4CAF50" : primary,
-                      opacity: completionLoading ? 0.7 : 1,
+                      color: text,
+                      textShadowColor: "rgba(0, 0, 0, 0.8)",
+                      textShadowOffset: { width: 1, height: 1 },
+                      textShadowRadius: 4,
                     },
                   ]}
                 >
-                  {completionLoading ? (
-                    <ActivityIndicator size="small" color="white" />
-                  ) : (
-                    <Text style={styles.completeButtonText}>
-                      {isCompleted ? "Completed ✓" : "Mark Complete"}
-                    </Text>
-                  )}
-                </TouchableOpacity>
+                  {devotional.title}
+                </Text>
+
+                {/* Verse excerpt */}
+                <Text
+                  style={[
+                    styles.devotionalVerse,
+                    {
+                      color: secondary,
+                      textShadowColor: "rgba(0, 0, 0, 0.8)",
+                      textShadowOffset: { width: 1, height: 1 },
+                      textShadowRadius: 3,
+                    },
+                  ]}
+                >
+                  {devotional.anchorVerse.length > 100
+                    ? `${devotional.anchorVerse.substring(0, 100)}...`
+                    : devotional.anchorVerse}
+                </Text>
+
+                {/* Read more text */}
+                <Text
+                  style={[
+                    styles.readMore,
+                    {
+                      color: primary,
+                      textShadowColor: "rgba(0, 0, 0, 0.7)",
+                      textShadowOffset: { width: 1, height: 1 },
+                      textShadowRadius: 3,
+                    },
+                  ]}
+                >
+                  Read More
+                </Text>
               </View>
-            </>
-          )}
-        </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Devotional Error or Loading State */}
+        {devotionalLoading ? (
+          <View style={styles.devotionalLoading}>
+            <Text style={[styles.devotionalHeading, { color: secondary }]}>
+              Loading today's devotional...
+            </Text>
+          </View>
+        ) : devotionalError || !devotional ? (
+          <View style={styles.devotionalError}>
+            <Text style={[styles.devotionalHeading, { color: text }]}>
+              Devotional Coming Soon
+            </Text>
+            <Text style={[styles.devotionalVerse, { color: secondary }]}>
+              Check back later for today's spiritual inspiration
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </ThemedView>
   );
@@ -419,42 +521,76 @@ const styles = StyleSheet.create({
     textAlign: "center",
     opacity: 0.8,
   },
+  devotionalCardContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: 16,
+    paddingHorizontal: 16,
+  },
   devotionalCard: {
-    marginHorizontal: 16,
     borderRadius: 18,
-    padding: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
+    overflow: "hidden", // Ensures video doesn't extend beyond border radius
+    position: "relative",
+  },
+  videoBackground: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "100%",
+  },
+  videoOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0, 0, 0, 0.25)", // Darker overlay for better text readability
+  },
+  devotionalContent: {
+    position: "relative",
+    zIndex: 1,
+    padding: 20, // Move padding here from devotionalCard
+    flex: 1,
+    justifyContent: "flex-start",
+    gap: 9, // Space between elements
   },
   devotionalHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 8,
+    marginBottom: 6, // Reduced from 8
     gap: 8,
   },
   devotionalTitle: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 20, // Increased from 15
+    fontWeight: "600", // Increased from 700
     flex: 1,
   },
   devotionalHeading: {
-    fontSize: 17,
-    fontWeight: "600",
-    marginBottom: 4,
+    fontSize: 20, // Increased from 17
+    fontWeight: "600", // Increased from 600
+    marginBottom: 2, // Reduced from 4
+    lineHeight: 24, // Added for better spacing
   },
   devotionalVerse: {
-    fontSize: 14,
-    fontWeight: "400",
-    marginBottom: 8,
+    fontSize: 18, // Increased from 14
+    fontWeight: "600", // Increased from 400
+    marginBottom: 6, // Reduced from 8
     opacity: 0.85,
+    lineHeight: 20, // Added for better spacing
   },
   readMore: {
-    fontSize: 15,
-    fontWeight: "600",
-    marginTop: 2,
+    fontSize: 17, // Increased from 15
+    fontWeight: "800", // Increased from 600
+    marginTop: 0, // Reduced from 2
+    textDecorationLine: "underline",
   },
   devotionalActions: {
     flexDirection: "row",
