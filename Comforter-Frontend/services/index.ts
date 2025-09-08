@@ -26,6 +26,17 @@ export type {
   OrchestrationRequest,
 } from "./aiService";
 
+// Media Services
+export { imageService } from "./imageService";
+export type {
+  ImageSelectResponse,
+  ImagePresignResponse,
+  CardBackgroundImage,
+} from "./imageService";
+
+export { videoService } from "./videoService";
+export type { VideoPresignResponse } from "./videoService";
+
 // Google Auth Services
 export { GoogleAuthService } from "./googleAuthService";
 

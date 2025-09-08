@@ -836,26 +836,69 @@ FINAL GOAL: Create a devotional so personally meaningful they feel like you wrot
         except Exception as e:
             logger.error(f"Error calling LLM for devotional generation: {e}")
 
-        # Enhanced fallback content if LLM call fails
+        # Enhanced fallback content if LLM call fails - with variety based on current date
+        today = datetime.now()
+        day_of_year = today.timetuple().tm_yday
+
+        # Create different fallback devotionals based on day of year for variety
+        fallback_options = [
+            {
+                "title": "Walking in God's Unwavering Faithfulness",
+                "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. He will take great delight in you; in his love he will no longer rebuke you, but will rejoice over you with singing. - Zephaniah 3:17",
+                "daily_theme": "Even when life feels uncertain, God's faithful presence surrounds you with unshakeable love and strength.",
+                "scripture_context": "Zephaniah spoke these words to God's people during a time of uncertainty, reminding them that their God was not distant but intimately involved in their lives.",
+            },
+            {
+                "title": "Trusting God's Perfect Timing",
+                "anchor_verse": "For everything there is a season, and a time for every matter under heaven. - Ecclesiastes 3:1",
+                "daily_theme": "God's timing in your life is perfect, even when it doesn't align with your expectations.",
+                "scripture_context": "Solomon reminds us that God orchestrates the seasons of our lives with divine wisdom and purpose.",
+            },
+            {
+                "title": "Finding Strength in God's Word",
+                "anchor_verse": "Your word is a lamp to my feet and a light to my path. - Psalm 119:105",
+                "daily_theme": "God's Word provides guidance and illumination for every step of your journey today.",
+                "scripture_context": "The psalmist understood that God's Word is not just information but transformation, guiding us through life's complexities.",
+            },
+            {
+                "title": "Experiencing God's Renewed Mercies",
+                "anchor_verse": "The steadfast love of the Lord never ceases; his mercies never come to an end; they are new every morning; great is your faithfulness. - Lamentations 3:22-23",
+                "daily_theme": "Each new day brings fresh mercies and opportunities to experience God's faithful love.",
+                "scripture_context": "Even in the midst of difficulty, Jeremiah recognized that God's compassion is renewed each morning.",
+            },
+            {
+                "title": "Walking in God's Peace",
+                "anchor_verse": "Peace I leave with you; my peace I give to you. Not as the world gives do I give to you. Let not your hearts be troubled, neither let them be afraid. - John 14:27",
+                "daily_theme": "Christ's peace is available to calm your heart and mind in every circumstance today.",
+                "scripture_context": "Jesus spoke these words to comfort His disciples before His crucifixion, offering them lasting peace beyond circumstances.",
+            },
+        ]
+
+        # Select fallback based on day of year to ensure variety
+        selected_fallback = fallback_options[day_of_year % len(fallback_options)]
+
         return {
-            "title": "Walking in God's Unwavering Faithfulness",
-            "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. He will take great delight in you; in his love he will no longer rebuke you, but will rejoice over you with singing. - Zephaniah 3:17",
-            "daily_theme": "Even when life feels uncertain, God's faithful presence surrounds you with unshakeable love and strength.",
-            "scripture_context": "Zephaniah spoke these words to God's people during a time of uncertainty, reminding them that their God was not distant but intimately involved in their lives.",
-            "opening_prayer": "Lord, in this moment of quiet, help me feel Your nearness. When my heart is anxious or weary, remind me that You are the Mighty Warrior who fights for me. Amen.",
-            "text": f"""When you wake in the stillness of morning, when stress presses in during your workday, or when loneliness whispers in the evening quiet—God's presence surrounds you. This isn't just poetic language; it's the bedrock reality of your faith.
+            "title": selected_fallback["title"],
+            "anchor_verse": selected_fallback["anchor_verse"],
+            "daily_theme": selected_fallback["daily_theme"],
+            "scripture_context": selected_fallback["scripture_context"],
+            "opening_prayer": f"Lord, in this moment of quiet, help me feel Your nearness. Thank You for Your Word that guides and sustains me. Amen.",
+            "text": f"""Today, {today.strftime('%B %d, %Y')}, God invites you into a deeper awareness of His presence and purpose in your life. 
 
-Zephaniah's words came to people who felt forgotten, who wondered if God still cared about their daily struggles. Sound familiar? In our fast-paced world, it's easy to feel like God is managing global affairs while missing the details of your personal story. But notice the intimacy in this verse: He "takes great delight" in you. Not in humanity as a concept, but in you—with your specific dreams, fears, and the way you laugh when something catches you off guard.
+{selected_fallback['daily_theme']} This isn't just theological truth; it's a personal invitation to experience God's love in practical ways throughout your day.
 
-The phrase "Mighty Warrior" might sound distant, but warriors in ancient times were protectors of those they loved. God isn't just powerful in some cosmic sense; His strength is personally invested in your wellbeing. When anxiety creeps in during that difficult conversation at work, when you're trying to make ends meet this month, or when you're caring for someone you love—His warrior heart is engaged on your behalf.
+{selected_fallback['scripture_context']} These words carry the same power and relevance for your life today as they did when they were first written.
 
-What transforms this from nice theology to lived reality is remembering that God "rejoices over you with singing." Picture that: the Creator of galaxies singing over your small victories, your growth, your faithfulness in ordinary moments. You are not an afterthought in God's grand plan; you are His beloved, and He celebrates you.""",
-            "action_step": "Set three gentle reminders on your phone today with the words 'God delights in me.' When they appear, pause for ten seconds, smile, and let that truth settle into your heart.",
+As you navigate today's responsibilities and relationships, remember that God is actively involved in the details of your life. He sees your efforts, celebrates your growth, and provides strength for your challenges. You are not walking through this day alone—the same God who spoke these words through Scripture is walking alongside you, offering guidance, comfort, and hope.
+
+Let this truth transform not just how you think about God, but how you interact with the people around you and approach the tasks before you. You are loved, you are guided, and you have purpose.""",
+            "action_step": f"Today, {today.strftime('%A')}, choose one verse from today's reading and write it down. Place it somewhere you'll see it regularly as a reminder of God's presence with you.",
             "reflection_questions": [
-                "In what area of my life do I most need to remember that God is fighting for me as my Mighty Warrior?",
-                "How does knowing God rejoices over me change how I see myself today?",
+                "How does today's scripture speak to what I'm experiencing in my life right now?",
+                "In what specific way can I live out this truth in my interactions today?",
+                "What is one step I can take to trust God more deeply in my current circumstances?",
             ],
-            "closing_prayer": "Father, just as Zephaniah reminded Your people of Your faithful love, help me rest in that same truth today. When I feel small or forgotten, whisper again that You delight in me. In Jesus' name, Amen.",
+            "closing_prayer": "Father, thank You for Your Word that never fails and Your presence that never leaves. Help me walk in faith today, knowing You are with me in all things. In Jesus' name, Amen.",
         }
 
     def _extract_json_from_response(self, text: str) -> Optional[str]:
@@ -930,18 +973,70 @@ What transforms this from nice theology to lived reality is remembering that God
     ) -> Dict[str, str]:
         """
         Extract devotional content from plain text if JSON parsing fails
-        Provide fallback content rather than raw JSON
+        Provide fallback content rather than raw JSON with daily variety
         """
+        today = datetime.now()
+        day_of_week = today.weekday()  # 0=Monday, 6=Sunday
+
+        # Different fallback based on day of week for variety
+        weekly_fallbacks = [
+            {  # Monday
+                "title": "Starting Strong with God's Strength",
+                "anchor_verse": "I can do all things through him who strengthens me. - Philippians 4:13",
+                "daily_theme": "God's strength is your foundation for a purposeful week ahead.",
+                "action_step": "At the start of each major task today, pause and ask God for His strength and wisdom.",
+            },
+            {  # Tuesday
+                "title": "Trusting God's Faithful Guidance",
+                "anchor_verse": "Trust in the Lord with all your heart, and do not lean on your own understanding. In all your ways acknowledge him, and he will make straight your paths. - Proverbs 3:5-6",
+                "daily_theme": "God's wisdom guides your decisions and directions today.",
+                "action_step": "Before making any significant decision today, take a moment to pray and seek God's guidance.",
+            },
+            {  # Wednesday
+                "title": "Finding Rest in God's Presence",
+                "anchor_verse": "Come to me, all who labor and are heavy laden, and I will give you rest. - Matthew 11:28",
+                "daily_theme": "In the middle of a busy week, God offers you His peace and rest.",
+                "action_step": "Schedule a 5-minute break to sit quietly with God and let Him refresh your spirit.",
+            },
+            {  # Thursday
+                "title": "Experiencing God's Abundant Love",
+                "anchor_verse": "See what kind of love the Father has given to us, that we should be called children of God; and so we are. - 1 John 3:1",
+                "daily_theme": "You are deeply loved by God, not because of what you do, but because of who you are to Him.",
+                "action_step": "Look for one way to show God's love to someone else today through a kind word or helpful action.",
+            },
+            {  # Friday
+                "title": "Celebrating God's Faithfulness",
+                "anchor_verse": "Great is your faithfulness; your mercies begin afresh each morning. - Lamentations 3:23",
+                "daily_theme": "As the week comes to a close, reflect on God's faithfulness in all circumstances.",
+                "action_step": "Write down three ways you've seen God's faithfulness this week and thank Him for each one.",
+            },
+            {  # Saturday
+                "title": "Resting in God's Completed Work",
+                "anchor_verse": "And on the seventh day God finished his work that he had done, and he rested on the seventh day from all his work that he had done. - Genesis 2:2",
+                "daily_theme": "God invites you to find rest and renewal in His presence today.",
+                "action_step": "Spend extra time in prayer or meditation today, allowing God to refresh your soul for the week ahead.",
+            },
+            {  # Sunday
+                "title": "God's Faithful Presence",
+                "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. - Zephaniah 3:17",
+                "daily_theme": "God's presence is your strength in every circumstance today.",
+                "action_step": "Throughout the day, pause and whisper 'God, You are with me' whenever you feel stressed or uncertain.",
+            },
+        ]
+
+        selected = weekly_fallbacks[day_of_week]
+
         return {
-            "title": "God's Faithful Presence",
-            "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. - Zephaniah 3:17",
-            "daily_theme": "God's presence is your strength in every circumstance today.",
+            "title": selected["title"],
+            "anchor_verse": selected["anchor_verse"],
+            "daily_theme": selected["daily_theme"],
             "opening_prayer": "Lord, thank You for Your constant presence. Help me feel Your nearness and draw strength from You today. Amen.",
-            "text": "God's presence is with you in every moment of this day. He sees your struggles and celebrates your victories. In the midst of life's uncertainties, we can find peace knowing that our Heavenly Father walks beside us. His love is constant, His faithfulness endures, and His strength is available to us when we feel weak. Trust in His unfailing love and let His peace guard your heart. You are never alone, for the Creator of all things is committed to your growth and well-being.",
-            "action_step": "Throughout the day, pause and whisper 'God, You are with me' whenever you feel stressed or uncertain.",
+            "text": f"Today, {today.strftime('%A, %B %d')}, God's Word speaks directly to your heart and circumstances. {selected['daily_theme']} His love is constant, His faithfulness endures, and His strength is available to you when you feel weak. Trust in His unfailing love and let His peace guard your heart. You are never alone, for the Creator of all things is committed to your growth and well-being. As you go through this day, remember that every moment is an opportunity to experience God's grace and to reflect His love to others around you.",
+            "action_step": selected["action_step"],
             "reflection_questions": [
-                "How does knowing God is with you change your perspective on today's challenges?",
-                "Where do you most need to feel God's presence in your life right now?",
+                "How does knowing God is with me change my perspective on today's challenges?",
+                "Where do I most need to feel God's presence in my life right now?",
+                "What is one way I can trust God more deeply in my current situation?",
             ],
             "closing_prayer": "Father, thank You for never leaving me. Help me live today with confidence in Your presence and love. In Jesus' name, Amen.",
         }

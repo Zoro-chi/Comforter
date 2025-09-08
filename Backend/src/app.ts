@@ -9,6 +9,7 @@ import userRouter from "./routes/userRoute";
 import userStatsRouter from "./routes/userStatsRoute";
 import publicDevotionalRouter from "./routes/publicDevotional";
 import videosRouter from "./routes/videos";
+import imagesRouter from "./routes/images";
 
 const app = express();
 
@@ -34,5 +35,6 @@ app.use("/api/users/:userId/bookmarks", bookmarkRouter);
 app.use("/api/conversations", conversationRouter);
 app.use("/api/devotionals/public", publicDevotionalRouter);
 app.use("/api/videos", videosRouter);
+app.use("/api/images", imagesRouter);
 
 export default app;

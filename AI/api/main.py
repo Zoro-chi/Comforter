@@ -359,6 +359,146 @@ async def generate_devotional(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+# Personalized Devotional Endpoints
+@app.get("/ai/personalized-devotions/today", tags=["Personalized Content"])
+async def get_todays_personalized_devotional(token_data: dict = Depends(verify_token)):
+    """Get today's personalized devotional for authenticated user"""
+    try:
+        user_id = token_data.get("user_id") or token_data.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID not found in token")
+
+        # Rate limiting
+        rate_info = await check_rate_limit(str(user_id), "personalized_devotional")
+
+        # Track request
+        with RequestTracker("personalized_devotional", "today", str(user_id)):
+            # Create personalized devotional request
+            today = datetime.now().strftime("%Y-%m-%d")
+
+            orchestrator_request = {
+                "type": "PERSONALIZED_DEVOTIONAL_CREATION",
+                "user_id": str(user_id),
+                "date": today,
+                "preferences": {
+                    "length": "medium",
+                    "include_sermon": False,
+                    "reading_frequency": "daily",
+                },
+            }
+
+            # Process with orchestrator
+            response = await orchestrator.process_request(
+                AgentRequest(
+                    request_id=f"pd_{user_id}_{today}",
+                    user_id=str(user_id),
+                    data=orchestrator_request,
+                )
+            )
+
+            if not response or not response.success:
+                # Return a fallback devotional
+                fallback_devotional = {
+                    "title": "God's Presence in Your Day",
+                    "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. He will take great delight in you; in his love he will no longer rebuke you, but will rejoice over you with singing. - Zephaniah 3:17",
+                    "daily_theme": "God's Constant Presence",
+                    "scripture_references": [
+                        "Zephaniah 3:17",
+                        "Psalm 139:7-10",
+                        "Matthew 28:20",
+                    ],
+                    "opening_prayer": "Heavenly Father, thank You for Your constant presence in my life.",
+                    "devotional_text": f"Today, remember that God is with you in every moment. Just as a mighty warrior protects and defends, so God watches over you with love and care. Whatever challenges you face today, you don't face them alone. Take comfort in knowing that the Creator of the universe delights in you and rejoices over you. Let this truth anchor your day and give you confidence to walk forward in faith. Generated on {today}",
+                    "reflection_questions": [
+                        "How can I recognize God's presence in my daily activities today?",
+                        "What situations in my life need the assurance of God's protection?",
+                        "How does knowing God delights in me change my perspective?",
+                    ],
+                    "action_step": "Set three reminders throughout your day to pause and acknowledge God's presence with you.",
+                    "prayer_points": [
+                        "Thank God for His constant presence",
+                        "Ask for awareness of His love throughout the day",
+                        "Pray for peace in knowing you are not alone",
+                    ],
+                    "closing_prayer": "Lord, help me to walk confidently today, knowing You are with me. May I be a reflection of Your love to others. Amen.",
+                    "next_suggested_reading": ["Psalm 23", "Romans 8:31-39"],
+                }
+
+                return {"devotional": fallback_devotional}
+
+            # Extract personalized devotional content
+            devotional_data = response.data.get("devotional_response", {})
+
+            return {"devotional": devotional_data}
+
+    except Exception as e:
+        logger.error(f"Personalized devotional error: {e}")
+        # Return fallback on error
+        today = datetime.now().strftime("%Y-%m-%d")
+        fallback_devotional = {
+            "title": "Daily Strength in God's Word",
+            "anchor_verse": "The Lord your God is with you, the Mighty Warrior who saves. - Zephaniah 3:17",
+            "daily_theme": "God's Faithfulness",
+            "scripture_references": ["Zephaniah 3:17"],
+            "devotional_text": f"God is faithful and present with you today. Trust in His strength and guidance. Generated on {today}",
+            "reflection_questions": ["How can I trust God more today?"],
+            "prayer_points": ["Pray for trust in God's plan"],
+            "action_step": "Read one scripture verse and meditate on it.",
+        }
+        return {"devotional": fallback_devotional}
+
+
+@app.post("/ai/personalized-devotions/regenerate", tags=["Personalized Content"])
+async def regenerate_personalized_devotional(token_data: dict = Depends(verify_token)):
+    """Regenerate today's personalized devotional"""
+    try:
+        user_id = token_data.get("user_id") or token_data.get("id")
+        if not user_id:
+            raise HTTPException(status_code=400, detail="User ID not found in token")
+
+        # Rate limiting
+        rate_info = await check_rate_limit(str(user_id), "personalized_devotional")
+
+        # Track request
+        with RequestTracker("personalized_devotional", "regenerate", str(user_id)):
+            today = datetime.now().strftime("%Y-%m-%d")
+
+            orchestrator_request = {
+                "type": "PERSONALIZED_DEVOTIONAL_CREATION",
+                "user_id": str(user_id),
+                "date": today,
+                "force_regenerate": True,
+                "preferences": {
+                    "length": "medium",
+                    "include_sermon": False,
+                    "reading_frequency": "daily",
+                },
+            }
+
+            # Process with orchestrator
+            response = await orchestrator.process_request(
+                AgentRequest(
+                    request_id=f"pd_regen_{user_id}_{today}",
+                    user_id=str(user_id),
+                    data=orchestrator_request,
+                )
+            )
+
+            if not response or not response.success:
+                raise HTTPException(
+                    status_code=500, detail="Failed to regenerate devotional"
+                )
+
+            # Extract personalized devotional content
+            devotional_data = response.data.get("devotional_response", {})
+
+            return {"devotional": devotional_data}
+
+    except Exception as e:
+        logger.error(f"Personalized devotional regeneration error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # Prayer Generation
 @app.post(
     "/ai/prayers/generate", response_model=PrayerResponse, tags=["Content Generation"]

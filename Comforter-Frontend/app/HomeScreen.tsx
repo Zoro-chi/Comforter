@@ -6,6 +6,7 @@ import {
 } from "@/services/anonymousService";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
 import { useUserStats } from "@/hooks/useUserStats";
+import { useUniqueCardImages } from "@/hooks/useUniqueCardImages";
 import {
   AntDesign,
   FontAwesome5,
@@ -27,6 +28,7 @@ import {
   View,
 } from "react-native";
 import { ThemedView } from "../components/ThemedView";
+import { CardBackground } from "../components/CardBackground";
 import { Video, ResizeMode } from "expo-av";
 
 export default function HomeScreen() {
@@ -42,6 +44,10 @@ export default function HomeScreen() {
     markDevotionalComplete,
     getDevotionalProgress,
   } = useUserStats();
+
+  // Get unique images for the 4 main cards
+  const { images: cardImages, loading: imagesLoading } = useUniqueCardImages(4);
+
   const background = colors.background;
   const card = colors.surface;
   const text = colors.text;
@@ -253,66 +259,104 @@ export default function HomeScreen() {
             activeOpacity={0.85}
             onPress={() => router.push("/chat")}
           >
-            <MaterialCommunityIcons
-              name="chat-processing-outline"
-              size={32}
-              color={primary}
-              style={styles.cardIcon}
-            />
-            <Text style={[styles.cardTitle, { color: text }]}>AI Chat</Text>
-            <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Talk with spiritual AI
-            </Text>
+            <CardBackground
+              style={{ flex: 1 }}
+              overlayOpacity={0.4}
+              borderRadius={18}
+              backgroundImage={cardImages[0]}
+              disableAutoFetch={true}
+            >
+              <MaterialCommunityIcons
+                name="chat-processing-outline"
+                size={32}
+                color={primary}
+                style={styles.cardIcon}
+              />
+              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+                AI Chat
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+                Talk with spiritual AI
+              </Text>
+            </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
             onPress={() => router.push("/bookmarks")}
           >
-            <MaterialCommunityIcons
-              name="bookmark"
-              size={32}
-              color={primary}
-              style={styles.cardIcon}
-            />
-            <Text style={[styles.cardTitle, { color: text }]}>Bookmarks</Text>
-            <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              Saved verses & Highlights
-            </Text>
+            <CardBackground
+              style={{ flex: 1 }}
+              overlayOpacity={0.4}
+              borderRadius={18}
+              backgroundImage={cardImages[1]}
+              disableAutoFetch={true}
+            >
+              <MaterialCommunityIcons
+                name="bookmark"
+                size={32}
+                color={primary}
+                style={styles.cardIcon}
+              />
+              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+                Bookmarks
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+                Saved verses & Highlights
+              </Text>
+            </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
             onPress={() => router.push("/prayers")}
           >
-            <MaterialCommunityIcons
-              name="hands-pray"
-              size={32}
-              color={primary}
-              style={styles.cardIcon}
-            />
-            <Text style={[styles.cardTitle, { color: text }]}>Prayers</Text>
-            <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              AI-guided prayers
-            </Text>
+            <CardBackground
+              style={{ flex: 1 }}
+              overlayOpacity={0.4}
+              borderRadius={18}
+              backgroundImage={cardImages[2]}
+              disableAutoFetch={true}
+            >
+              <MaterialCommunityIcons
+                name="hands-pray"
+                size={32}
+                color={primary}
+                style={styles.cardIcon}
+              />
+              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+                Prayers
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+                AI-guided prayers
+              </Text>
+            </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.card, { backgroundColor: card }]}
             activeOpacity={0.85}
             onPress={() => router.push("/personalizedDevotion")}
           >
-            <MaterialCommunityIcons
-              name="book-plus"
-              size={32}
-              color={primary}
-              style={styles.cardIcon}
-            />
-            <Text style={[styles.cardTitle, { color: text }]}>
-              Personal Devotion
-            </Text>
-            <Text style={[styles.cardSubtitle, { color: secondary }]}>
-              AI-tailored devotionals
-            </Text>
+            <CardBackground
+              style={{ flex: 1 }}
+              overlayOpacity={0.4}
+              borderRadius={18}
+              backgroundImage={cardImages[3]}
+              disableAutoFetch={true}
+            >
+              <MaterialCommunityIcons
+                name="book-plus"
+                size={32}
+                color={primary}
+                style={styles.cardIcon}
+              />
+              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+                Personal Devotion
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+                AI-tailored devotionals
+              </Text>
+            </CardBackground>
           </TouchableOpacity>
         </View>
 
@@ -365,7 +409,8 @@ export default function HomeScreen() {
                     style={[
                       styles.devotionalTitle,
                       {
-                        color: text,
+                        // color: text,
+                        color: "#f8f6ff",
                         textShadowColor: "rgba(0, 0, 0, 0.8)",
                         textShadowOffset: { width: 1, height: 1 },
                         textShadowRadius: 4,
@@ -387,7 +432,8 @@ export default function HomeScreen() {
                   style={[
                     styles.devotionalHeading,
                     {
-                      color: text,
+                      // color: text,
+                      color: "#f8f6ff",
                       textShadowColor: "rgba(0, 0, 0, 0.8)",
                       textShadowOffset: { width: 1, height: 1 },
                       textShadowRadius: 4,
@@ -531,7 +577,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
+    shadowOpacity: 0.6,
     shadowRadius: 8,
     elevation: 2,
   },
@@ -544,8 +590,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   cardSubtitle: {
-    fontSize: 13,
-    fontWeight: "400",
+    fontSize: 14,
+    fontWeight: "500",
     textAlign: "center",
     opacity: 0.8,
   },

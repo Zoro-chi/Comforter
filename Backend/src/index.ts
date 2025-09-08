@@ -21,6 +21,7 @@ import conversationRouter from "./routes/conversationRoute";
 import bookmarkRouter from "./routes/bookmarkRoute";
 import testRouter from "./routes/test";
 import videosRouter from "./routes/videos";
+import imagesRouter from "./routes/images";
 
 import {
   HandleErrorWithLogger,
@@ -70,6 +71,7 @@ app.use("/api/websocket", websocketRouter);
 app.use("/api/conversations", conversationRouter);
 app.use("/api/bookmarks", bookmarkRouter);
 app.use("/api/videos", videosRouter);
+app.use("/api/images", imagesRouter);
 
 // Define a simple route
 app.get("/", (req: Request, res: Response) => {

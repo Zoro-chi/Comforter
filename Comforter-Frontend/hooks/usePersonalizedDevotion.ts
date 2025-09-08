@@ -62,7 +62,12 @@ const getCacheKey = (userId: string, date: string) =>
 const isCacheValid = (cacheTime: number): boolean => {
   const now = new Date().getTime();
   const hoursElapsed = (now - cacheTime) / (1000 * 60 * 60);
-  return hoursElapsed < CACHE_EXPIRY_HOURS;
+
+  // Cache is only valid for 24 hours AND must be from the same calendar day
+  const cacheDate = new Date(cacheTime).toDateString();
+  const currentDate = new Date().toDateString();
+
+  return hoursElapsed < CACHE_EXPIRY_HOURS && cacheDate === currentDate;
 };
 
 const getCachedDevotional = async (
@@ -107,6 +112,32 @@ const setCachedDevotional = async (
     console.log(`Cached devotional for ${date}`);
   } catch (error) {
     console.error("Error caching devotional:", error);
+  }
+};
+
+const clearOldCaches = async (
+  userId: string,
+  currentDate: string
+): Promise<void> => {
+  try {
+    // Get all keys from AsyncStorage
+    const allKeys = await AsyncStorage.getAllKeys();
+
+    // Filter for devotional cache keys for this user
+    const devotionalKeys = allKeys.filter((key) =>
+      key.startsWith(`${DEVOTIONAL_CACHE_PREFIX}${userId}_`)
+    );
+
+    // Check each key and remove if it's from a different date
+    for (const key of devotionalKeys) {
+      const keyDate = key.split("_").pop(); // Extract date from key
+      if (keyDate && keyDate !== currentDate) {
+        await AsyncStorage.removeItem(key);
+        console.log(`Cleared old cache for date: ${keyDate}`);
+      }
+    }
+  } catch (error) {
+    console.error("Error clearing old caches:", error);
   }
 };
 
@@ -158,6 +189,9 @@ export const usePersonalizedDevotion = () => {
         throw new Error("User not authenticated");
       }
 
+      // Always check if we need to clear old caches from previous days first
+      await clearOldCaches(String(user.id), today);
+
       // Try to get from cache first (unless forcing refresh)
       if (!forceRefresh) {
         const cachedDevotional = await getCachedDevotional(
@@ -165,10 +199,26 @@ export const usePersonalizedDevotion = () => {
           today
         );
         if (cachedDevotional) {
-          console.log("Using cached devotional");
-          setTodaysDevotional(cachedDevotional);
-          setIsLoading(false);
-          return cachedDevotional;
+          // Additional check: make sure cached content isn't the fallback Zephaniah verse
+          const isLikelyFallback =
+            cachedDevotional.anchor_verse?.includes("Zephaniah 3:17") &&
+            (cachedDevotional.title?.includes("God's Faithful Presence") ||
+              cachedDevotional.title?.includes(
+                "Walking in God's Unwavering Faithfulness"
+              ));
+
+          if (isLikelyFallback) {
+            console.log(
+              "Cached devotional appears to be fallback content, fetching fresh"
+            );
+            const cacheKey = getCacheKey(String(user.id), today);
+            await AsyncStorage.removeItem(cacheKey);
+          } else {
+            console.log("Using cached devotional");
+            setTodaysDevotional(cachedDevotional);
+            setIsLoading(false);
+            return cachedDevotional;
+          }
         }
       } else {
         console.log("Force refresh - bypassing cache");
@@ -295,6 +345,36 @@ export const usePersonalizedDevotion = () => {
     return generatePersonalizedDevotional(request);
   };
 
+  const clearDevotionalCache = async (): Promise<void> => {
+    try {
+      if (!user?.id) {
+        console.warn("No user ID available for cache clearing");
+        return;
+      }
+
+      // Get all keys from AsyncStorage
+      const allKeys = await AsyncStorage.getAllKeys();
+
+      // Filter for devotional cache keys for this user
+      const devotionalKeys = allKeys.filter((key) =>
+        key.startsWith(`${DEVOTIONAL_CACHE_PREFIX}${user.id}_`)
+      );
+
+      // Remove all devotional cache keys for this user
+      if (devotionalKeys.length > 0) {
+        await AsyncStorage.multiRemove(devotionalKeys);
+        console.log(
+          `Cleared ${devotionalKeys.length} cached devotionals for user ${user.id}`
+        );
+      }
+
+      // Clear current state
+      setTodaysDevotional(null);
+    } catch (error) {
+      console.error("Error clearing devotional cache:", error);
+    }
+  };
+
   // Auto-fetch today's devotional on hook initialization
   useEffect(() => {
     if (user?.id && !todaysDevotional) {
@@ -317,6 +397,7 @@ export const usePersonalizedDevotion = () => {
     generateQuickDevotional,
     regenerateDevotional,
     generateDevotionalWithSermon,
+    clearDevotionalCache,
     clearError,
   };
 };

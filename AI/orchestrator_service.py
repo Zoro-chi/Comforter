@@ -2338,45 +2338,62 @@ async def get_today_personalized_devotional(
                     if check_data.get("exists") and check_data.get("devotional"):
                         existing_devotional = check_data["devotional"]
 
-                        # Check content quality and uniqueness
-                        content_quality_score = await validate_content_uniqueness(
-                            existing_devotional, user_id
+                        # Check if the existing devotional is the hardcoded fallback
+                        is_fallback = "Zephaniah 3:17" in existing_devotional.get(
+                            "anchor_verse", ""
+                        ) and (
+                            "God's Faithful Presence"
+                            in existing_devotional.get("title", "")
+                            or "Walking in God's Unwavering Faithfulness"
+                            in existing_devotional.get("title", "")
                         )
 
-                        # CRITICAL: Also check similarity with 6 months of devotionals to ensure long-term uniqueness
-                        similarity_score = await check_recent_content_similarity(
-                            user_id,
-                            existing_devotional,
-                            auth_header,
-                            exclude_today=True,
-                        )
-
-                        # If content quality is acceptable AND unique enough, return existing
-                        if content_quality_score >= 0.7 and similarity_score < 0.8:
+                        if is_fallback:
                             logger.info(
-                                f"Found high-quality, unique existing devotional for user {user_id} on {today_date} (quality: {content_quality_score:.2f}, similarity: {similarity_score:.2f})"
-                            )
-
-                            # Transform database fields to match frontend interface
-                            transformed_devotional = transform_devotional_for_frontend(
-                                existing_devotional
-                            )
-
-                            return {
-                                "success": True,
-                                "devotional": transformed_devotional,
-                                "message": "Retrieved today's devotional",
-                                "content_quality_score": content_quality_score,
-                                "similarity_score": similarity_score,
-                            }
-                        elif similarity_score >= 0.8:
-                            logger.info(
-                                f"Existing devotional too similar to content from last 6 months (similarity: {similarity_score:.2f}), generating fresh content for variety"
+                                f"Found fallback devotional for user {user_id}, generating fresh content"
                             )
                         else:
-                            logger.info(
-                                f"Existing devotional quality insufficient (score: {content_quality_score:.2f}), generating fresh content for premium experience"
+                            # Check content quality and uniqueness only if it's not a fallback
+                            content_quality_score = await validate_content_uniqueness(
+                                existing_devotional, user_id
                             )
+
+                            # CRITICAL: Also check similarity with 6 months of devotionals to ensure long-term uniqueness
+                            similarity_score = await check_recent_content_similarity(
+                                user_id,
+                                existing_devotional,
+                                auth_header,
+                                exclude_today=True,
+                            )
+
+                            # If content quality is acceptable AND unique enough, return existing
+                            if content_quality_score >= 0.7 and similarity_score < 0.8:
+                                logger.info(
+                                    f"Found high-quality, unique existing devotional for user {user_id} on {today_date} (quality: {content_quality_score:.2f}, similarity: {similarity_score:.2f})"
+                                )
+
+                                # Transform database fields to match frontend interface
+                                transformed_devotional = (
+                                    transform_devotional_for_frontend(
+                                        existing_devotional
+                                    )
+                                )
+
+                                return {
+                                    "success": True,
+                                    "devotional": transformed_devotional,
+                                    "message": "Retrieved today's devotional",
+                                    "content_quality_score": content_quality_score,
+                                    "similarity_score": similarity_score,
+                                }
+                            elif similarity_score >= 0.8:
+                                logger.info(
+                                    f"Existing devotional too similar to content from last 6 months (similarity: {similarity_score:.2f}), generating fresh content for variety"
+                                )
+                            else:
+                                logger.info(
+                                    f"Existing devotional quality insufficient (score: {content_quality_score:.2f}), generating fresh content for premium experience"
+                                )
 
         except Exception as db_check_error:
             logger.warning(
