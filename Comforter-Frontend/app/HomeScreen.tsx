@@ -14,7 +14,7 @@ import {
 } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
-import React from "react";
+import React, { useEffect } from "react";
 import useDisplayName from "@/hooks/useDisplayName";
 import {
   ActivityIndicator,
@@ -29,7 +29,7 @@ import {
 } from "react-native";
 import { ThemedView } from "../components/ThemedView";
 import { CardBackground } from "../components/CardBackground";
-import { Video, ResizeMode } from "expo-av";
+import { VideoView, useVideoPlayer } from "expo-video";
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -47,6 +47,29 @@ export default function HomeScreen() {
 
   // Get unique images for the 4 main cards
   const { images: cardImages, loading: imagesLoading } = useUniqueCardImages(4);
+
+  // Video players for expo-video
+  const videoPlayer = useVideoPlayer(devotional?.videoUrl || "", (player) => {
+    player.loop = true;
+    player.muted = true;
+    player.play();
+  });
+
+  const fallbackVideoPlayer = useVideoPlayer(
+    require("../assets/images/3671388-sd_640_360_30fps.mp4"),
+    (player) => {
+      player.loop = true;
+      player.muted = true;
+      player.play();
+    }
+  );
+
+  // Update video source when devotional changes
+  useEffect(() => {
+    if (devotional?.videoUrl) {
+      videoPlayer.replace(devotional.videoUrl);
+    }
+  }, [devotional?.videoUrl, videoPlayer]);
 
   const background = colors.background;
   const card = colors.surface;
@@ -376,25 +399,19 @@ export default function HomeScreen() {
             >
               {/* Video Background */}
               {devotional.videoUrl && (
-                <Video
-                  source={{ uri: devotional.videoUrl }}
+                <VideoView
+                  player={videoPlayer}
                   style={styles.videoBackground}
-                  shouldPlay
-                  isLooping
-                  isMuted
-                  resizeMode={ResizeMode.COVER}
+                  contentFit="cover"
                 />
               )}
 
               {/* Fallback to local video if no S3 video */}
               {!devotional.videoUrl && (
-                <Video
-                  source={require("../assets/images/3671388-sd_640_360_30fps.mp4")}
+                <VideoView
+                  player={fallbackVideoPlayer}
                   style={styles.videoBackground}
-                  shouldPlay
-                  isLooping
-                  isMuted
-                  resizeMode={ResizeMode.COVER}
+                  contentFit="cover"
                 />
               )}
 

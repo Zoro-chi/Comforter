@@ -23,6 +23,7 @@ class PublicDevotionalRepository {
       theme: devotionalData.theme,
       estimated_reading_time: devotionalData.estimatedReadingTime || 5,
       generation_timestamp: devotionalData.generationTimestamp || new Date(),
+      video_s3_key: devotionalData.videoS3Key, // Add S3 key for background video
       // Map nested video object to individual database fields
       ...(devotionalData.video && {
         video_id: devotionalData.video.videoId,
@@ -80,6 +81,7 @@ class PublicDevotionalRepository {
       theme: devotionalData.theme,
       estimated_reading_time: devotionalData.estimatedReadingTime || 5,
       generation_timestamp: devotionalData.generationTimestamp || new Date(),
+      video_s3_key: devotionalData.videoS3Key, // Add S3 key for background video
       // Map nested video object to individual database fields
       ...(devotionalData.video && {
         video_id: devotionalData.video.videoId,

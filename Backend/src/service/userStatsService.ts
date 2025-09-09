@@ -123,8 +123,25 @@ export const recordUserActivity = async (
             updates.streak_count
           );
         } else {
-          // Gap in activity - reset streak
-          updates.streak_count = 1;
+          // Gap in activity - check if streak should be reset to 0 first
+          const lastActiveDate = new Date(userStats.last_active_date);
+          lastActiveDate.setHours(0, 0, 0, 0);
+
+          const currentDate = new Date(activityDateObj);
+          currentDate.setHours(0, 0, 0, 0);
+
+          const daysDiff = Math.floor(
+            (currentDate.getTime() - lastActiveDate.getTime()) /
+              (24 * 60 * 60 * 1000)
+          );
+
+          if (daysDiff > 1) {
+            // More than 1 day gap - streak was broken, reset to 0 then start at 1
+            updates.streak_count = 1;
+          } else {
+            // Exactly 1 day gap (missed yesterday, back today) - start fresh at 1
+            updates.streak_count = 1;
+          }
           updates.streak_start_date = activityDateObj;
         }
 
@@ -191,13 +208,38 @@ export const getUserStats = async (
   )) as [{ days_active_30d: string }];
 
   return {
-    streak_count: userStats.streak_count,
+    streak_count: calculateCurrentStreak(userStats),
     longest_streak: userStats.longest_streak,
     total_devotionals_completed: userStats.total_devotionals_completed,
     total_prayers: userStats.total_prayers,
     days_active_30d: parseInt(result.days_active_30d) || 0,
   };
 };
+
+// Helper function to calculate current streak based on activity gaps
+function calculateCurrentStreak(userStats: any): number {
+  if (!userStats.last_active_date || userStats.streak_count === 0) {
+    return 0;
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const lastActiveDate = new Date(userStats.last_active_date);
+  lastActiveDate.setHours(0, 0, 0, 0);
+
+  const daysSinceActive = Math.floor(
+    (today.getTime() - lastActiveDate.getTime()) / (24 * 60 * 60 * 1000)
+  );
+
+  // If more than 1 day since last activity, current streak should be 0
+  if (daysSinceActive > 1) {
+    return 0;
+  }
+
+  // If active today or yesterday, return stored streak
+  return userStats.streak_count;
+}
 
 export const initializeUserStats = async (
   userId: number

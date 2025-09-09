@@ -118,4 +118,48 @@ export const bibleService = {
 
     return data;
   },
+
+  async searchBible(query: string, translation = "KJV", page = 1, limit = 20) {
+    const headers = await getAuthHeaders();
+    const url = `${BACKEND_URL}/api/bible/${translation}/search`;
+
+    // Dev logging
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log(
+        "[bibleService] searchBible query:",
+        query,
+        "translation:",
+        translation,
+        "page:",
+        page,
+        "limit:",
+        limit
+      );
+    }
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, page, limit }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to search Bible");
+    }
+
+    const data = await res.json();
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      try {
+        // Log a compact snapshot of returned data
+        const sample = Array.isArray(data?.response)
+          ? data.response.slice(0, 3)
+          : data.response;
+        console.debug("[bibleService] searchBible results sample:", sample);
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    return data;
+  },
 };

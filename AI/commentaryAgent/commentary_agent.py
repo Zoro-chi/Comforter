@@ -382,8 +382,17 @@ class CommentaryAgent(BaseAgent):
         if not request.parsed_verses:
             request.parsed_verses = []
 
-        # Check if frontend provided verse_content directly - use it if available
+        # Check if frontend provided verse_content or verse_text directly - use it if available
         verse_content = getattr(request, "verse_content", None)
+        verse_text = getattr(request, "verse_text", None)
+
+        # Debug logging
+        logger.info(
+            f"Commentary agent received - verse_content: {verse_content}, verse_text: {verse_text}"
+        )
+
+        if not verse_content:
+            verse_content = verse_text
         if not verse_content and getattr(request, "additional_context", None):
             verse_content = request.additional_context.get("verse_content")
 
@@ -504,6 +513,23 @@ class CommentaryAgent(BaseAgent):
             logger.info(
                 f"Successfully parsed {len(parsed_verses)} verses from verse_content"
             )
+
+            # If no verses were parsed using the numbered pattern, treat the entire content as a single verse
+            if not parsed_verses and verse_content.strip():
+                logger.info(
+                    "No numbered verses found, treating entire content as single verse"
+                )
+                parsed_verses = [
+                    {
+                        "id": None,
+                        "text": verse_content.strip(),
+                        "reference": verse_reference or "Selected Verse",
+                    }
+                ]
+                logger.info(
+                    f"Created single verse entry with {len(verse_content)} characters"
+                )
+
             return parsed_verses
 
         except Exception as e:

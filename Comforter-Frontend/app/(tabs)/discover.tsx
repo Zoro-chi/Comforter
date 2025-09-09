@@ -2,10 +2,12 @@ import CommentaryModal from "@/components/CommentaryModal";
 import SpeechToText from "@/components/SpeechToText";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
+import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useCommentary } from "@/hooks/useCommentary";
+import { useSearch, SearchResult } from "@/hooks/useSearch";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   FlatList,
   SafeAreaView,
@@ -13,6 +15,7 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
 import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
@@ -28,6 +31,57 @@ interface Verse {
 const DiscoverScreen = () => {
   const [selectedTab, setSelectedTab] = useState("All Verses");
   const [searchText, setSearchText] = useState("");
+  const [useAISearch, setUseAISearch] = useState(false);
+
+  // Get user's preferred scripture version
+  const { user } = useAuth();
+  const getUserPreferredTranslation = () => {
+    const preferences = (user?.preferences as any) || {};
+    const spiritual = preferences.spiritualPreferences || {};
+    const scriptureVersion = spiritual.scriptureVersion || "kjv";
+
+    // Convert preference value to backend translation code
+    const translationMap: { [key: string]: string } = {
+      asv: "ASV",
+      bsb: "BSB",
+      kjv: "KJV",
+      esv: "ESV",
+      nasb: "NASB",
+      niv: "NIV",
+      nlt: "NLT",
+      rsv: "RSV",
+    };
+
+    const translation = translationMap[scriptureVersion] || "KJV";
+
+    // Debug logging
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log(
+        `[Discover] User preferred scripture version: ${scriptureVersion} -> ${translation}`
+      );
+    }
+
+    return translation;
+  };
+
+  const preferredTranslation = getUserPreferredTranslation();
+
+  // Use search hook for Bible/AI search
+  const {
+    searchResults,
+    loading: searchLoading,
+    loadingMore,
+    error: searchError,
+    hasSearched,
+    hasMore,
+    search,
+    loadMore,
+    clearSearch,
+  } = useSearch({
+    useAISearch,
+    translation: preferredTranslation,
+    limit: 20,
+  });
 
   // Use our custom hook for commentary
   const {
@@ -50,24 +104,59 @@ const DiscoverScreen = () => {
   const topics = ["Peace", "Love", "Faith", "Hope", "Strength"];
   const tabs = ["All Verses", "Old Testament", "New Testament"];
 
-  const verses: Verse[] = [
+  // Sample verses for when no search is performed
+  const sampleVerses: SearchResult[] = [
     {
       id: "1",
-      title: "Philippians 4:6-7",
+      book_name: "Philippians",
+      chapter: 4,
+      verse: 6,
+      reference: "Philippians 4:6-7",
       testament: "New Testament",
-      content: `"Do not be anxious about anything, but in every situation, by prayer and petition, with thanksgiving, present your requests to God. And the peace of God, which transcends all understanding, will guard your hearts and your minds in Christ Jesus."`,
-      tags: ["Peace", "Prayer"],
-      isFavorite: false,
+      text: `"Do not be anxious about anything, but in every situation, by prayer and petition, with thanksgiving, present your requests to God. And the peace of God, which transcends all understanding, will guard your hearts and your minds in Christ Jesus."`,
     },
     {
       id: "2",
-      title: "Jeremiah 29:11",
+      book_name: "Jeremiah",
+      chapter: 29,
+      verse: 11,
+      reference: "Jeremiah 29:11",
       testament: "Old Testament",
-      content: `"For I know the plans I have for you," declares the Lord, "plans to prosper you and not to harm you, to give you hope and a future."`,
-      tags: ["Hope", "Future"],
-      isFavorite: true,
+      text: `"For I know the plans I have for you," declares the Lord, "plans to prosper you and not to harm you, to give you hope and a future."`,
     },
   ];
+
+  // Determine which verses to display
+  const displayedVerses = useMemo(() => {
+    let versesToShow = hasSearched ? searchResults : sampleVerses;
+
+    // Filter by selected tab
+    if (selectedTab !== "All Verses") {
+      versesToShow = versesToShow.filter(
+        (verse) => verse.testament === selectedTab
+      );
+    }
+
+    return versesToShow;
+  }, [hasSearched, searchResults, sampleVerses, selectedTab]);
+
+  // Auto-search when search text changes (with debounce)
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      if (searchText.trim()) {
+        search(searchText.trim());
+      } else {
+        clearSearch();
+      }
+    }, 500); // 500ms debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [searchText, search, clearSearch]);
+
+  // Handle topic selection
+  const handleTopicPress = (topic: string) => {
+    setSearchText(topic);
+  };
 
   const handleSpeechResult = (transcript: string) => {
     setSearchText(transcript);
@@ -83,12 +172,33 @@ const DiscoverScreen = () => {
   };
 
   // Handler to show commentary
-  const handleShowCommentary = (verse: Verse) => {
-    fetchCommentary(verse.content);
-  };
+  const handleShowCommentary = (verse: SearchResult) => {
+    // Extract book name, chapter, and verse number for better context
+    const bookName = verse.book_name;
+    const chapter = verse.chapter;
+    const verseNumber = verse.verse;
 
+    // Debug logging
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.log("[discover] handleShowCommentary called with:", {
+        bookName,
+        chapter,
+        verseNumber,
+        textLength: verse.text?.length || 0,
+        text: verse.text?.substring(0, 100) + "...", // First 100 chars
+      });
+    }
+
+    if (bookName && chapter && verseNumber && verse.text?.trim()) {
+      fetchCommentary(verse.text, bookName, chapter, verseNumber);
+    } else {
+      // Fallback to just the text with reference
+      const fallbackText = verse.text?.trim() || "No verse text available";
+      fetchCommentary(`${verse.reference}\n\n${fallbackText}`);
+    }
+  };
   const renderTopic = (topic: string, index: number) => (
-    <TouchableOpacity key={index}>
+    <TouchableOpacity key={index} onPress={() => handleTopicPress(topic)}>
       <ThemedView
         style={[
           styles.topicButton,
@@ -104,7 +214,44 @@ const DiscoverScreen = () => {
     </TouchableOpacity>
   );
 
-  const renderVerse = ({ item }: { item: Verse }) => (
+  const renderListHeader = () => (
+    <ThemedView style={[{ backgroundColor: background }]}>
+      {/* Popular Topics */}
+      <ThemedText
+        type="defaultSemiBold"
+        style={[styles.sectionTitle, { color: text }]}
+      >
+        Popular Topics
+      </ThemedText>
+      <ThemedView
+        style={[styles.topicsContainer, { backgroundColor: background }]}
+      >
+        {topics.map((topic, index) => renderTopic(topic, index))}
+      </ThemedView>
+    </ThemedView>
+  );
+
+  const renderListFooter = () => {
+    if (!loadingMore) return null;
+    return (
+      <ThemedView
+        style={[styles.loadingFooter, { backgroundColor: background }]}
+      >
+        <ActivityIndicator size="small" color={primary} />
+        <ThemedText style={[styles.loadingText, { color: text }]}>
+          Loading more verses...
+        </ThemedText>
+      </ThemedView>
+    );
+  };
+
+  const handleLoadMore = () => {
+    if (hasMore && !loadingMore && searchResults.length > 0) {
+      loadMore();
+    }
+  };
+
+  const renderVerse = ({ item }: { item: SearchResult }) => (
     <ThemedView
       style={[
         styles.verseCard,
@@ -127,7 +274,7 @@ const DiscoverScreen = () => {
               type="defaultSemiBold"
               style={[styles.verseTitle, { color: text }]}
             >
-              {item.title}
+              {item.reference}
             </ThemedText>
             <ThemedText
               style={[styles.testamentText, { opacity: 0.7, color: text }]}
@@ -146,11 +293,7 @@ const DiscoverScreen = () => {
             <Feather name="share" size={20} color={primary} />
           </TouchableOpacity>
           <TouchableOpacity>
-            <MaterialIcons
-              name={item.isFavorite ? "favorite" : "favorite-border"}
-              size={24}
-              color={item.isFavorite ? "#E11D48" : icon}
-            />
+            <MaterialIcons name="favorite-border" size={24} color={icon} />
           </TouchableOpacity>
         </ThemedView>
       </ThemedView>
@@ -167,29 +310,12 @@ const DiscoverScreen = () => {
           <ThemedText
             style={[styles.verseContent, { fontStyle: "italic", color: text }]}
           >
-            {item.content}
+            {item.text}
           </ThemedText>
         </ThemedView>
       </ThemedView>
 
       <ThemedView style={[styles.tagsContainer, { backgroundColor: surface }]}>
-        {item.tags.map((tag, index) => (
-          <TouchableOpacity key={index}>
-            <ThemedView
-              style={[
-                styles.tagButton,
-                { borderColor: border, backgroundColor: surface },
-              ]}
-              lightColor={surface}
-              darkColor={surface}
-            >
-              <ThemedText style={[styles.tagText, { color: text }]}>
-                {tag}
-              </ThemedText>
-            </ThemedView>
-          </TouchableOpacity>
-        ))}
-
         {/* Commentary Button */}
         <TouchableOpacity
           style={[
@@ -241,8 +367,92 @@ const DiscoverScreen = () => {
             value={searchText}
             onChangeText={handleSearchTextChange}
           />
+          {searchLoading && (
+            <ThemedView
+              style={[styles.loadingContainer, { backgroundColor: surface }]}
+            >
+              <ThemedText style={[styles.loadingText, { color: text }]}>
+                🔍
+              </ThemedText>
+            </ThemedView>
+          )}
           <SpeechToText onResult={handleSpeechResult} size={20} color={icon} />
         </ThemedView>
+
+        {/* AI Search Toggle */}
+        <ThemedView
+          style={[
+            styles.searchOptionsContainer,
+            { backgroundColor: background },
+          ]}
+        >
+          <ThemedView
+            style={{ flexDirection: "row", alignItems: "center", flex: 1 }}
+          >
+            <ThemedText style={[styles.searchModeLabel, { color: text }]}>
+              Search Mode:
+            </ThemedText>
+            <TouchableOpacity
+              style={[
+                styles.searchModeToggle,
+                {
+                  backgroundColor: useAISearch ? primary : surface,
+                  borderColor: border,
+                  marginLeft: 8,
+                },
+              ]}
+              onPress={() => setUseAISearch(!useAISearch)}
+            >
+              <ThemedText
+                style={[
+                  styles.searchModeText,
+                  { color: useAISearch ? "white" : text },
+                ]}
+              >
+                {useAISearch ? "🤖 AI Search" : "📖 Bible Search"}
+              </ThemedText>
+            </TouchableOpacity>
+          </ThemedView>
+
+          {!useAISearch && (
+            <ThemedView style={{ alignItems: "flex-end" }}>
+              <ThemedText
+                style={[
+                  styles.translationIndicator,
+                  { color: text, opacity: 0.7 },
+                ]}
+              >
+                {preferredTranslation}
+              </ThemedText>
+            </ThemedView>
+          )}
+        </ThemedView>
+
+        {/* Search Error */}
+        {searchError && (
+          <ThemedView
+            style={[styles.errorContainer, { backgroundColor: background }]}
+          >
+            <ThemedText style={[styles.errorText, { color: "#E11D48" }]}>
+              ⚠️ {searchError}
+            </ThemedText>
+          </ThemedView>
+        )}
+
+        {/* Search Results Summary */}
+        {hasSearched && (
+          <ThemedView
+            style={[styles.resultsContainer, { backgroundColor: background }]}
+          >
+            <ThemedText style={[styles.resultsText, { color: text }]}>
+              {searchResults.length === 0
+                ? "No verses found"
+                : `Found ${searchResults.length} verse${
+                    searchResults.length !== 1 ? "s" : ""
+                  }`}
+            </ThemedText>
+          </ThemedView>
+        )}
 
         {/* Tabs */}
         <ThemedView
@@ -271,32 +481,22 @@ const DiscoverScreen = () => {
           ))}
         </ThemedView>
 
-        <ScrollView
-          style={[styles.content, { backgroundColor: background }]}
+        <FlatList
+          data={displayedVerses}
+          renderItem={renderVerse}
+          keyExtractor={(item) =>
+            item.id || `${item.book_name}-${item.chapter}-${item.verse}`
+          }
+          ListHeaderComponent={renderListHeader}
+          ListFooterComponent={renderListFooter}
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.1}
           showsVerticalScrollIndicator={false}
-        >
-          {/* Popular Topics */}
-          <ThemedText
-            type="defaultSemiBold"
-            style={[styles.sectionTitle, { color: text }]}
-          >
-            Popular Topics
-          </ThemedText>
-          <ThemedView
-            style={[styles.topicsContainer, { backgroundColor: background }]}
-          >
-            {topics.map((topic, index) => renderTopic(topic, index))}
-          </ThemedView>
-
-          {/* Verses List */}
-          <FlatList
-            data={verses}
-            renderItem={renderVerse}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-            contentContainerStyle={styles.versesList}
-          />
-        </ScrollView>
+          contentContainerStyle={[
+            styles.content,
+            { backgroundColor: background },
+          ]}
+        />
 
         {/* Commentary Modal - Using our reusable component */}
         <CommentaryModal
@@ -515,6 +715,59 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+  },
+  loadingContainer: {
+    paddingHorizontal: 8,
+  },
+  loadingText: {
+    fontSize: 16,
+  },
+  searchOptionsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  searchModeLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  searchModeToggle: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  searchModeText: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  errorContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    textAlign: "center",
+  },
+  resultsContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+  },
+  resultsText: {
+    fontSize: 12,
+    opacity: 0.7,
+    textAlign: "center",
+  },
+  loadingFooter: {
+    paddingVertical: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  translationIndicator: {
+    fontSize: 12,
+    fontWeight: "500",
   },
 });
 

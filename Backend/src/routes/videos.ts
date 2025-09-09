@@ -10,7 +10,7 @@ const router = express.Router();
  */
 router.post("/select", async (req, res) => {
   try {
-    const { monthsThreshold = 6 } = req.body;
+    const { monthsThreshold = 1 } = req.body; // Changed from 6 to 1 month default
 
     const selectedVideo = await s3VideoService.pickAndReserveVideo(
       monthsThreshold

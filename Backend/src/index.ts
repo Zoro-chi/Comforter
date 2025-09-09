@@ -27,6 +27,7 @@ import {
   HandleErrorWithLogger,
   HandleUnCaughtException,
 } from "./utils/error/handler";
+import { mediaImportScheduler } from "./service/mediaImportScheduler";
 import { httpLogger, logger } from "./utils/logger";
 import { WebSocketService } from "./service/websocketService";
 
@@ -136,4 +137,9 @@ server.listen(port, () => {
     port,
     wsPath: "/ws/chat",
   });
+
+  // Initialize the media import scheduler (constructor starts the scheduled tasks)
+  logger.info(
+    "Media import scheduler initialized - automated imports will run daily at 2:00 AM UTC"
+  );
 });

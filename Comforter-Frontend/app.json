@@ -49,7 +49,8 @@
         }
       ],
       "@react-native-voice/voice",
-      "expo-font"
+      "expo-font",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true

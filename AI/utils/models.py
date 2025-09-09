@@ -121,8 +121,8 @@ class CommentaryRequest(BaseModel):
         ..., description="Type of commentary (theological, historical, practical)"
     )
     user_id: str = Field(..., description="ID of the user")
-    verse_content: Optional[str] = Field(
-        None, description="Raw verse content text when available"
+    verse_text: Optional[str] = Field(
+        None, description="Raw verse text content when available"
     )
 
     class Config:

@@ -572,8 +572,8 @@ async def generate_commentary(
                 "type": RequestType.COMMENTARY,
                 "query": request.verse_reference,  # Use verse_reference as the query so orchestrator can extract it
                 "verse_reference": request.verse_reference,
-                # Include raw verse_content when provided by the frontend so agents can use it
-                "verse_content": getattr(request, "verse_content", None),
+                # Include raw verse_text when provided by the frontend so agents can use it
+                "verse_text": getattr(request, "verse_text", None),
                 "commentary_type": request.commentary_type,
                 "user_id": request.user_id,
             }

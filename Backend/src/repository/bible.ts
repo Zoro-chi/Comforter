@@ -204,9 +204,12 @@ export const getVerseByChapterIdAndNumber = async (
 
 export const searchBibleVerses = async (
   query: string,
-  translationCode = "KJV"
+  translationCode = "KJV",
+  page = 1,
+  limit = 20
 ) => {
   const { Verse, Book } = getModels(translationCode);
+  const offset = (page - 1) * limit;
 
   return await Verse.findAll({
     where: Sequelize.literal(
@@ -219,6 +222,12 @@ export const searchBibleVerses = async (
         attributes: ["name"],
       },
     ],
-    limit: 10,
+    limit,
+    offset,
+    order: [
+      ["book_id", "ASC"],
+      ["chapter", "ASC"],
+      ["verse", "ASC"],
+    ],
   });
 };

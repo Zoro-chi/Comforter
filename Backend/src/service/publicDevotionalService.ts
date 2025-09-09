@@ -69,6 +69,25 @@ const toDTO = async (
 export const savePublicDevotional = async (
   data: CreatePublicDevotionalDTO
 ): Promise<PublicDevotionalDTO> => {
+  // Automatically assign a video background if not provided
+  if (!data.videoS3Key) {
+    try {
+      const selectedVideo = await s3VideoService.pickAndReserveVideo();
+      if (selectedVideo) {
+        data.videoS3Key = selectedVideo.s3_key;
+        console.log(
+          `🎬 Auto-assigned video background: ${selectedVideo.s3_key} (ID: ${selectedVideo.id}) to devotional for ${data.date}`
+        );
+      }
+    } catch (error) {
+      console.error(
+        "⚠️ Failed to auto-assign video background for devotional:",
+        error
+      );
+      // Continue without video - don't fail devotional creation
+    }
+  }
+
   const [devotional] = await PublicDevotionalRepository.upsertPublicDevotional(
     data
   );

@@ -40,6 +40,18 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
         if (verseContent && verseContent.trim().length > 0) {
           verse_content = verseContent.trim();
         }
+
+        // Debug logging
+        if (typeof __DEV__ !== "undefined" && __DEV__) {
+          console.log("[useCommentary] Processing with explicit reference:", {
+            book,
+            chapter,
+            verseNumber,
+            verseReference,
+            verseContentLength: verseContent?.length || 0,
+            verse_content_set: !!verse_content,
+          });
+        }
       } else if (verseContent && verseContent.trim().length > 0) {
         const trimmed = verseContent.trim();
 
@@ -53,8 +65,10 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
           const rest = trimmed.split(/\r?\n/).slice(1).join("\n").trim();
           verse_content = rest.length > 0 ? rest : undefined;
         } else {
-          // No explicit compact ref found; treat the whole payload as verseReference
-          verseReference = trimmed;
+          // No explicit compact ref found; since we have verse content from search results,
+          // we should use a default reference and include the content
+          verseReference = "Selected Verse";
+          verse_content = trimmed;
         }
       } else {
         verseReference =
@@ -97,6 +111,16 @@ export const useCommentary = ({}: UseCommentaryProps = {}) => {
 
       let result: any;
       try {
+        // Debug logging
+        if (typeof __DEV__ !== "undefined" && __DEV__) {
+          console.log("[useCommentary] Request payload:", {
+            verse_reference: requestPayload.verse_reference,
+            verse_text: requestPayload.verse_text ? "PROVIDED" : "NOT_PROVIDED",
+            commentary_type: requestPayload.commentary_type,
+            user_preferences: requestPayload.user_preferences,
+          });
+        }
+
         result = await aiService.generateCommentary(requestPayload);
       } catch (err: any) {
         // Surface rate-limit friendly message when available

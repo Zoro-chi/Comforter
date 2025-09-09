@@ -42,7 +42,7 @@ interface PrayerRequest {
 
 interface CommentaryRequest {
   verse_reference: string;
-  verse_text?: string; // Optional verse text content
+  verse_text?: string; // Changed back to verse_text to match backend expectation
   commentary_type: string;
   user_preferences?: EnhancedUserPreferences; // Enhanced preferences
   user_id?: string; // Optional since aiService will add it
@@ -467,6 +467,11 @@ class AIService {
       content_focus: enhancedPrefs.content_focus,
       scripture_version: enhancedPrefs.scripture_version,
     });
+
+    console.log(
+      "[aiService] Full request payload:",
+      JSON.stringify(requestWithEnhancedData, null, 2)
+    );
 
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/commentary/generate`,

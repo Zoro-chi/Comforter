@@ -858,8 +858,12 @@ class OrchestratorAgent(BaseAgent):
             from commentaryAgent.commentary_agent import CommentaryRequest
 
             verse_ref = self._extract_verse_reference(orchestrator_request.query)
+            # Pass verse_text from the orchestrator request if available
+            verse_text = getattr(orchestrator_request, "verse_text", None)
+
             return CommentaryRequest(
                 verse_reference=verse_ref,
+                verse_text=verse_text,  # Pass the verse text if available
                 user_preferences=orchestrator_request.user_preferences,
                 additional_context=orchestrator_request.additional_context,
             )

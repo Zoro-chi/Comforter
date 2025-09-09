@@ -101,39 +101,61 @@ export class S3VideoService {
   }
 
   /**
-   * Select and reserve a video that hasn't been used in the specified number of months
-   * Uses database transaction to prevent race conditions
+   * Select and reserve a video using proper rotation logic:
+   * 1. First, prioritize videos that have never been used
+   * 2. Then, select the least recently used video
+   * 3. Avoid selecting the same video within 24 hours unless all videos have been used
    */
   async pickAndReserveVideo(
-    monthsThreshold = 6
+    monthsThreshold = 1 // Keep for backward compatibility but implement better logic
   ): Promise<VideoSelectionResult | null> {
     const transaction = await sequelize.transaction();
 
     try {
-      // First, try to find videos that haven't been used in the threshold period
-      const eligibleVideos = (await sequelize.query(
+      // Step 1: Try to find videos that have never been used
+      const unusedVideos = (await sequelize.query(
         `
         SELECT id, s3_key, filename, width, height, duration_seconds, metadata
         FROM videos
         WHERE active = true 
-          AND (last_used_at IS NULL OR last_used_at <= (now() - INTERVAL '1 month' * :months))
+          AND last_used_at IS NULL
         ORDER BY RANDOM()
         LIMIT 1
         FOR UPDATE SKIP LOCKED
         `,
         {
-          replacements: { months: monthsThreshold },
           type: QueryTypes.SELECT,
           transaction,
         }
       )) as VideoSelectionResult[];
 
-      let selectedVideo = eligibleVideos[0];
+      let selectedVideo = unusedVideos[0];
 
-      // Fallback: if no videos meet the threshold, pick the least recently used
+      // Step 2: If no unused videos, find videos not used in the last 24 hours
+      if (!selectedVideo) {
+        const recentlyAvoidVideos = (await sequelize.query(
+          `
+          SELECT id, s3_key, filename, width, height, duration_seconds, metadata
+          FROM videos
+          WHERE active = true 
+            AND last_used_at <= (now() - INTERVAL '24 hours')
+          ORDER BY last_used_at ASC, usage_count ASC, RANDOM()
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+          `,
+          {
+            type: QueryTypes.SELECT,
+            transaction,
+          }
+        )) as VideoSelectionResult[];
+
+        selectedVideo = recentlyAvoidVideos[0];
+      }
+
+      // Step 3: Last resort - pick the least recently used video (even if recent)
       if (!selectedVideo) {
         console.log(
-          `⚠️ No videos available with ${monthsThreshold} month threshold, selecting least recently used`
+          `⚠️ All videos used recently, selecting least recently used`
         );
 
         const fallbackVideos = (await sequelize.query(
@@ -141,7 +163,7 @@ export class S3VideoService {
           SELECT id, s3_key, filename, width, height, duration_seconds, metadata
           FROM videos
           WHERE active = true
-          ORDER BY last_used_at NULLS FIRST, usage_count ASC, id ASC
+          ORDER BY last_used_at ASC, usage_count ASC, id ASC
           LIMIT 1
           FOR UPDATE SKIP LOCKED
           `,
