@@ -69,6 +69,8 @@ export default function BookmarksScreen() {
   const [bookmarkToDelete, setBookmarkToDelete] = useState<number | null>(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [bookmarkToShare, setBookmarkToShare] = useState<Bookmark | null>(null);
+  const [showPrayerModal, setShowPrayerModal] = useState(false);
+  const [selectedPrayer, setSelectedPrayer] = useState<Bookmark | null>(null);
 
   // Filter bookmarks based on search query and category
   const filteredBookmarks = useMemo<Bookmark[]>(() => {
@@ -281,6 +283,12 @@ export default function BookmarksScreen() {
 
   // Open bookmark in Scripture screen by parsing reference (e.g. "Genesis 1:2-4")
   const openBookmarkInScripture = (bookmark: Bookmark) => {
+    // Check if this is a prayer bookmark - show in modal instead
+    if (bookmark.category === "prayer") {
+      openPrayerModal(bookmark);
+      return;
+    }
+
     // Prefer explicit reference field; fallback to title
     const ref = bookmark.reference || bookmark.title || "";
 
@@ -318,6 +326,17 @@ export default function BookmarksScreen() {
 
     // Default: just open scripture
     router.push(`/(tabs)/scripture`);
+  };
+
+  // Prayer modal functions
+  const openPrayerModal = (prayer: Bookmark) => {
+    setSelectedPrayer(prayer);
+    setShowPrayerModal(true);
+  };
+
+  const closePrayerModal = () => {
+    setSelectedPrayer(null);
+    setShowPrayerModal(false);
   };
 
   const onRefresh = async () => {
@@ -549,6 +568,27 @@ export default function BookmarksScreen() {
       fontSize: 16,
       color: colors.text,
       fontWeight: "500",
+    },
+    prayerContent: {
+      fontSize: 16,
+      lineHeight: 24,
+      marginBottom: 16,
+    },
+    prayerPromptContainer: {
+      marginTop: 16,
+      paddingTop: 16,
+      borderTopWidth: 1,
+      borderTopColor: colors.secondary + "30",
+    },
+    prayerPromptLabel: {
+      fontSize: 14,
+      fontWeight: "600",
+      marginBottom: 8,
+    },
+    prayerPrompt: {
+      fontSize: 14,
+      lineHeight: 20,
+      fontStyle: "italic",
     },
   });
 
@@ -810,6 +850,71 @@ export default function BookmarksScreen() {
             >
               <Text style={styles.cancelButtonText}>Cancel</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Prayer Details Modal */}
+      <Modal
+        visible={showPrayerModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={closePrayerModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: colors.surface, maxHeight: "80%" },
+            ]}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 16,
+              }}
+            >
+              <Text
+                style={[
+                  styles.modalTitle,
+                  {
+                    color: colors.text,
+                    flex: 1,
+                    marginBottom: 0,
+                    marginRight: 16,
+                  },
+                ]}
+              >
+                {selectedPrayer?.title}
+              </Text>
+              <TouchableOpacity onPress={closePrayerModal}>
+                <MaterialIcons name="close" size={24} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={[styles.prayerContent, { color: colors.text }]}>
+                {selectedPrayer?.content}
+              </Text>
+              {selectedPrayer?.description && (
+                <View style={styles.prayerPromptContainer}>
+                  <Text
+                    style={[
+                      styles.prayerPromptLabel,
+                      { color: colors.secondary },
+                    ]}
+                  >
+                    Prayer Prompt:
+                  </Text>
+                  <Text
+                    style={[styles.prayerPrompt, { color: colors.secondary }]}
+                  >
+                    {selectedPrayer.description}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
           </View>
         </View>
       </Modal>

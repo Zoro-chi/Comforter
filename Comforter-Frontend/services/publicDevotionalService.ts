@@ -12,6 +12,12 @@ export interface TodaysDevotional {
   estimatedReadingTime?: number;
   videoS3Key?: string;
   videoUrl?: string;
+  openingPrayer?: string;
+  closingPrayer?: string;
+  reflectionQuestions?: string[];
+  actionStep?: string;
+  prayerPoints?: string[];
+  nextSuggestedReading?: string[];
   video?: {
     videoId: string;
     title: string;

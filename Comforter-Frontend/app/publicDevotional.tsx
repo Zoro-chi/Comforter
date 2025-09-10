@@ -17,6 +17,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
 import { useUserStats } from "@/hooks/useUserStats";
+import { useVerseContent } from "@/hooks/useVerseContent";
 import {
   publicDevotionalService,
   TodaysDevotional,
@@ -69,6 +70,16 @@ export default function PublicDevotionalScreen() {
   const currentDevotional = specificDevotional || todaysDevotional;
   const isLoading = specificLoading || loading;
   const currentError = specificError || error;
+
+  // Fetch actual verse content for the anchor verse
+  const {
+    verseContent,
+    loading: verseLoading,
+    error: verseError,
+  } = useVerseContent(
+    currentDevotional?.anchorVerse || "",
+    "KJV" // You can make this configurable based on user preferences
+  );
 
   // Load interaction data (stats and like status)
   React.useEffect(() => {
@@ -279,27 +290,6 @@ export default function PublicDevotionalScreen() {
 
   const { background, surface, text, secondary, primary } = colors;
 
-  // Format the anchor verse for display
-  const formatAnchorVerse = (
-    verse: string
-  ): { text: string; reference: string } => {
-    if (!verse) return { text: "", reference: "" };
-
-    // Extract verse reference and text
-    const versePattern = /^"([^"]+)"\s*-\s*(.+)$/;
-    const match = verse.match(versePattern);
-
-    if (match) {
-      const [, verseText, reference] = match;
-      return { text: verseText, reference };
-    }
-
-    // Fallback: assume the whole string is the verse
-    return { text: verse, reference: "" };
-  };
-
-  const verseData = formatAnchorVerse(currentDevotional?.anchorVerse || "");
-
   const renderVideo = () => {
     if (!currentDevotional?.video) return null;
 
@@ -438,17 +428,56 @@ export default function PublicDevotionalScreen() {
               </Text>
             )}
 
+            {/* Opening Prayer */}
+            {currentDevotional.openingPrayer && (
+              <View style={styles.sectionContainer}>
+                <Text style={[styles.sectionTitle, { color: primary }]}>
+                  Opening Prayer
+                </Text>
+                <View
+                  style={[
+                    styles.prayerContainer,
+                    { backgroundColor: background },
+                  ]}
+                >
+                  <Text style={[styles.prayerText, { color: text }]}>
+                    {currentDevotional.openingPrayer}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {/* Anchor Verse */}
-            {verseData.text && (
+            {verseContent && verseContent.verse_text && (
               <View style={styles.verseContainer}>
                 <Text style={[styles.verseText, { color: text }]}>
-                  "{verseData.text}"
+                  "{verseContent.verse_text}"
                 </Text>
-                {verseData.reference && (
-                  <Text style={[styles.verseReference, { color: primary }]}>
-                    — {verseData.reference}
-                  </Text>
-                )}
+                <Text style={[styles.verseReference, { color: primary }]}>
+                  — {verseContent.book_name} {verseContent.chapter}:
+                  {verseContent.verse}
+                </Text>
+              </View>
+            )}
+
+            {/* Show anchor verse reference if verse content is still loading */}
+            {!verseContent && currentDevotional?.anchorVerse && (
+              <View style={styles.verseContainer}>
+                <Text style={[styles.verseReference, { color: primary }]}>
+                  {currentDevotional.anchorVerse}
+                  {verseLoading && (
+                    <Text style={{ color: secondary }}>
+                      {" "}
+                      (Loading verse...)
+                    </Text>
+                  )}
+                  {verseError && (
+                    <Text style={{ color: secondary }}>
+                      {" "}
+                      (Unable to load verse text)
+                    </Text>
+                  )}
+                </Text>
               </View>
             )}
 
@@ -456,6 +485,105 @@ export default function PublicDevotionalScreen() {
             <Text style={[styles.devotionalContent, { color: text }]}>
               {currentDevotional.devotionalText}
             </Text>
+
+            {/* Reflection Questions */}
+            {currentDevotional.reflectionQuestions &&
+              currentDevotional.reflectionQuestions.length > 0 && (
+                <View style={styles.sectionContainer}>
+                  <Text style={[styles.sectionTitle, { color: primary }]}>
+                    Reflect & Consider
+                  </Text>
+                  {currentDevotional.reflectionQuestions.map(
+                    (question, index) => (
+                      <View key={index} style={styles.questionContainer}>
+                        <Text style={[styles.questionText, { color: text }]}>
+                          • {question}
+                        </Text>
+                      </View>
+                    )
+                  )}
+                </View>
+              )}
+
+            {/* Action Step */}
+            {currentDevotional.actionStep && (
+              <View style={styles.sectionContainer}>
+                <Text style={[styles.sectionTitle, { color: primary }]}>
+                  Today's Action
+                </Text>
+                <View
+                  style={[
+                    styles.actionStepContainer,
+                    { backgroundColor: background },
+                  ]}
+                >
+                  <Text style={[styles.actionStepText, { color: text }]}>
+                    {currentDevotional.actionStep}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Prayer Points */}
+            {currentDevotional.prayerPoints &&
+              currentDevotional.prayerPoints.length > 0 && (
+                <View style={styles.sectionContainer}>
+                  <Text style={[styles.sectionTitle, { color: primary }]}>
+                    Prayer Focus
+                  </Text>
+                  {currentDevotional.prayerPoints.map((point, index) => (
+                    <View key={index} style={styles.prayerPointContainer}>
+                      <Text style={[styles.prayerPointText, { color: text }]}>
+                        🙏🏽 {point}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+            {/* Closing Prayer */}
+            {currentDevotional.closingPrayer && (
+              <View style={styles.sectionContainer}>
+                <Text style={[styles.sectionTitle, { color: primary }]}>
+                  Closing Prayer
+                </Text>
+                <View
+                  style={[
+                    styles.prayerContainer,
+                    { backgroundColor: background },
+                  ]}
+                >
+                  <Text style={[styles.prayerText, { color: text }]}>
+                    {currentDevotional.closingPrayer}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {/* Next Suggested Reading */}
+            {currentDevotional.nextSuggestedReading &&
+              currentDevotional.nextSuggestedReading.length > 0 && (
+                <View style={styles.sectionContainer}>
+                  <Text style={[styles.sectionTitle, { color: primary }]}>
+                    Continue Reading
+                  </Text>
+                  <View style={styles.suggestedReadingContainer}>
+                    {currentDevotional.nextSuggestedReading.map(
+                      (reading, index) => (
+                        <Text
+                          key={index}
+                          style={[
+                            styles.suggestedReadingText,
+                            { color: secondary },
+                          ]}
+                        >
+                          📖 {reading}
+                        </Text>
+                      )
+                    )}
+                  </View>
+                </View>
+              )}
 
             {/* Video */}
             {renderVideo()}
@@ -795,5 +923,61 @@ const styles = StyleSheet.create({
   interactionCount: {
     fontSize: 14,
     fontWeight: "500",
+  },
+  // New devotional component styles
+  sectionContainer: {
+    marginTop: 24,
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 12,
+  },
+  questionContainer: {
+    marginBottom: 8,
+  },
+  questionText: {
+    fontSize: 16,
+    lineHeight: 24,
+    marginLeft: 8,
+  },
+  actionStepContainer: {
+    padding: 16,
+    borderRadius: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: "#4CAF50",
+  },
+  actionStepText: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontStyle: "italic",
+  },
+  prayerPointContainer: {
+    marginBottom: 8,
+  },
+  prayerPointText: {
+    fontSize: 16,
+    lineHeight: 24,
+    marginLeft: 8,
+  },
+  prayerContainer: {
+    padding: 16,
+    borderRadius: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: "#2196F3",
+  },
+  prayerText: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontStyle: "italic",
+  },
+  suggestedReadingContainer: {
+    gap: 8,
+  },
+  suggestedReadingText: {
+    fontSize: 16,
+    lineHeight: 24,
+    marginLeft: 8,
   },
 });
