@@ -57,6 +57,9 @@ COPY --from=builder /app/node_modules ./node_modules
 # Copy SQL files and data directories
 COPY src/data ./src/data
 
+# Copy scripts directory
+COPY src/scripts ./src/scripts
+
 # Copy migrations directory for Sequelize
 COPY migrations ./migrations
 

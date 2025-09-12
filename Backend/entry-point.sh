@@ -180,7 +180,7 @@ check_db_initialized() {
 prepare_sql_files() {
   echo "Preparing SQL files for database initialization..."
   mkdir -p /tmp/sql_files
-  for translation in KJV ASV BSB; do
+  for translation in KJV ASV BSB NIV; do
     echo "Preparing $translation files..."
     if [ -d "/app/src/data/$translation" ]; then
       cp -r "/app/src/data/$translation" "/tmp/sql_files/"
@@ -205,13 +205,13 @@ initialize_database() {
 
   echo "Dropping existing tables if they exist..."
   if [ -n "$DATABASE_URL" ]; then
-    psql "$DATABASE_URL" -c 'DROP TABLE IF EXISTS "bookmarks", "notes", "highlights", "BSB_verses", "BSB_chapters", "BSB_books", "ASV_verses", "ASV_chapters", "ASV_books", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
+    psql "$DATABASE_URL" -c 'DROP TABLE IF EXISTS "bookmarks", "notes", "highlights", "NIV_verses", "NIV_chapters", "NIV_books", "BSB_verses", "BSB_chapters", "BSB_books", "ASV_verses", "ASV_chapters", "ASV_books", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
   else
-    psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c 'DROP TABLE IF EXISTS "bookmarks", "notes", "highlights", "BSB_verses", "BSB_chapters", "BSB_books", "ASV_verses", "ASV_chapters", "ASV_books", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
+    psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -c 'DROP TABLE IF EXISTS "bookmarks", "notes", "highlights", "NIV_verses", "NIV_chapters", "NIV_books", "BSB_verses", "BSB_chapters", "BSB_books", "ASV_verses", "ASV_chapters", "ASV_books", "KJV_verses", "KJV_chapters", "KJV_books", "translations";'
   fi
 
   echo "Creating tables and loading Bible data..."
-  for translation in KJV ASV BSB; do
+  for translation in KJV ASV BSB NIV; do
     echo "Processing $translation translation..."
     if [ -f "/tmp/sql_files/$translation/tables.sql" ]; then
       if [ -n "$DATABASE_URL" ]; then
@@ -298,6 +298,36 @@ fi
 
 # Run Sequelize migrations (creates/updates tables defined in models)
 run_migrations
+
+# Import NIV Bible data if needed
+import_niv_data() {
+  echo "Checking if NIV data import is needed..."
+  
+  # Check if NIV verses exist
+  if [ -n "$DATABASE_URL" ]; then
+    NIV_VERSE_COUNT=$(psql "$DATABASE_URL" -t -c "SELECT COUNT(*) FROM \"NIV_verses\";" 2>/dev/null || echo "0")
+  else
+    NIV_VERSE_COUNT=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -t -c "SELECT COUNT(*) FROM \"NIV_verses\";" 2>/dev/null || echo "0")
+  fi
+  
+  NIV_VERSE_COUNT=$(echo $NIV_VERSE_COUNT | xargs) # trim whitespace
+  
+  if [ "$NIV_VERSE_COUNT" -gt "0" ]; then
+    echo "NIV data already exists ($NIV_VERSE_COUNT verses), skipping import."
+    return 0
+  fi
+  
+  echo "NIV data missing, attempting to import..."
+  if [ -f "/app/src/scripts/import_niv_data.sh" ]; then
+    chmod +x /app/src/scripts/import_niv_data.sh
+    /app/src/scripts/import_niv_data.sh
+  else
+    echo "NIV import script not found, skipping NIV data import."
+  fi
+}
+
+# Import NIV data after migrations
+import_niv_data
 
 # Run the Node.js application
 echo "Starting Backend service..."
