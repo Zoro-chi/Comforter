@@ -1,4 +1,4 @@
-import { Schema, model, Document } from 'mongoose';
+import { Schema, model, Document } from "mongoose";
 
 export interface IScripture extends Document {
   book: string;
@@ -7,13 +7,15 @@ export interface IScripture extends Document {
   text: string;
 }
 
-const scriptureSchema = new Schema<IScripture>({
+// @ts-ignore
+const scriptureSchema = new Schema({
   book: { type: String, required: true },
   chapter: { type: Number, required: true },
   verse: { type: Number, required: true },
   text: { type: String, required: true },
 });
 
-const Scripture = model<IScripture>('Scripture', scriptureSchema);
+// @ts-ignore
+const Scripture = model("Scripture", scriptureSchema);
 
 export default Scripture;

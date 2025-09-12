@@ -101,14 +101,11 @@ const proxyToAI = async (
       });
     }
     try {
-      logger.info(
-        "AI proxy - forwarding requestData: %s",
-        JSON.stringify(requestData).slice(0, 2000),
-        {
-          user_id: req.user?.id,
-          endpoint,
-        }
-      );
+      logger.info("AI proxy - forwarding requestData", {
+        user_id: req.user?.id,
+        endpoint,
+        requestData: JSON.stringify(requestData).slice(0, 2000),
+      });
     } catch (e) {
       logger.info("AI proxy - failed to stringify requestData", {
         error: String(e),
@@ -116,14 +113,11 @@ const proxyToAI = async (
     }
 
     if (forwardedAuthorization) {
-      logger.info(
-        "AI proxy - forwarded Authorization prefix: %s",
-        forwardedAuthorization.slice(0, 12),
-        {
-          user_id: req.user?.id,
-          endpoint,
-        }
-      );
+      logger.info("AI proxy - forwarded Authorization prefix", {
+        user_id: req.user?.id,
+        endpoint,
+        authPrefix: forwardedAuthorization.slice(0, 12),
+      });
     }
 
     // Build params to forward to AI service. Some AI endpoints expect a

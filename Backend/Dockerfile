@@ -57,6 +57,12 @@ COPY --from=builder /app/node_modules ./node_modules
 # Copy SQL files and data directories
 COPY src/data ./src/data
 
+# Copy migrations directory for Sequelize
+COPY migrations ./migrations
+
+# Copy Sequelize config
+COPY src/config ./src/config
+
 # Copy the entry point script
 COPY entry-point.sh ./
 RUN chmod +x ./entry-point.sh

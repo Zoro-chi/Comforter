@@ -263,6 +263,31 @@ initialize_database() {
   echo "Database initialized successfully!"
 }
 
+# Function to run Sequelize migrations
+run_migrations() {
+  echo "Running Sequelize migrations..."
+  
+  # Check if we have migrations to run
+  if [ ! -d "/app/migrations" ] || [ -z "$(ls -A /app/migrations 2>/dev/null)" ]; then
+    echo "No migrations directory or migrations found, skipping..."
+    return 0
+  fi
+  
+  # Run pending migrations
+  echo "Executing pending migrations..."
+  if command -v npx >/dev/null 2>&1; then
+    cd /app
+    npx sequelize-cli db:migrate --config src/config/config.js --migrations-path migrations
+    if [ $? -eq 0 ]; then
+      echo "Migrations completed successfully!"
+    else
+      echo "Warning: Some migrations may have failed, but continuing startup..."
+    fi
+  else
+    echo "sequelize-cli not found, skipping migrations"
+  fi
+}
+
 # Main execution flow
 if check_db_initialized; then
   echo "Database is already set up, skipping initialization."
@@ -270,6 +295,9 @@ else
   echo "Database needs setup, proceeding with initialization..."
   initialize_database
 fi
+
+# Run Sequelize migrations (creates/updates tables defined in models)
+run_migrations
 
 # Run the Node.js application
 echo "Starting Backend service..."

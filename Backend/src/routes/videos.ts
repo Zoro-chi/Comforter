@@ -12,6 +12,24 @@ router.post("/select", async (req, res) => {
   try {
     const { monthsThreshold = 1 } = req.body; // Changed from 6 to 1 month default
 
+    // First check if we have any videos at all
+    const stats = await s3VideoService.getUsageStats();
+    if (stats.totalVideos === 0) {
+      console.log("No videos in database, attempting to import from S3...");
+      try {
+        await s3VideoService.importVideosFromS3("videos/");
+        const newStats = await s3VideoService.getUsageStats();
+        console.log(`✅ Auto-imported ${newStats.totalVideos} videos from S3`);
+      } catch (importError) {
+        console.error("Failed to auto-import videos:", importError);
+        return res.status(404).json({
+          success: false,
+          message: "No videos available for selection and auto-import failed",
+          hint: "Please manually import videos using POST /api/videos/import",
+        });
+      }
+    }
+
     const selectedVideo = await s3VideoService.pickAndReserveVideo(
       monthsThreshold
     );
@@ -20,6 +38,8 @@ router.post("/select", async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "No videos available for selection",
+        hint: `Try increasing monthsThreshold (current: ${monthsThreshold}) or import more videos`,
+        stats: await s3VideoService.getUsageStats(),
       });
     }
 
@@ -115,6 +135,43 @@ router.get("/stats", async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to fetch video statistics",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+/**
+ * GET /api/videos/health
+ * Check video service health and availability
+ */
+router.get("/health", async (req, res) => {
+  try {
+    const stats = await s3VideoService.getUsageStats();
+    const hasVideos = stats.totalVideos > 0;
+    const hasNeverUsed = stats.neverUsed > 0;
+
+    res.json({
+      success: true,
+      data: {
+        healthy: hasVideos,
+        stats,
+        recommendations: {
+          ...(stats.totalVideos === 0 && {
+            import: "Run POST /api/videos/import to import videos from S3",
+          }),
+          ...(!hasNeverUsed &&
+            stats.totalVideos > 0 && {
+              threshold:
+                "All videos recently used, consider increasing monthsThreshold in selection requests",
+            }),
+        },
+      },
+    });
+  } catch (error) {
+    console.error("Error checking video health:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to check video service health",
       error: error instanceof Error ? error.message : "Unknown error",
     });
   }
