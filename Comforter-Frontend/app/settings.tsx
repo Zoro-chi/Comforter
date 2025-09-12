@@ -298,7 +298,7 @@ export default function SettingsScreen() {
         </View>
 
         {/* Notifications Section */}
-        <View style={styles.section}>
+        {/* <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Notifications
           </Text>
@@ -349,10 +349,10 @@ export default function SettingsScreen() {
               />
             </TouchableOpacity>
           </View>
-        </View>
+        </View> */}
 
         {/* Account Section */}
-        <View style={styles.section}>
+        {/* <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Account
           </Text>
@@ -407,10 +407,10 @@ export default function SettingsScreen() {
               />
             </TouchableOpacity>
           </View>
-        </View>
+        </View> */}
 
         {/* Support Section */}
-        <View style={styles.section}>
+        {/* <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
             Support
           </Text>
@@ -479,7 +479,7 @@ export default function SettingsScreen() {
               />
             </TouchableOpacity>
           </View>
-        </View>
+        </View> */}
 
         {/* Sign Out Button */}
         <TouchableOpacity

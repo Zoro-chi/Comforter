@@ -694,6 +694,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: 8,
+    outlineColor: "transparent",
   },
   attachButton: {
     padding: 8,

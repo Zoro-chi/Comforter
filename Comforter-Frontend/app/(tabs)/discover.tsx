@@ -5,11 +5,13 @@ import { ThemedView } from "@/components/ThemedView";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useCommentary } from "@/hooks/useCommentary";
-import { useSearch, SearchResult } from "@/hooks/useSearch";
+import { useSearch } from "@/hooks/useSearch";
+import { determineTestament } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   FlatList,
+  SectionList,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -27,6 +29,45 @@ interface Verse {
   tags: string[];
   isFavorite: boolean;
 }
+
+// UI display type for verses
+type DisplayVerse = {
+  id: string;
+  book_name: string;
+  chapter: number;
+  verse: number;
+  reference: string;
+  testament: "Old Testament" | "New Testament";
+  text: string;
+  book_id?: number;
+  verse_text?: string;
+};
+
+// Transform search results to display format
+const transformSearchResults = (results: any[]): DisplayVerse[] => {
+  return results.map((result, index) => {
+    // Handle both search result formats
+    const bookName = result.book_name || result.book || "Unknown";
+    const chapter = result.chapter || 0;
+    const verse = result.verse || result.verse_number || 0;
+    const text = result.verse_text || result.text || result.content || "";
+
+    return {
+      id:
+        result.id?.toString() ||
+        result.verse_id?.toString() ||
+        `verse-${index}`,
+      book_name: bookName,
+      chapter,
+      verse,
+      reference: `${bookName} ${chapter}:${verse}`,
+      testament: determineTestament(bookName),
+      text,
+      book_id: result.book_id,
+      verse_text: result.verse_text,
+    };
+  });
+};
 
 const DiscoverScreen = () => {
   const [selectedTab, setSelectedTab] = useState("All Verses");
@@ -80,7 +121,7 @@ const DiscoverScreen = () => {
   } = useSearch({
     useAISearch,
     translation: preferredTranslation,
-    limit: 20,
+    limit: 100, // Increased limit to get more diverse results
   });
 
   // Use our custom hook for commentary
@@ -94,7 +135,7 @@ const DiscoverScreen = () => {
 
   // Theme colors
   const { colors } = useTheme();
-  const background = colors.background;
+  const background = colors.surface;
   const surface = colors.surface;
   const primary = colors.primary;
   const text = colors.text;
@@ -105,7 +146,7 @@ const DiscoverScreen = () => {
   const tabs = ["All Verses", "Old Testament", "New Testament"];
 
   // Sample verses for when no search is performed
-  const sampleVerses: SearchResult[] = [
+  const sampleVerses: DisplayVerse[] = [
     {
       id: "1",
       book_name: "Philippians",
@@ -126,18 +167,48 @@ const DiscoverScreen = () => {
     },
   ];
 
-  // Determine which verses to display
-  const displayedVerses = useMemo(() => {
-    let versesToShow = hasSearched ? searchResults : sampleVerses;
+  // Group search results by testament for better UX
+  const sectionedData = useMemo(() => {
+    let versesToShow: DisplayVerse[] = hasSearched
+      ? transformSearchResults(searchResults)
+      : sampleVerses;
 
-    // Filter by selected tab
+    // Filter by selected tab first
     if (selectedTab !== "All Verses") {
       versesToShow = versesToShow.filter(
         (verse) => verse.testament === selectedTab
       );
+      return [
+        {
+          title: selectedTab,
+          data: versesToShow,
+        },
+      ];
     }
 
-    return versesToShow;
+    // Group by testament for "All Verses" tab
+    const oldTestament = versesToShow.filter(
+      (v) => v.testament === "Old Testament"
+    );
+    const newTestament = versesToShow.filter(
+      (v) => v.testament === "New Testament"
+    );
+
+    const sections = [];
+    if (oldTestament.length > 0) {
+      sections.push({
+        title: "Old Testament",
+        data: oldTestament,
+      });
+    }
+    if (newTestament.length > 0) {
+      sections.push({
+        title: "New Testament",
+        data: newTestament,
+      });
+    }
+
+    return sections;
   }, [hasSearched, searchResults, sampleVerses, selectedTab]);
 
   // Auto-search when search text changes (with debounce)
@@ -172,7 +243,7 @@ const DiscoverScreen = () => {
   };
 
   // Handler to show commentary
-  const handleShowCommentary = (verse: SearchResult) => {
+  const handleShowCommentary = (verse: DisplayVerse) => {
     // Extract book name, chapter, and verse number for better context
     const bookName = verse.book_name;
     const chapter = verse.chapter;
@@ -251,7 +322,7 @@ const DiscoverScreen = () => {
     }
   };
 
-  const renderVerse = ({ item }: { item: SearchResult }) => (
+  const renderVerse = ({ item }: { item: DisplayVerse }) => (
     <ThemedView
       style={[
         styles.verseCard,
@@ -380,7 +451,7 @@ const DiscoverScreen = () => {
         </ThemedView>
 
         {/* AI Search Toggle */}
-        <ThemedView
+        {/* <ThemedView
           style={[
             styles.searchOptionsContainer,
             { backgroundColor: background },
@@ -426,7 +497,7 @@ const DiscoverScreen = () => {
               </ThemedText>
             </ThemedView>
           )}
-        </ThemedView>
+        </ThemedView> */}
 
         {/* Search Error */}
         {searchError && (
@@ -481,12 +552,23 @@ const DiscoverScreen = () => {
           ))}
         </ThemedView>
 
-        <FlatList
-          data={displayedVerses}
+        <SectionList
+          sections={sectionedData}
           renderItem={renderVerse}
           keyExtractor={(item) =>
             item.id || `${item.book_name}-${item.chapter}-${item.verse}`
           }
+          renderSectionHeader={({ section: { title } }) => (
+            <ThemedView
+              style={[styles.sectionHeader, { backgroundColor: surface }]}
+            >
+              <ThemedText
+                style={[styles.sectionHeaderText, { color: primary }]}
+              >
+                {title}
+              </ThemedText>
+            </ThemedView>
+          )}
           ListHeaderComponent={renderListHeader}
           ListFooterComponent={renderListFooter}
           onEndReached={handleLoadMore}
@@ -544,6 +626,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 16,
+    outlineColor: "transparent",
   },
   tabsContainer: {
     flexDirection: "row",
@@ -768,6 +851,16 @@ const styles = StyleSheet.create({
   translationIndicator: {
     fontSize: 12,
     fontWeight: "500",
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(0,0,0,0.1)",
+  },
+  sectionHeaderText: {
+    fontSize: 18,
+    fontWeight: "600",
   },
 });
 
