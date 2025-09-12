@@ -4,7 +4,22 @@ import dotenv from "dotenv";
 // Load environment variables from .env file
 dotenv.config();
 
-const mongoUri: string = process.env.MONGODB_URI!;
+const mongoUri: string =
+  process.env.MONGO_URI ||
+  process.env.MONGODB_URI ||
+  process.env.MONGO_URL ||
+  "";
+
+if (!mongoUri) {
+  console.error(
+    "No Mongo connection string found. Set MONGO_URI / MONGODB_URI / MONGO_URL in Railway Variables."
+  );
+  process.exit(1);
+}
+
+// mask credentials in logs
+const safeLogUri = mongoUri.replace(/\/\/(.+?):(.+?)@/, "//<user>:<redacted>@");
+console.log(`[mongo] resolved URI: ${safeLogUri}`);
 
 // Optional: Set mongoose configuration options if needed (e.g., strictQuery)
 // mongoose.set('strictQuery', false);
