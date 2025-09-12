@@ -117,25 +117,73 @@ fi
 # API port configuration
 API_PORT=${PORT:-${API_PORT:-8888}}
 
-# Wait for Qdrant to be ready (if configured)
+# Wait for Qdrant to be ready (with timeout and better error handling)
 if [ -n "$VECTOR_DB_URL" ]; then
   echo "Waiting for Qdrant..."
   safe_url=$(mask_uri "$VECTOR_DB_URL")
   echo "Checking Qdrant at: $safe_url"
   
-  # Add API key header if provided
-  if [ -n "$VECTOR_DB_API_KEY" ]; then
-    CURL_HEADERS="-H 'api-key: $VECTOR_DB_API_KEY'"
+  # Determine the correct health endpoint
+  if [[ "$VECTOR_DB_URL" == *".qdrant.cloud"* ]]; then
+    # Qdrant Cloud - usually requires API key and uses /collections endpoint for health
+    HEALTH_ENDPOINT="${VECTOR_DB_URL}/collections"
+    if [ -n "$VECTOR_DB_API_KEY" ]; then
+      CURL_HEADERS="-H 'api-key: ${VECTOR_DB_API_KEY}'"
+    else
+      echo "Warning: VECTOR_DB_API_KEY not set for Qdrant Cloud"
+      CURL_HEADERS=""
+    fi
   else
-    CURL_HEADERS=""
+    # Self-hosted Qdrant - try health endpoint
+    HEALTH_ENDPOINT="${VECTOR_DB_URL}/health"
+    if [ -n "$VECTOR_DB_API_KEY" ]; then
+      CURL_HEADERS="-H 'api-key: ${VECTOR_DB_API_KEY}'"
+    else
+      CURL_HEADERS=""
+    fi
   fi
   
-  # Try to connect to Qdrant health endpoint
-  until eval "curl -s -f $CURL_HEADERS '${VECTOR_DB_URL}/health'" > /dev/null 2>&1; do
-    echo "Qdrant is unavailable - retrying..."
-    sleep 3
+  echo "Testing connection to: $HEALTH_ENDPOINT"
+  
+  # Try connection with limited retries
+  MAX_RETRIES=8
+  RETRY_COUNT=0
+  CONNECTED=false
+  
+  while [ $RETRY_COUNT -lt $MAX_RETRIES ] && [ "$CONNECTED" = "false" ]; do
+    RETRY_COUNT=$((RETRY_COUNT + 1))
+    echo "Connection attempt $RETRY_COUNT/$MAX_RETRIES..."
+    
+    if eval "curl -s -f --max-time 10 --connect-timeout 5 $CURL_HEADERS '${HEALTH_ENDPOINT}'" > /dev/null 2>&1; then
+      echo "Qdrant is up and running!"
+      CONNECTED=true
+    else
+      echo "Qdrant is unavailable (attempt $RETRY_COUNT/$MAX_RETRIES)"
+      
+      # Show detailed error every 3rd attempt
+      if [ $((RETRY_COUNT % 3)) -eq 0 ] && [ $RETRY_COUNT -lt $MAX_RETRIES ]; then
+        echo "Debug info:"
+        eval "curl -v --max-time 5 --connect-timeout 3 $CURL_HEADERS '${HEALTH_ENDPOINT}'" 2>&1 | head -10 || true
+      fi
+      
+      if [ $RETRY_COUNT -lt $MAX_RETRIES ]; then
+        sleep 5
+      fi
+    fi
   done
-  echo "Qdrant is up and running!"
+  
+  if [ "$CONNECTED" = "false" ]; then
+    echo "❌ Warning: Qdrant connection failed after $MAX_RETRIES attempts"
+    echo "AI service will start without vector database functionality"
+    echo ""
+    echo "Troubleshooting checklist:"
+    echo "1. Verify VECTOR_DB_URL in Railway variables: $safe_url"
+    echo "2. For Qdrant Cloud: ensure VECTOR_DB_API_KEY is set"
+    echo "3. For Railway Qdrant: ensure service is running and accessible"
+    echo "4. Check firewall/network policies"
+    echo ""
+    echo "Continuing with API startup..."
+  fi
 else
   echo "VECTOR_DB_URL not set; skipping Qdrant readiness check"
 fi
@@ -174,7 +222,7 @@ else
 fi
 
 # Check if vector database is already initialized before seeding
-if [ -f "setup_databases.py" ] && [ -n "$VECTOR_DB_URL" ]; then
+if [ -f "setup_databases.py" ] && [ -n "$VECTOR_DB_URL" ] && [ "$CONNECTED" = "true" ]; then
   echo "Checking vector database initialization status..."
   if python3 setup_databases.py --check 2>/dev/null; then
     DB_STATUS=$?
@@ -196,10 +244,16 @@ if [ -f "setup_databases.py" ] && [ -n "$VECTOR_DB_URL" ]; then
     echo "Unable to check vector database status. Continuing with API startup."
   fi
 else
-  echo "Database setup script not found or VECTOR_DB_URL not set. Skipping vector database initialization."
+  if [ ! -f "setup_databases.py" ]; then
+    echo "Database setup script not found. Skipping vector database initialization."
+  elif [ -z "$VECTOR_DB_URL" ]; then
+    echo "VECTOR_DB_URL not set. Skipping vector database initialization."
+  else
+    echo "Qdrant not connected. Skipping vector database initialization."
+  fi
 fi
 
-echo "Starting AI service on port ${API_PORT}..."
+echo "🚀 Starting AI service on port ${API_PORT}..."
 
 # Determine which service to start (in order of preference)
 if [ -f "orchestrator_service.py" ]; then
