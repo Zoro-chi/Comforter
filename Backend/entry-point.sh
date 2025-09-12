@@ -318,7 +318,10 @@ import_niv_data() {
   fi
   
   echo "NIV data missing, attempting to import..."
-  if [ -f "/app/src/scripts/import_niv_data.sh" ]; then
+  if [ -f "/app/src/scripts/railway_import_niv.sh" ]; then
+    chmod +x /app/src/scripts/railway_import_niv.sh
+    /app/src/scripts/railway_import_niv.sh
+  elif [ -f "/app/src/scripts/import_niv_data.sh" ]; then
     chmod +x /app/src/scripts/import_niv_data.sh
     /app/src/scripts/import_niv_data.sh
   else
