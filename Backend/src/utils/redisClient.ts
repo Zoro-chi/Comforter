@@ -42,38 +42,71 @@ function normalizeMessage(m: any): ChatMessage {
 // Initialize Redis client for the backend. Uses Railway REDIS_URL or fallback to individual env vars.
 let redis: Redis;
 
-if (process.env.REDIS_URL) {
-  // Use Railway's full connection string (preferred)
-  redis = new Redis(process.env.REDIS_URL);
-  console.log("[redis] connected using REDIS_URL");
-} else {
-  // Fallback to individual host/port (for local development)
-  redis = new Redis({
-    host: process.env.REDIS_HOST || "redis",
-    port: parseInt(process.env.REDIS_PORT || "6379"),
-    // Add auth if needed
-    password: process.env.REDIS_PASSWORD || undefined,
+try {
+  if (process.env.REDIS_URL) {
+    // Use Railway's full connection string (preferred)
+    // cast REDIS_URL to string and options to any to satisfy TypeScript while keeping custom options
+    redis = new Redis(
+      process.env.REDIS_URL as string,
+      {
+        retryDelayOnFailover: 100,
+        maxRetriesPerRequest: 3,
+        lazyConnect: true, // Don't connect immediately
+      } as any
+    );
+    console.log("[redis] initialized with REDIS_URL");
+  } else {
+    // Fallback to individual host/port (for local development)
+    // cast options to any to allow custom properties not declared in the ioredis types
+    redis = new Redis({
+      host: process.env.REDIS_HOST || "redis",
+      port: parseInt(process.env.REDIS_PORT || "6379"),
+      password: process.env.REDIS_PASSWORD || undefined,
+      retryDelayOnFailover: 100,
+      maxRetriesPerRequest: 3,
+      lazyConnect: true,
+    } as any);
+    console.log(
+      `[redis] initialized with host ${process.env.REDIS_HOST || "redis"}:${
+        process.env.REDIS_PORT || "6379"
+      }`
+    );
+  }
+
+  redis.on("error", (err: any) => {
+    logger.warn("Redis client error", { error: String(err) });
   });
-  console.log(
-    `[redis] connected to ${process.env.REDIS_HOST || "redis"}:${
-      process.env.REDIS_PORT || "6379"
-    }`
-  );
+
+  redis.on("connect", () => {
+    console.log("[redis] connected successfully");
+  });
+
+  redis.on("ready", () => {
+    console.log("[redis] ready for commands");
+  });
+
+  redis.on("close", () => {
+    console.log("[redis] connection closed");
+  });
+} catch (err) {
+  console.error("[redis] initialization failed:", err);
+  // Create a mock redis client that logs warnings
+  redis = {
+    get: async () => {
+      logger.warn("Redis unavailable, returning null");
+      return null;
+    },
+    set: async () => {
+      logger.warn("Redis unavailable, skipping set");
+      return "OK";
+    },
+    expire: async () => {
+      logger.warn("Redis unavailable, skipping expire");
+      return 1;
+    },
+  } as any;
 }
 
-redis.on("error", (err: any) => {
-  logger.warn("Redis client error", { error: String(err) });
-});
-
-redis.on("connect", () => {
-  console.log("[redis] connected successfully");
-});
-
-redis.on("ready", () => {
-  console.log("[redis] ready for commands");
-});
-
-// ...existing code...
 /**
  * Get a parsed conversation array from Redis. Returns [] on error or missing key.
  */
@@ -109,7 +142,7 @@ async function getConversation(
 async function setConversation(
   key: string,
   arr: any[],
-  ttl = parseInt(process.env.CONVERSATION_TTL!)
+  ttl = parseInt(process.env.CONVERSATION_TTL || "3600")
 ) {
   try {
     // Ensure stored array is normalized
@@ -213,7 +246,7 @@ function trimConversation(arr: any[], maxMessages?: number) {
   const max =
     typeof maxMessages === "number"
       ? maxMessages
-      : parseInt(process.env.MAX_CONVERSATION_MESSAGES!);
+      : parseInt(process.env.MAX_CONVERSATION_MESSAGES || "10");
   if (!Array.isArray(arr)) return arr;
   if (arr.length <= max) return arr;
   try {
