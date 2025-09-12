@@ -39,16 +39,41 @@ function normalizeMessage(m: any): ChatMessage {
   return msg;
 }
 
-// Initialize Redis client for the backend. Uses env or sensible defaults.
-const redis = new Redis({
-  host: process.env.REDIS_HOST || "redis",
-  port: parseInt(process.env.REDIS_PORT || "6379"),
-});
+// Initialize Redis client for the backend. Uses Railway REDIS_URL or fallback to individual env vars.
+let redis: Redis;
+
+if (process.env.REDIS_URL) {
+  // Use Railway's full connection string (preferred)
+  redis = new Redis(process.env.REDIS_URL);
+  console.log("[redis] connected using REDIS_URL");
+} else {
+  // Fallback to individual host/port (for local development)
+  redis = new Redis({
+    host: process.env.REDIS_HOST || "redis",
+    port: parseInt(process.env.REDIS_PORT || "6379"),
+    // Add auth if needed
+    password: process.env.REDIS_PASSWORD || undefined,
+  });
+  console.log(
+    `[redis] connected to ${process.env.REDIS_HOST || "redis"}:${
+      process.env.REDIS_PORT || "6379"
+    }`
+  );
+}
 
 redis.on("error", (err: any) => {
   logger.warn("Redis client error", { error: String(err) });
 });
 
+redis.on("connect", () => {
+  console.log("[redis] connected successfully");
+});
+
+redis.on("ready", () => {
+  console.log("[redis] ready for commands");
+});
+
+// ...existing code...
 /**
  * Get a parsed conversation array from Redis. Returns [] on error or missing key.
  */
@@ -209,4 +234,5 @@ export {
   mergeConversation,
   appendAssistantReply,
   trimConversation,
+  addMessage,
 };
