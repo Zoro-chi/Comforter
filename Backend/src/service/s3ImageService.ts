@@ -158,8 +158,10 @@ export class S3ImageService {
 
         if (fallbackImages.length === 0) {
           await transaction.rollback();
-          console.log("❌ No active images found in database");
-          return null;
+          console.log(
+            "❌ No active images found in database, trying S3 directly..."
+          );
+          return await this.pickRandomImageFromS3();
         }
 
         const selectedImage = fallbackImages[0];
@@ -196,6 +198,65 @@ export class S3ImageService {
       await transaction.rollback();
       console.error("❌ Error selecting random image:", error);
       throw error;
+    }
+  }
+
+  /**
+   * Fallback method to pick random image directly from S3 when database is empty
+   */
+  private async pickRandomImageFromS3(): Promise<ImageSelectionResult | null> {
+    try {
+      console.log("🔄 Fetching images directly from S3...");
+
+      const response = await this.s3Client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucketName,
+          Prefix: "images/",
+          MaxKeys: 1000, // Get up to 1000 images to choose from
+        })
+      );
+
+      if (!response.Contents || response.Contents.length === 0) {
+        console.log("❌ No images found in S3 bucket");
+        return null;
+      }
+
+      // Filter for image files
+      const imageFiles = response.Contents.filter(
+        (item) => item.Key && /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(item.Key)
+      );
+
+      if (imageFiles.length === 0) {
+        console.log("❌ No image files found in S3 bucket");
+        return null;
+      }
+
+      // Pick a random image
+      const randomIndex = Math.floor(Math.random() * imageFiles.length);
+      const selectedFile = imageFiles[randomIndex];
+
+      if (!selectedFile.Key) {
+        return null;
+      }
+
+      const result: ImageSelectionResult = {
+        id: 0, // No database ID since this is direct from S3
+        s3_key: selectedFile.Key,
+        filename: selectedFile.Key.split("/").pop() || selectedFile.Key,
+        width: undefined,
+        height: undefined,
+        metadata: {
+          source: "s3_direct",
+          file_size: selectedFile.Size,
+          last_modified: selectedFile.LastModified,
+        },
+      };
+
+      console.log(`✅ Selected image from S3: ${result.s3_key}`);
+      return result;
+    } catch (error) {
+      console.error("❌ Error selecting image from S3:", error);
+      return null;
     }
   }
 
