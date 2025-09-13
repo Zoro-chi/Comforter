@@ -295,10 +295,19 @@ export default function PublicDevotionalScreen() {
 
     const { video } = currentDevotional;
     const videoId = video.videoId;
-    const embedUrl = `https://www.youtube.com/embed/${videoId}`;
 
     if (Platform.OS === "web") {
-      // Use iframe for web
+      // For web, we'll use two different embed URLs based on device type
+      // Mobile web browsers often block autoplay, so we provide a user-friendly experience
+      const isMobile =
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent
+        );
+
+      const embedUrl = isMobile
+        ? `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&playlist=${videoId}&loop=1`
+        : `https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&playlist=${videoId}`;
+
       return (
         <View style={styles.videoContainer}>
           <iframe
@@ -311,11 +320,20 @@ export default function PublicDevotionalScreen() {
             }}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
+            loading="lazy"
+            title="Devotional Video"
           />
+          {isMobile && (
+            <View style={styles.videoOverlay}>
+              <Text style={styles.videoHint}>Tap to play devotional video</Text>
+            </View>
+          )}
         </View>
       );
     } else {
-      // Use WebView for mobile
+      // Use WebView for native mobile with user interaction required
+      const embedUrl = `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&playlist=${videoId}&loop=1`;
+
       return (
         <View style={styles.videoContainer}>
           <WebView
@@ -323,6 +341,10 @@ export default function PublicDevotionalScreen() {
             style={styles.webView}
             allowsFullscreenVideo
             mediaPlaybackRequiresUserAction={false}
+            allowsInlineMediaPlayback={true}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+            startInLoadingState={true}
           />
         </View>
       );
@@ -840,10 +862,15 @@ const styles = StyleSheet.create({
   },
   videoContainer: {
     marginBottom: 20,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#000",
+    position: "relative",
   },
   webView: {
     height: 200,
     borderRadius: 12,
+    backgroundColor: "transparent",
   },
   readingTimeContainer: {
     flexDirection: "row",
@@ -979,5 +1006,24 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     marginLeft: 8,
+  },
+  videoOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.3)",
+    borderRadius: 12,
+    pointerEvents: "none",
+  },
+  videoHint: {
+    color: "white",
+    fontSize: 14,
+    fontWeight: "500",
+    textAlign: "center",
+    paddingHorizontal: 20,
   },
 });

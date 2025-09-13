@@ -79,11 +79,6 @@ const SCRIPTURE_PREFERENCES = [
     description: "English Standard Version (modern literal)",
   },
   {
-    value: "nasb",
-    label: "NASB",
-    description: "New American Standard Bible (very literal)",
-  },
-  {
     value: "niv",
     label: "NIV",
     description: "New International Version (modern, readable)",
