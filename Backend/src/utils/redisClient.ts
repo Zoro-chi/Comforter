@@ -43,34 +43,49 @@ function normalizeMessage(m: any): ChatMessage {
 let redis: Redis;
 
 try {
-  if (process.env.REDIS_URL) {
-    // Use Railway's full connection string (preferred)
-    // cast REDIS_URL to string and options to any to satisfy TypeScript while keeping custom options
-    redis = new Redis(
-      process.env.REDIS_URL as string,
-      {
-        retryDelayOnFailover: 100,
-        maxRetriesPerRequest: 3,
-        lazyConnect: true, // Don't connect immediately
-      } as any
+  const redisUrl =
+    process.env.REDIS_URL ||
+    process.env.REDIS_PRIVATE_URL ||
+    process.env.REDIS_PUBLIC_URL;
+
+  if (redisUrl) {
+    // Use Railway's Redis connection string (preferred)
+    console.log(
+      `[redis] attempting connection with URL: ${redisUrl.replace(
+        /:[^:@]*@/,
+        ":***@"
+      )}`
     );
-    console.log("[redis] initialized with REDIS_URL");
-  } else {
+    redis = new Redis(redisUrl, {
+      maxRetriesPerRequest: 3,
+      lazyConnect: true, // Don't connect immediately
+      connectTimeout: 10000,
+      commandTimeout: 5000,
+    } as any);
+    console.log("[redis] initialized with Railway Redis URL");
+  } else if (process.env.REDIS_HOST || process.env.NODE_ENV !== "production") {
     // Fallback to individual host/port (for local development)
-    // cast options to any to allow custom properties not declared in the ioredis types
+    const host = process.env.REDIS_HOST || "redis";
+    const port = parseInt(process.env.REDIS_PORT || "6379");
+    const password = process.env.REDIS_PASSWORD || undefined;
+
+    console.log(`[redis] attempting connection with host: ${host}:${port}`);
     redis = new Redis({
-      host: process.env.REDIS_HOST || "redis",
-      port: parseInt(process.env.REDIS_PORT || "6379"),
-      password: process.env.REDIS_PASSWORD || undefined,
-      retryDelayOnFailover: 100,
+      host,
+      port,
+      password,
       maxRetriesPerRequest: 3,
       lazyConnect: true,
+      connectTimeout: 10000,
+      commandTimeout: 5000,
     } as any);
+    console.log(`[redis] initialized with host ${host}:${port}`);
+  } else {
+    // In production without Redis URL, create a mock client that always fails gracefully
     console.log(
-      `[redis] initialized with host ${process.env.REDIS_HOST || "redis"}:${
-        process.env.REDIS_PORT || "6379"
-      }`
+      "[redis] no Redis configuration found, creating mock client for graceful degradation"
     );
+    redis = new Redis({ lazyConnect: true, maxRetriesPerRequest: 0 } as any);
   }
 
   redis.on("error", (err: any) => {
@@ -123,25 +138,59 @@ async function getConversation(
   ttl = parseInt(process.env.CONVERSATION_TTL || "3600")
 ): Promise<ChatMessage[]> {
   try {
+    // Try Redis first
     const raw = await redis.get(key);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    const msgs = Array.isArray(parsed)
-      ? parsed.map((m: any) => normalizeMessage(m))
-      : [];
-    // Reset TTL (sliding expiry)
-    try {
-      await redis.expire(key, ttl);
-    } catch (e) {
-      logger.debug("Failed to refresh TTL on getConversation", {
-        error: String(e),
-      });
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const msgs = Array.isArray(parsed)
+        ? parsed.map((m: any) => normalizeMessage(m))
+        : [];
+      // Reset TTL (sliding expiry)
+      try {
+        await redis.expire(key, ttl);
+      } catch (e) {
+        logger.debug("Failed to refresh TTL on getConversation", {
+          error: String(e),
+        });
+      }
+      return msgs;
     }
-    return msgs;
   } catch (err) {
-    logger.debug("Redis get failed", { error: String(err) });
-    return [];
+    logger.debug("Redis get failed, trying database fallback", {
+      error: String(err),
+    });
   }
+
+  // Fallback to database when Redis is unavailable
+  try {
+    const { sequelize } = require("../db/pg/connection");
+    const result = await sequelize.query(
+      `SELECT messages, expires_at FROM conversations 
+       WHERE conversation_key = :key AND (expires_at IS NULL OR expires_at > now())`,
+      {
+        replacements: { key },
+        type: sequelize.QueryTypes.SELECT,
+      }
+    );
+
+    if (result.length > 0) {
+      const msgs = Array.isArray(result[0].messages)
+        ? result[0].messages.map((m: any) => normalizeMessage(m))
+        : [];
+
+      // Update TTL in database
+      await sequelize.query(
+        `UPDATE conversations SET expires_at = now() + interval ':ttl seconds' WHERE conversation_key = :key`,
+        { replacements: { key, ttl } }
+      );
+
+      return msgs;
+    }
+  } catch (dbErr) {
+    logger.debug("Database fallback failed", { error: String(dbErr) });
+  }
+
+  return [];
 }
 
 /**
@@ -149,29 +198,63 @@ async function getConversation(
  */
 async function setConversation(
   key: string,
-  arr: any[],
+  messages: ChatMessage[],
   ttl = parseInt(process.env.CONVERSATION_TTL || "3600")
-) {
+): Promise<void> {
+  if (!messages || messages.length === 0) {
+    logger.debug("No messages to save");
+    return;
+  }
+
+  let redisSuccess = false;
+
+  // Try Redis first
   try {
-    // Ensure stored array is normalized
-    const normalized = Array.isArray(arr)
-      ? arr.map((m) => normalizeMessage(m))
-      : [];
-    await redis.set(key, JSON.stringify(normalized), "EX", ttl);
-    // Console output for developer visibility when running locally
-    try {
-      console.log(
-        `[redis] saved conversation: ${key} -> ${JSON.stringify(arr).slice(
-          0,
-          2000
-        )}`
+    const data = JSON.stringify(messages);
+    await redis.setex(key, ttl, data);
+    logger.debug(`Saved ${messages.length} messages to Redis with ${ttl}s TTL`);
+    redisSuccess = true;
+  } catch (redisErr) {
+    logger.debug("Redis save failed, using database fallback", {
+      error: String(redisErr),
+      key,
+      messageCount: messages.length,
+    });
+  }
+
+  // Always save to database as backup/fallback
+  try {
+    const { sequelize } = require("../db/pg/connection");
+    const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+
+    await sequelize.query(
+      `INSERT INTO conversations (conversation_key, messages, expires_at, created_at, updated_at)
+       VALUES (:key, :messages, :expiresAt, now(), now())
+       ON CONFLICT (conversation_key) 
+       DO UPDATE SET 
+         messages = :messages,
+         expires_at = :expiresAt,
+         updated_at = now()`,
+      {
+        replacements: {
+          key,
+          messages: JSON.stringify(messages),
+          expiresAt,
+        },
+      }
+    );
+
+    if (!redisSuccess) {
+      logger.debug(
+        `Saved ${messages.length} messages to database fallback with ${ttl}s TTL`
       );
-    } catch (e) {
-      // ignore console stringify errors
     }
-  } catch (err) {
-    logger.warn("Failed to persist conversation to Redis", {
-      error: String(err),
+  } catch (dbErr) {
+    logger.error("Failed to save conversation to both Redis and database", {
+      redisError: !redisSuccess,
+      dbError: String(dbErr),
+      key,
+      messageCount: messages.length,
     });
   }
 }
