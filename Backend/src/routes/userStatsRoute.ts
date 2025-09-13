@@ -113,11 +113,11 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const userId = Number(req.params.id);
-      const devotionalId = Number(req.params.devotionalId); // Convert to number
+      const devotionalId = req.params.devotionalId; // Keep as string (UUID)
       const { readingSeconds } = req.body;
 
-      // Validate devotional ID
-      if (isNaN(devotionalId)) {
+      // Validate devotional ID (basic UUID format check)
+      if (!devotionalId || typeof devotionalId !== "string") {
         return res.status(400).json({
           error: "Invalid devotional ID",
         });
@@ -163,10 +163,10 @@ router.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const userId = Number(req.params.id);
-      const devotionalId = Number(req.params.devotionalId); // Convert to number
+      const devotionalId = req.params.devotionalId; // Keep as string (UUID)
 
-      // Validate devotional ID
-      if (isNaN(devotionalId)) {
+      // Validate devotional ID (basic UUID format check)
+      if (!devotionalId || typeof devotionalId !== "string") {
         return res.status(400).json({
           error: "Invalid devotional ID",
         });

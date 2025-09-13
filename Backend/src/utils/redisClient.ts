@@ -75,6 +75,7 @@ try {
 
   redis.on("error", (err: any) => {
     logger.warn("Redis client error", { error: String(err) });
+    // Don't throw error here, just log it for graceful degradation
   });
 
   redis.on("connect", () => {
@@ -87,6 +88,13 @@ try {
 
   redis.on("close", () => {
     console.log("[redis] connection closed");
+  });
+
+  // Test connection on startup, but don't fail if Redis is unavailable
+  redis.ping().catch((err) => {
+    logger.warn("Redis ping failed - Redis features will be degraded", {
+      error: String(err),
+    });
   });
 } catch (err) {
   console.error("[redis] initialization failed:", err);
