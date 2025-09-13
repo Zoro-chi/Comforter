@@ -3,7 +3,7 @@ import { sequelize } from "../db/pg/connection";
 
 export interface DevotionalProgressData {
   user_id: number;
-  devotional_id: string; // UUID string
+  devotional_id: number; // Integer ID to match devotional tables
   completed: boolean;
   completed_at?: Date;
   reading_seconds?: number;
@@ -11,7 +11,7 @@ export interface DevotionalProgressData {
 
 export interface MarkDevotionalCompleteData {
   userId: number;
-  devotionalId: string; // UUID string
+  devotionalId: number; // Integer ID to match devotional tables
   readingSeconds?: number;
 }
 
@@ -70,7 +70,7 @@ export const markDevotionalComplete = async (
  */
 export const getDevotionalProgress = async (
   userId: number,
-  devotionalId: string // UUID string
+  devotionalId: number // Integer ID to match devotional tables
 ): Promise<DevotionalProgressData | null> => {
   const result = await sequelize.query(
     `SELECT user_id, devotional_id, completed, completed_at, reading_seconds
