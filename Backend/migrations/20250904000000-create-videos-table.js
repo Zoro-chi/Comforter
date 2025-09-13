@@ -80,33 +80,43 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes
+      // Create indexes to match original SQL
+      await queryInterface.addIndex("videos", ["last_used_at"], {
+        name: "idx_videos_last_used_at",
+        transaction,
+      });
+
+      await queryInterface.addIndex("videos", ["active", "last_used_at"], {
+        name: "idx_videos_active_last_used",
+        transaction,
+      });
+
+      await queryInterface.addIndex("videos", ["active", "usage_count"], {
+        name: "idx_videos_active_usage_count",
+        transaction,
+      });
+
       await queryInterface.addIndex("videos", ["s3_key"], {
         name: "idx_videos_s3_key",
         unique: true,
         transaction,
       });
 
-      await queryInterface.addIndex("videos", ["active"], {
-        name: "idx_videos_active",
-        transaction,
-      });
+      // Create updated_at trigger
+      await queryInterface.sequelize.query(`
+        CREATE OR REPLACE FUNCTION update_updated_at_column()
+        RETURNS TRIGGER AS $$
+        BEGIN
+            NEW.updated_at = now();
+            RETURN NEW;
+        END;
+        $$ language 'plpgsql';
+      `, { transaction });
 
-      await queryInterface.addIndex("videos", ["last_used_at"], {
-        name: "idx_videos_last_used_at",
-        transaction,
-      });
-
-      await queryInterface.addIndex("videos", ["usage_count"], {
-        name: "idx_videos_usage_count",
-        transaction,
-      });
-
-      await queryInterface.addIndex("videos", ["tags"], {
-        name: "idx_videos_tags",
-        using: "GIN",
-        transaction,
-      });
+      await queryInterface.sequelize.query(`
+        CREATE TRIGGER update_videos_updated_at BEFORE UPDATE ON videos
+            FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+      `, { transaction });
 
       await transaction.commit();
       console.log("✅ Videos table created successfully");
@@ -121,20 +131,22 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
+      // Drop trigger
+      await queryInterface.sequelize.query(`
+        DROP TRIGGER IF EXISTS update_videos_updated_at ON videos;
+      `, { transaction });
+
       // Drop indexes
-      await queryInterface.removeIndex("videos", "idx_videos_tags", {
+      await queryInterface.removeIndex("videos", "idx_videos_s3_key", {
         transaction,
       });
-      await queryInterface.removeIndex("videos", "idx_videos_usage_count", {
+      await queryInterface.removeIndex("videos", "idx_videos_active_usage_count", {
+        transaction,
+      });
+      await queryInterface.removeIndex("videos", "idx_videos_active_last_used", {
         transaction,
       });
       await queryInterface.removeIndex("videos", "idx_videos_last_used_at", {
-        transaction,
-      });
-      await queryInterface.removeIndex("videos", "idx_videos_active", {
-        transaction,
-      });
-      await queryInterface.removeIndex("videos", "idx_videos_s3_key", {
         transaction,
       });
 
