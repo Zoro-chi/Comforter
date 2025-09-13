@@ -72,34 +72,37 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes
-      await queryInterface.addIndex("personalized_devotionals", ["user_id"], {
-        name: "idx_personalized_devotionals_user_id",
-        transaction,
-      });
-
-      await queryInterface.addIndex("personalized_devotionals", ["date"], {
-        name: "idx_personalized_devotionals_date",
-        transaction,
-      });
-
-      await queryInterface.addIndex(
-        "personalized_devotionals",
-        ["user_id", "date"],
-        {
-          name: "unique_user_date_devotional",
-          unique: true,
-          transaction,
-        }
+      // Create indexes using IF NOT EXISTS to handle partial migrations
+      await queryInterface.sequelize.query(
+        `
+        CREATE INDEX IF NOT EXISTS idx_personalized_devotionals_user_id 
+        ON personalized_devotionals(user_id);
+      `,
+        { transaction }
       );
 
-      await queryInterface.addIndex(
-        "personalized_devotionals",
-        ["generation_timestamp"],
-        {
-          name: "idx_personalized_devotionals_generation_timestamp",
-          transaction,
-        }
+      await queryInterface.sequelize.query(
+        `
+        CREATE INDEX IF NOT EXISTS idx_personalized_devotionals_date 
+        ON personalized_devotionals(date);
+      `,
+        { transaction }
+      );
+
+      await queryInterface.sequelize.query(
+        `
+        CREATE UNIQUE INDEX IF NOT EXISTS unique_user_date_devotional 
+        ON personalized_devotionals(user_id, date);
+      `,
+        { transaction }
+      );
+
+      await queryInterface.sequelize.query(
+        `
+        CREATE INDEX IF NOT EXISTS idx_personalized_devotionals_generation_timestamp 
+        ON personalized_devotionals(generation_timestamp);
+      `,
+        { transaction }
       );
 
       await transaction.commit();
@@ -118,25 +121,32 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // Drop indexes
-      await queryInterface.removeIndex(
-        "personalized_devotionals",
-        "idx_personalized_devotionals_generation_timestamp",
+      // Drop indexes using IF EXISTS for safer cleanup
+      await queryInterface.sequelize.query(
+        `
+        DROP INDEX IF EXISTS idx_personalized_devotionals_generation_timestamp;
+      `,
         { transaction }
       );
-      await queryInterface.removeIndex(
-        "personalized_devotionals",
-        "unique_user_date_devotional",
+
+      await queryInterface.sequelize.query(
+        `
+        DROP INDEX IF EXISTS unique_user_date_devotional;
+      `,
         { transaction }
       );
-      await queryInterface.removeIndex(
-        "personalized_devotionals",
-        "idx_personalized_devotionals_date",
+
+      await queryInterface.sequelize.query(
+        `
+        DROP INDEX IF EXISTS idx_personalized_devotionals_date;
+      `,
         { transaction }
       );
-      await queryInterface.removeIndex(
-        "personalized_devotionals",
-        "idx_personalized_devotionals_user_id",
+
+      await queryInterface.sequelize.query(
+        `
+        DROP INDEX IF EXISTS idx_personalized_devotionals_user_id;
+      `,
         { transaction }
       );
 
