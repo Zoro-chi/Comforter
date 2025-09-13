@@ -103,7 +103,8 @@ module.exports = {
       });
 
       // Create updated_at trigger
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         CREATE OR REPLACE FUNCTION update_updated_at_column()
         RETURNS TRIGGER AS $$
         BEGIN
@@ -111,12 +112,17 @@ module.exports = {
             RETURN NEW;
         END;
         $$ language 'plpgsql';
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         CREATE TRIGGER update_videos_updated_at BEFORE UPDATE ON videos
             FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
       await transaction.commit();
       console.log("✅ Videos table created successfully");
@@ -132,20 +138,31 @@ module.exports = {
 
     try {
       // Drop trigger
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         DROP TRIGGER IF EXISTS update_videos_updated_at ON videos;
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
       // Drop indexes
       await queryInterface.removeIndex("videos", "idx_videos_s3_key", {
         transaction,
       });
-      await queryInterface.removeIndex("videos", "idx_videos_active_usage_count", {
-        transaction,
-      });
-      await queryInterface.removeIndex("videos", "idx_videos_active_last_used", {
-        transaction,
-      });
+      await queryInterface.removeIndex(
+        "videos",
+        "idx_videos_active_usage_count",
+        {
+          transaction,
+        }
+      );
+      await queryInterface.removeIndex(
+        "videos",
+        "idx_videos_active_last_used",
+        {
+          transaction,
+        }
+      );
       await queryInterface.removeIndex("videos", "idx_videos_last_used_at", {
         transaction,
       });

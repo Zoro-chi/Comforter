@@ -165,10 +165,14 @@ module.exports = {
       });
 
       // Create indexes to match original SQL
-      await queryInterface.addIndex("user_activity", ["user_id", "activity_date"], {
-        name: "idx_user_activity_user_date",
-        transaction,
-      });
+      await queryInterface.addIndex(
+        "user_activity",
+        ["user_id", "activity_date"],
+        {
+          name: "idx_user_activity_user_date",
+          transaction,
+        }
+      );
 
       await queryInterface.addIndex("user_activity", ["activity_type"], {
         name: "idx_user_activity_type",
@@ -202,23 +206,43 @@ module.exports = {
       await queryInterface.removeIndex("user_stats", "idx_user_stats_user", {
         transaction,
       });
-      await queryInterface.removeIndex("devotional_progress", "idx_devotional_progress_user", {
-        transaction,
-      });
-      await queryInterface.removeIndex("user_activity", "idx_user_activity_type", {
-        transaction,
-      });
-      await queryInterface.removeIndex("user_activity", "idx_user_activity_user_date", {
-        transaction,
-      });
+      await queryInterface.removeIndex(
+        "devotional_progress",
+        "idx_devotional_progress_user",
+        {
+          transaction,
+        }
+      );
+      await queryInterface.removeIndex(
+        "user_activity",
+        "idx_user_activity_type",
+        {
+          transaction,
+        }
+      );
+      await queryInterface.removeIndex(
+        "user_activity",
+        "idx_user_activity_user_date",
+        {
+          transaction,
+        }
+      );
 
       // Drop constraints
-      await queryInterface.removeConstraint("devotional_progress", "unique_user_devotional", {
-        transaction,
-      });
-      await queryInterface.removeConstraint("user_activity", "unique_user_activity_date_type", {
-        transaction,
-      });
+      await queryInterface.removeConstraint(
+        "devotional_progress",
+        "unique_user_devotional",
+        {
+          transaction,
+        }
+      );
+      await queryInterface.removeConstraint(
+        "user_activity",
+        "unique_user_activity_date_type",
+        {
+          transaction,
+        }
+      );
 
       // Drop tables
       await queryInterface.dropTable("devotional_progress", { transaction });

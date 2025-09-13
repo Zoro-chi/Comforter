@@ -46,7 +46,7 @@ module.exports = {
           reflection_questions: {
             type: DataTypes.JSONB,
             allowNull: true,
-            defaultValue: '[]',
+            defaultValue: "[]",
           },
           action_step: {
             type: DataTypes.TEXT,
@@ -55,17 +55,17 @@ module.exports = {
           scripture_references: {
             type: DataTypes.JSONB,
             allowNull: true,
-            defaultValue: '[]',
+            defaultValue: "[]",
           },
           prayer_points: {
             type: DataTypes.JSONB,
             allowNull: true,
-            defaultValue: '[]',
+            defaultValue: "[]",
           },
           next_suggested_reading: {
             type: DataTypes.JSONB,
             allowNull: true,
-            defaultValue: '[]',
+            defaultValue: "[]",
           },
           special_day: {
             type: DataTypes.STRING(255),
@@ -153,7 +153,8 @@ module.exports = {
       });
 
       // Create updated_at trigger function and trigger
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         CREATE OR REPLACE FUNCTION update_updated_at_column()
         RETURNS TRIGGER AS $$
         BEGIN
@@ -161,15 +162,20 @@ module.exports = {
             RETURN NEW;
         END;
         $$ language 'plpgsql';
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         DROP TRIGGER IF EXISTS update_public_devotionals_updated_at ON public_devotionals;
         CREATE TRIGGER update_public_devotionals_updated_at
             BEFORE UPDATE ON public_devotionals
             FOR EACH ROW
             EXECUTE FUNCTION update_updated_at_column();
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
       await transaction.commit();
       console.log("✅ Public devotionals table created successfully");
@@ -185,9 +191,12 @@ module.exports = {
 
     try {
       // Drop trigger
-      await queryInterface.sequelize.query(`
+      await queryInterface.sequelize.query(
+        `
         DROP TRIGGER IF EXISTS update_public_devotionals_updated_at ON public_devotionals;
-      `, { transaction });
+      `,
+        { transaction }
+      );
 
       // Drop indexes
       await queryInterface.removeIndex(
