@@ -10,6 +10,9 @@ export const ComforterLogo: React.FC<ComforterLogoProps> = ({
   size = 80,
   style,
 }) => {
+  // Calculate border radius proportional to size (25% of size)
+  const borderRadius = Math.min(size * 0.25, 20);
+
   return (
     <Image
       source={require("../assets/images/logo.png")}
@@ -18,6 +21,7 @@ export const ComforterLogo: React.FC<ComforterLogoProps> = ({
         {
           width: size,
           height: size,
+          borderRadius: borderRadius,
         },
         style,
       ]}
@@ -28,7 +32,8 @@ export const ComforterLogo: React.FC<ComforterLogoProps> = ({
 
 const styles = StyleSheet.create({
   logo: {
-    borderRadius: 20,
+    overflow: "hidden", // Ensures border radius is applied properly on all platforms
+    backgroundColor: "transparent", // Prevents background color bleeding
     shadowColor: "#000",
     shadowOffset: {
       width: 0,

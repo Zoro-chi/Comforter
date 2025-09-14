@@ -33,6 +33,8 @@ export const Colors = {
     accent: accentLight,
     primary: primaryLight,
     secondary: accentLight,
+    secondaryText: "rgba(45, 27, 105, 0.8)", // Dedicated secondary text color
+    mutedText: "rgba(45, 27, 105, 0.7)", // For descriptions and captions
     border: borderLight,
     icon: primaryLight,
     tabIconDefault: "rgba(45, 27, 105, 0.6)",
@@ -60,6 +62,8 @@ export const Colors = {
     accent: accentDark,
     primary: primaryDark,
     secondary: accentDark,
+    secondaryText: "rgba(248, 246, 255, 0.8)", // Dedicated secondary text color
+    mutedText: "rgba(248, 246, 255, 0.7)", // For descriptions and captions
     border: borderDark,
     icon: primaryDark,
     tabIconDefault: "rgba(248, 246, 255, 0.6)",

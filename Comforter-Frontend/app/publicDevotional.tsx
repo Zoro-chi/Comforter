@@ -297,16 +297,14 @@ export default function PublicDevotionalScreen() {
     const videoId = video.videoId;
 
     if (Platform.OS === "web") {
-      // For web, we'll use two different embed URLs based on device type
-      // Mobile web browsers often block autoplay, so we provide a user-friendly experience
-      const isMobile =
-        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-          navigator.userAgent
-        );
-
-      const embedUrl = isMobile
-        ? `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&playlist=${videoId}&loop=1`
-        : `https://www.youtube.com/embed/${videoId}?autoplay=1&loop=1&mute=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&playlist=${videoId}`;
+      // Enhanced embed URL that works for both desktop and mobile
+      // Key parameters:
+      // - controls=0: Hide all video controls
+      // - fs=0: Disable fullscreen button
+      // - disablekb=1: Disable keyboard controls
+      // - playsinline=1: Keep video inline (prevent fullscreen)
+      // - autoplay=1&mute=1: Enable autoplay (muted for policy compliance)
+      const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}`;
 
       return (
         <View style={styles.videoContainer}>
@@ -317,34 +315,32 @@ export default function PublicDevotionalScreen() {
               height: 200,
               border: "none",
               borderRadius: 12,
+              pointerEvents: "none", // Prevent user interaction
             }}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
+            allow="autoplay; encrypted-media"
             loading="lazy"
             title="Devotional Video"
+            // Remove allowFullScreen to prevent fullscreen mode
           />
-          {isMobile && (
-            <View style={styles.videoOverlay}>
-              <Text style={styles.videoHint}>Tap to play devotional video</Text>
-            </View>
-          )}
         </View>
       );
     } else {
-      // Use WebView for native mobile with user interaction required
-      const embedUrl = `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&playsinline=1&playlist=${videoId}&loop=1`;
+      // Use WebView for native mobile with enhanced settings
+      const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}`;
 
       return (
         <View style={styles.videoContainer}>
           <WebView
             source={{ uri: embedUrl }}
             style={styles.webView}
-            allowsFullscreenVideo
+            allowsFullscreenVideo={false} // Prevent fullscreen
             mediaPlaybackRequiresUserAction={false}
             allowsInlineMediaPlayback={true}
             javaScriptEnabled={true}
             domStorageEnabled={true}
             startInLoadingState={true}
+            scrollEnabled={false} // Prevent scrolling
+            bounces={false} // Prevent bouncing
           />
         </View>
       );
@@ -871,6 +867,7 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 12,
     backgroundColor: "transparent",
+    pointerEvents: "none", // Prevent user interaction on mobile
   },
   readingTimeContainer: {
     flexDirection: "row",
@@ -1006,24 +1003,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     marginLeft: 8,
-  },
-  videoOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.3)",
-    borderRadius: 12,
-    pointerEvents: "none",
-  },
-  videoHint: {
-    color: "white",
-    fontSize: 14,
-    fontWeight: "500",
-    textAlign: "center",
-    paddingHorizontal: 20,
   },
 });

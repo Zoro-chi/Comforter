@@ -111,7 +111,9 @@ export default function WelcomeIntroScreen({
               Welcome to your spiritual sanctuary
             </Text>
 
-            <Text style={[styles.welcomeSubtitle, { color: colors.secondary }]}>
+            <Text
+              style={[styles.welcomeSubtitle, { color: colors.secondaryText }]}
+            >
               A place of comfort, guidance, and peace for your spiritual journey
             </Text>
 
@@ -133,7 +135,7 @@ export default function WelcomeIntroScreen({
                   <Text
                     style={[
                       styles.featureDescription,
-                      { color: colors.secondary },
+                      { color: colors.mutedText },
                     ]}
                   >
                     Receive spiritual support tailored to your unique path
@@ -157,7 +159,7 @@ export default function WelcomeIntroScreen({
                   <Text
                     style={[
                       styles.featureDescription,
-                      { color: colors.secondary },
+                      { color: colors.mutedText },
                     ]}
                   >
                     Discover verses, prayers, and reflections for each day
@@ -181,7 +183,7 @@ export default function WelcomeIntroScreen({
                   <Text
                     style={[
                       styles.featureDescription,
-                      { color: colors.secondary },
+                      { color: colors.mutedText },
                     ]}
                   >
                     Connect with others on similar spiritual journeys
@@ -214,7 +216,7 @@ export default function WelcomeIntroScreen({
               <AntDesign
                 name="arrowright"
                 size={20}
-                color="#FFFFFF"
+                color="##f8f6ff"
                 style={styles.buttonIcon}
               />
             </TouchableOpacity>
