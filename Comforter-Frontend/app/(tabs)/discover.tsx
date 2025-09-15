@@ -1,33 +1,51 @@
-import CommentaryModal from "@/components/CommentaryModal";
-import SpeechToText from "@/components/SpeechToText";
+import { DiscoverPageSEO } from "@/components/EnhancedSEO";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSafeColors } from "@/hooks/useSafeColors";
 import { useCommentary } from "@/hooks/useCommentary";
 import { useSearch } from "@/hooks/useSearch";
+import {
+  useOptimizedSearch,
+  useOptimizedBookmarks,
+} from "@/hooks/useOptimizedDiscoverHooks";
+import {
+  OptimizedVerseItem,
+  OptimizedTopicButton,
+  OptimizedSearchInput,
+} from "@/components/OptimizedDiscoverComponents";
 import { determineTestament } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
-import { DiscoverPageSEO } from "@/components/EnhancedSEO";
-import React, { useState, useEffect, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  lazy,
+  Suspense,
+} from "react";
 import {
   FlatList,
   SectionList,
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  TextInput,
   TouchableOpacity,
   ActivityIndicator,
   Share,
   Platform,
   Alert,
+  TextInput,
 } from "react-native";
 import * as Linking from "expo-linking";
 import { bookmarkService } from "@/services/bookmarkService";
 import { useToast } from "@/hooks/useToast";
 import { router } from "expo-router";
 import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
+
+// Lazy load heavy components
+const CommentaryModal = lazy(() => import("@/components/CommentaryModal"));
+const SpeechToText = lazy(() => import("@/components/SpeechToText"));
 
 interface Verse {
   id: string;
@@ -86,9 +104,11 @@ const transformSearchResults = (results: any[]): DisplayVerse[] => {
 };
 
 const DiscoverScreen = () => {
-  const [selectedTab, setSelectedTab] = useState("All Verses");
   const [searchText, setSearchText] = useState("");
   const [useAISearch, setUseAISearch] = useState(false);
+
+  // Debounced search to reduce API calls
+  const [debouncedSearchText, setDebouncedSearchText] = useState("");
 
   // Get user's preferred scripture version
   const { user } = useAuth();
@@ -120,23 +140,6 @@ const DiscoverScreen = () => {
 
   const preferredTranslation = getUserPreferredTranslation();
 
-  // Use search hook for Bible/AI search
-  const {
-    searchResults,
-    loading: searchLoading,
-    loadingMore,
-    error: searchError,
-    hasSearched,
-    hasMore,
-    search,
-    loadMore,
-    clearSearch,
-  } = useSearch({
-    useAISearch,
-    translation: preferredTranslation,
-    limit: 100, // Increased limit to get more diverse results
-  });
-
   // Use our custom hook for commentary
   const {
     showCommentaryModal,
@@ -159,41 +162,31 @@ const DiscoverScreen = () => {
   // Toast for user feedback
   const toast = useToast();
 
-  // Track liked verses (using verse reference as key)
-  const [likedVerses, setLikedVerses] = useState<Set<string>>(new Set());
-  const [bookmarksLoaded, setBookmarksLoaded] = useState(false);
+  // Use search hook for Bible/AI search
+  const {
+    searchResults,
+    loading: searchLoading,
+    loadingMore,
+    error: searchError,
+    hasSearched,
+    hasMore,
+    search,
+    loadMore,
+    clearSearch,
+  } = useSearch({
+    useAISearch,
+    translation: preferredTranslation,
+    limit: 100,
+  });
+
+  // Use optimized bookmark management
+  const { likedVerses, handleLikeVerse: optimizedHandleLikeVerse } =
+    useOptimizedBookmarks(bookmarkService, user);
+
+  const [selectedTab, setSelectedTab] = useState("All Verses");
+
   const topics = ["Peace", "Love", "Faith", "Hope", "Strength"];
   const tabs = ["All Verses", "Old Testament", "New Testament"];
-
-  // Load user's bookmarks to populate liked verses
-  useEffect(() => {
-    const loadBookmarks = async () => {
-      if (!user || bookmarksLoaded) return;
-
-      try {
-        const bookmarks = await bookmarkService.getUserBookmarks();
-        const bookmarkedReferences = new Set(
-          bookmarks
-            .filter(
-              (bookmark) => bookmark.category === "verse" && bookmark.reference
-            )
-            .map((bookmark) => bookmark.reference!)
-        );
-        setLikedVerses(bookmarkedReferences);
-        setBookmarksLoaded(true);
-      } catch (error) {
-        console.error("Error loading bookmarks:", error);
-        setBookmarksLoaded(true); // Still mark as loaded to avoid infinite retries
-      }
-    };
-
-    loadBookmarks();
-  }, [user, bookmarksLoaded]);
-
-  // Reset bookmarks loading state when user changes to reload their bookmarks
-  useEffect(() => {
-    setBookmarksLoaded(false);
-  }, [user?.id]); // Only reset when user ID changes, not when user logs out
 
   // Sample verses for when no search is performed
   const sampleVerses: DisplayVerse[] = [
@@ -337,56 +330,25 @@ const DiscoverScreen = () => {
     }
   };
 
-  // Handler to like/bookmark a verse
-  const handleLikeVerse = async (verse: DisplayVerse) => {
-    if (!user) {
-      Alert.alert("Sign In Required", "Please sign in to bookmark verses", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Sign In", onPress: () => router.push("/auth") },
-      ]);
-      return;
-    }
-
-    const verseReference = verse.reference;
-    const isLiked = likedVerses.has(verseReference);
-
-    try {
-      if (isLiked) {
-        // Find and remove the bookmark from the backend
-        const bookmarks = await bookmarkService.getUserBookmarks();
-        const bookmarkToDelete = bookmarks.find(
-          (bookmark) =>
-            bookmark.reference === verseReference &&
-            bookmark.category === "verse"
-        );
-
-        if (bookmarkToDelete) {
-          await bookmarkService.deleteBookmark(bookmarkToDelete.id);
-        }
-
-        // Remove from local state
-        setLikedVerses((prev) => {
-          const newSet = new Set(prev);
-          newSet.delete(verseReference);
-          return newSet;
-        });
-        toast.success("Removed from bookmarks");
-      } else {
-        // Add to bookmarks
-        await bookmarkService.bookmarkVerse(
-          verseReference,
-          verse.text,
-          `Bookmarked from Discover - ${verse.testament}`
-        );
-
-        setLikedVerses((prev) => new Set([...prev, verseReference]));
-        toast.success("Added to bookmarks");
+  // Handler to like/bookmark a verse (optimized version)
+  const handleLikeVerse = useCallback(
+    async (verse: DisplayVerse) => {
+      if (!user) {
+        Alert.alert("Sign In Required", "Please sign in to bookmark verses", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Sign In", onPress: () => router.push("/auth") },
+        ]);
+        return;
       }
-    } catch (error) {
-      console.error("Error bookmarking verse:", error);
-      toast.error("Failed to bookmark verse");
-    }
-  };
+
+      await optimizedHandleLikeVerse(
+        verse,
+        (message) => toast.success(message),
+        (message) => toast.error(message)
+      );
+    },
+    [user, optimizedHandleLikeVerse, toast]
+  );
 
   // Handler to share a verse
   const handleShareVerse = async (verse: DisplayVerse) => {
@@ -482,95 +444,117 @@ const DiscoverScreen = () => {
     }
   };
 
-  const renderVerse = ({ item }: { item: DisplayVerse }) => (
-    <ThemedView
-      style={[
-        styles.verseCard,
-        { borderColor: border, backgroundColor: surface },
-      ]}
-    >
-      <ThemedView style={[styles.verseHeader, { backgroundColor: surface }]}>
-        <ThemedView
-          style={[styles.verseHeaderLeft, { backgroundColor: surface }]}
-        >
-          <ThemedView
-            style={[styles.iconContainer, { backgroundColor: primary }]}
-          >
-            <Feather name="book-open" size={20} color="white" />
-          </ThemedView>
-          <ThemedView
-            style={[styles.verseTitleContainer, { backgroundColor: surface }]}
-          >
-            <ThemedText
-              type="defaultSemiBold"
-              style={[styles.verseTitle, { color: text }]}
-            >
-              {item.reference}
-            </ThemedText>
-            <ThemedText
-              style={[styles.testamentText, { opacity: 0.7, color: text }]}
-            >
-              {item.testament}
-            </ThemedText>
-          </ThemedView>
-        </ThemedView>
-        <ThemedView
-          style={[
-            { flexDirection: "row", alignItems: "center" },
-            { backgroundColor: surface },
-          ]}
-        >
-          <TouchableOpacity
-            style={{ marginRight: 12 }}
-            onPress={() => handleShareVerse(item)}
-          >
-            <Feather name="share" size={20} color={primary} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => handleLikeVerse(item)}>
-            <MaterialIcons
-              name={
-                likedVerses.has(item.reference) ? "favorite" : "favorite-border"
-              }
-              size={24}
-              color={likedVerses.has(item.reference) ? "#e74c3c" : icon}
-            />
-          </TouchableOpacity>
-        </ThemedView>
-      </ThemedView>
-
+  const renderVerse = useCallback(
+    ({ item }: { item: DisplayVerse }) => (
       <ThemedView
-        style={[styles.verseContentContainer, { backgroundColor: surface }]}
+        style={[
+          styles.verseCard,
+          { borderColor: border, backgroundColor: surface },
+        ]}
       >
-        <ThemedView
-          style={[
-            styles.quoteBorder,
-            { borderLeftColor: primary, backgroundColor: surface },
-          ]}
-        >
-          <ThemedText
-            style={[styles.verseContent, { fontStyle: "italic", color: text }]}
+        <ThemedView style={[styles.verseHeader, { backgroundColor: surface }]}>
+          <ThemedView
+            style={[styles.verseHeaderLeft, { backgroundColor: surface }]}
           >
-            {item.text}
-          </ThemedText>
+            <ThemedView
+              style={[styles.iconContainer, { backgroundColor: primary }]}
+            >
+              <Feather name="book-open" size={20} color="white" />
+            </ThemedView>
+            <ThemedView
+              style={[styles.verseTitleContainer, { backgroundColor: surface }]}
+            >
+              <ThemedText
+                type="defaultSemiBold"
+                style={[styles.verseTitle, { color: text }]}
+              >
+                {item.reference}
+              </ThemedText>
+              <ThemedText
+                style={[styles.testamentText, { opacity: 0.7, color: text }]}
+              >
+                {item.testament}
+              </ThemedText>
+            </ThemedView>
+          </ThemedView>
+          <ThemedView
+            style={[
+              { flexDirection: "row", alignItems: "center" },
+              { backgroundColor: surface },
+            ]}
+          >
+            <TouchableOpacity
+              style={{ marginRight: 12 }}
+              onPress={() => handleShareVerse(item)}
+            >
+              <Feather name="share" size={20} color={primary} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleLikeVerse(item)}>
+              <MaterialIcons
+                name={
+                  likedVerses.has(item.reference)
+                    ? "favorite"
+                    : "favorite-border"
+                }
+                size={24}
+                color={likedVerses.has(item.reference) ? "#e74c3c" : icon}
+              />
+            </TouchableOpacity>
+          </ThemedView>
+        </ThemedView>
+
+        <ThemedView
+          style={[styles.verseContentContainer, { backgroundColor: surface }]}
+        >
+          <ThemedView
+            style={[
+              styles.quoteBorder,
+              { borderLeftColor: primary, backgroundColor: surface },
+            ]}
+          >
+            <ThemedText
+              style={[
+                styles.verseContent,
+                { fontStyle: "italic", color: text },
+              ]}
+            >
+              {item.text}
+            </ThemedText>
+          </ThemedView>
+        </ThemedView>
+
+        <ThemedView
+          style={[styles.tagsContainer, { backgroundColor: surface }]}
+        >
+          {/* Commentary Button */}
+          <TouchableOpacity
+            style={[
+              styles.commentaryButton,
+              { borderColor: primary, backgroundColor: surface },
+            ]}
+            onPress={() => handleShowCommentary(item)}
+          >
+            <Feather name="message-square" size={16} color={primary} />
+            <ThemedText
+              style={[styles.commentaryButtonText, { color: primary }]}
+            >
+              Commentary
+            </ThemedText>
+          </TouchableOpacity>
         </ThemedView>
       </ThemedView>
-
-      <ThemedView style={[styles.tagsContainer, { backgroundColor: surface }]}>
-        {/* Commentary Button */}
-        <TouchableOpacity
-          style={[
-            styles.commentaryButton,
-            { borderColor: primary, backgroundColor: surface },
-          ]}
-          onPress={() => handleShowCommentary(item)}
-        >
-          <Feather name="message-square" size={16} color={primary} />
-          <ThemedText style={[styles.commentaryButtonText, { color: primary }]}>
-            Commentary
-          </ThemedText>
-        </TouchableOpacity>
-      </ThemedView>
-    </ThemedView>
+    ),
+    [
+      likedVerses,
+      surface,
+      border,
+      text,
+      primary,
+      icon,
+      handleShareVerse,
+      handleLikeVerse,
+      handleShowCommentary,
+    ]
   );
 
   return (
