@@ -1,4 +1,4 @@
-import { useTheme } from "@/contexts/ThemeContext";
+import { useSafeColors } from "@/hooks/useSafeColors";
 import { AntDesign, Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
@@ -20,7 +20,7 @@ interface WelcomeIntroScreenProps {
 export default function WelcomeIntroScreen({
   onBeginJourney,
 }: WelcomeIntroScreenProps) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark } = useSafeColors();
 
   // Animation values for gentle entrance
   const fadeAnim = useState(new Animated.Value(0))[0];
@@ -90,7 +90,7 @@ export default function WelcomeIntroScreen({
               },
             ]}
           >
-            <ComforterLogo size={120} />
+            <ComforterLogo size={250} />
             <Text style={[styles.appTitle, { color: colors.text }]}>
               Comforter
             </Text>

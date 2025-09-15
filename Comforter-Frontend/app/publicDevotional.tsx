@@ -297,14 +297,17 @@ export default function PublicDevotionalScreen() {
     const videoId = video.videoId;
 
     if (Platform.OS === "web") {
-      // Enhanced embed URL that works for both desktop and mobile
-      // Key parameters:
-      // - controls=0: Hide all video controls
-      // - fs=0: Disable fullscreen button
-      // - disablekb=1: Disable keyboard controls
-      // - playsinline=1: Keep video inline (prevent fullscreen)
-      // - autoplay=1&mute=1: Enable autoplay (muted for policy compliance)
-      const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}`;
+      // Mobile browsers need special handling - try the nocookie domain which sometimes works better
+      const isMobile =
+        typeof navigator !== "undefined" &&
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent
+        );
+
+      // Use youtube-nocookie.com which has fewer restrictions
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}&origin=${
+        typeof window !== "undefined" ? window.location.origin : ""
+      }`;
 
       return (
         <View style={styles.videoContainer}>
@@ -315,38 +318,37 @@ export default function PublicDevotionalScreen() {
               height: 200,
               border: "none",
               borderRadius: 12,
-              pointerEvents: "none", // Prevent user interaction
+              pointerEvents: "none",
             }}
             allow="autoplay; encrypted-media"
-            loading="lazy"
+            loading="eager"
             title="Devotional Video"
-            // Remove allowFullScreen to prevent fullscreen mode
+            frameBorder="0"
           />
         </View>
       );
     } else {
-      // Use WebView for native mobile with enhanced settings
-      const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}`;
+      // Native mobile - WebView with nocookie domain
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&loop=1&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&disablekb=1&fs=0&iv_load_policy=3&playlist=${videoId}`;
 
       return (
         <View style={styles.videoContainer}>
           <WebView
             source={{ uri: embedUrl }}
             style={styles.webView}
-            allowsFullscreenVideo={false} // Prevent fullscreen
+            allowsFullscreenVideo={false}
             mediaPlaybackRequiresUserAction={false}
             allowsInlineMediaPlayback={true}
             javaScriptEnabled={true}
             domStorageEnabled={true}
-            startInLoadingState={true}
-            scrollEnabled={false} // Prevent scrolling
-            bounces={false} // Prevent bouncing
+            startInLoadingState={false}
+            scrollEnabled={false}
+            bounces={false}
           />
         </View>
       );
     }
   };
-
   if (isLoading) {
     return (
       <ThemedView style={[styles.container, { backgroundColor: background }]}>
