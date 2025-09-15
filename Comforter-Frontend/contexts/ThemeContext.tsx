@@ -18,6 +18,7 @@ interface ThemeContextType {
   colors: typeof Colors.light;
   setTheme: (theme: Theme) => void;
   isDark: boolean;
+  isLoading: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -33,6 +34,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   const [systemColorScheme, setSystemColorScheme] = useState<ColorScheme>(
     Appearance.getColorScheme() || "light"
   );
+  const [isLoading, setIsLoading] = useState(true);
 
   // Determine actual color scheme based on theme preference
   const colorScheme: ColorScheme = theme === "auto" ? systemColorScheme : theme;
@@ -49,6 +51,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
         }
       } catch (error) {
         console.warn("Failed to load theme preference:", error);
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -80,6 +84,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     colors,
     setTheme,
     isDark,
+    isLoading,
   };
 
   return (
