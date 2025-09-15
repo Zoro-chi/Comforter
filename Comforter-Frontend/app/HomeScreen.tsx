@@ -362,7 +362,7 @@ export default function HomeScreen() {
                   { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
                 ]}
               >
-                AI Chat
+                Chat
               </Text>
               <Text
                 style={[
@@ -373,7 +373,7 @@ export default function HomeScreen() {
                   },
                 ]}
               >
-                Talk with spiritual AI
+                Talk with your comforter
               </Text>
             </CardBackground>
           </TouchableOpacity>
@@ -459,7 +459,7 @@ export default function HomeScreen() {
                   },
                 ]}
               >
-                AI-guided prayers
+                Create your prayers
               </Text>
             </CardBackground>
           </TouchableOpacity>
@@ -502,7 +502,7 @@ export default function HomeScreen() {
                   },
                 ]}
               >
-                AI-tailored devotionals
+                Your personalized generated daily devotionals
               </Text>
             </CardBackground>
           </TouchableOpacity>

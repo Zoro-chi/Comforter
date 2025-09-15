@@ -30,10 +30,12 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
   themeColor = "#4F46E5",
 }) => {
   useEffect(() => {
-    if (Platform.OS !== "web") return;
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
 
-    // Set document title
-    document.title = title;
+    // Set document title immediately - this is critical for Lighthouse
+    if (document.title !== title) {
+      document.title = title;
+    }
 
     // Helper function to update or create meta tags
     const updateMetaTag = (name: string, content: string, property = false) => {
@@ -51,7 +53,10 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
         }
         document.head.appendChild(meta);
       }
-      meta.setAttribute("content", content);
+
+      if (meta.getAttribute("content") !== content) {
+        meta.setAttribute("content", content);
+      }
     };
 
     // Helper function to update or create link tags
@@ -190,34 +195,38 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
 };
 
 // Page-specific SEO configurations
-export const HomePageSEO = () => (
+export const HomePageSEO: React.FC = () => (
   <SEOHead
-    title="Comforter - Daily Christian Devotionals & Prayer App"
-    description="Start your day with personalized Christian devotionals, prayer assistance, and Bible study. Join thousands in their spiritual growth journey with the Comforter app."
-    url="https://comforterapp.netlify.app/"
+    title="Comforter - Daily Christian Devotional & Prayer App"
+    description="Start your day with personalized Christian devotionals, prayer assistance, and Bible study. Join thousands in their daily spiritual journey with Comforter app."
+    keywords="daily devotional, christian app, bible study, prayer, spiritual growth, morning devotion, faith, christianity, christian devotional app"
+    url="https://comforterapp.netlify.app"
   />
 );
 
-export const DiscoverPageSEO = () => (
+export const DiscoverPageSEO: React.FC = () => (
   <SEOHead
-    title="Discover Devotionals - Christian Content & Bible Study"
-    description="Explore curated Christian devotionals, Bible studies, and spiritual content. Find devotions by topic, author, or Bible verse to deepen your faith."
+    title="Discover Bible Verses & Scripture Search - Comforter"
+    description="Search and discover meaningful Bible verses and scripture passages. Find comfort, guidance, and inspiration through God's word with our powerful AI-powered search tools."
+    keywords="bible verses, scripture search, bible study, discover verses, biblical passages, christian search, scripture finder, bible app, verse discovery"
     url="https://comforterapp.netlify.app/discover"
   />
 );
 
-export const ScripturePageSEO = () => (
+export const ScripturePageSEO: React.FC = () => (
   <SEOHead
-    title="Scripture Search - Bible Verses & Study Tools"
-    description="Search and study Bible verses with powerful tools. Access commentaries, cross-references, and study guides for deeper scripture understanding."
+    title="Read Bible Scripture Online - Multiple Translations - Comforter"
+    description="Read the Bible online with multiple translations, highlighting, and study tools. Access God's word anytime with our interactive scripture reader and study features."
+    keywords="read bible, bible online, scripture reader, bible translations, bible study tools, kjv, niv, esv, bible app, bible study"
     url="https://comforterapp.netlify.app/scripture"
   />
 );
 
-export const ChatPageSEO = () => (
+export const ChatPageSEO: React.FC = () => (
   <SEOHead
-    title="Prayer Assistant - AI-Powered Christian Chat Support"
-    description="Get prayer support and spiritual guidance through our AI-powered Christian chat assistant. Find comfort and biblical wisdom for life's challenges."
+    title="AI Prayer Assistant & Spiritual Guidance - Comforter"
+    description="Get personalized spiritual guidance and prayer assistance through our AI-powered chat interface. Find answers to your faith questions and receive biblical comfort."
+    keywords="prayer assistant, spiritual guidance, christian ai, faith questions, prayer chat, spiritual support, christian counseling, ai prayer helper"
     url="https://comforterapp.netlify.app/chat"
   />
 );

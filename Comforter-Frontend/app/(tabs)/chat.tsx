@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import useDisplayName from "@/hooks/useDisplayName";
 import { aiService } from "@/services/aiService";
 import { useToast } from "@/hooks/useToast";
-import { ChatPageSEO } from "@/components/SEOHead";
+import { ChatPageSEO } from "@/components/EnhancedSEO";
 import {
   KeyboardAvoidingView,
   Platform,

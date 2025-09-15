@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/useToast";
 import { TtsProvider, useTTS } from "@/components/tts/TtsProvider";
 import MiniAudioController from "@/components/tts/MiniAudioController";
 import TtsSettings from "@/components/tts/TTSSettingsModal";
-import { ScripturePageSEO } from "@/components/SEOHead";
+import { ScripturePageSEO } from "@/components/EnhancedSEO";
 import {
   usePreferredTranslation,
   getTranslationDisplayName,

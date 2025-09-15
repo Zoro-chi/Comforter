@@ -18,7 +18,8 @@ import "react-native-reanimated";
 import { Platform } from "react-native";
 import { registerServiceWorker, setupPWAInstall } from "@/utils/serviceWorker";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
-import { HomePageSEO } from "@/components/SEOHead";
+import { HomePageSEO } from "@/components/EnhancedSEO";
+import StructuredData from "@/components/StructuredData";
 
 // Inner component that uses theme context
 const AppContent: React.FC = () => {

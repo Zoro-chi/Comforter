@@ -8,7 +8,7 @@ import { useCommentary } from "@/hooks/useCommentary";
 import { useSearch } from "@/hooks/useSearch";
 import { determineTestament } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
-import { DiscoverPageSEO } from "@/components/SEOHead";
+import { DiscoverPageSEO } from "@/components/EnhancedSEO";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   FlatList,
@@ -19,7 +19,14 @@ import {
   TextInput,
   TouchableOpacity,
   ActivityIndicator,
+  Share,
+  Platform,
+  Alert,
+  Linking,
 } from "react-native";
+import { bookmarkService } from "@/services/bookmarkService";
+import { useToast } from "@/hooks/useToast";
+import { router } from "expo-router";
 import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
 interface Verse {
@@ -147,7 +154,13 @@ const DiscoverScreen = () => {
   const text = colors.text;
   const border = colors.border;
   const icon = colors.icon;
+  const secondary = colors.secondary;
 
+  // Toast for user feedback
+  const toast = useToast();
+
+  // Track liked verses (using verse reference as key)
+  const [likedVerses, setLikedVerses] = useState<Set<string>>(new Set());
   const topics = ["Peace", "Love", "Faith", "Hope", "Strength"];
   const tabs = ["All Verses", "Old Testament", "New Testament"];
 
@@ -292,6 +305,78 @@ const DiscoverScreen = () => {
       fetchCommentary(`${verse.reference}\n\n${fallbackText}`);
     }
   };
+
+  // Handler to like/bookmark a verse
+  const handleLikeVerse = async (verse: DisplayVerse) => {
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in to bookmark verses", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign In", onPress: () => router.push("/auth") },
+      ]);
+      return;
+    }
+
+    const verseReference = verse.reference;
+    const isLiked = likedVerses.has(verseReference);
+
+    try {
+      if (isLiked) {
+        // Remove from liked verses (we could implement remove bookmark functionality)
+        setLikedVerses((prev) => {
+          const newSet = new Set(prev);
+          newSet.delete(verseReference);
+          return newSet;
+        });
+        toast.success("Removed from bookmarks");
+      } else {
+        // Add to bookmarks
+        await bookmarkService.bookmarkVerse(
+          verseReference,
+          verse.text,
+          `Bookmarked from Discover - ${verse.testament}`
+        );
+
+        setLikedVerses((prev) => new Set([...prev, verseReference]));
+        toast.success("Added to bookmarks");
+      }
+    } catch (error) {
+      console.error("Error bookmarking verse:", error);
+      toast.error("Failed to bookmark verse");
+    }
+  };
+
+  // Handler to share a verse
+  const handleShareVerse = async (verse: DisplayVerse) => {
+    try {
+      const shareText = `${verse.reference}\n\n"${verse.text}"\n\nShared from Comforter App`;
+
+      // Create deep link to the verse
+      const deepLink = `comforter://scripture?book=${encodeURIComponent(
+        verse.book_name
+      )}&chapter=${verse.chapter}&verses=${verse.verse}`;
+
+      const sharePayload: any = {
+        title: verse.reference,
+      };
+
+      // Platform-specific sharing
+      if (Platform.OS === "android") {
+        sharePayload.message = `${shareText}\n\nOpen in Comforter: ${deepLink}`;
+      } else {
+        sharePayload.message = shareText;
+        sharePayload.url = deepLink;
+      }
+
+      const result = await Share.share(sharePayload);
+      if (result.action === Share.sharedAction) {
+        toast.success("Verse shared successfully");
+      }
+    } catch (error) {
+      console.error("Error sharing verse:", error);
+      toast.error("Failed to share verse");
+    }
+  };
+
   const renderTopic = (topic: string, index: number) => (
     <TouchableOpacity
       key={index}
@@ -391,11 +476,20 @@ const DiscoverScreen = () => {
             { backgroundColor: surface },
           ]}
         >
-          <TouchableOpacity style={{ marginRight: 12 }}>
+          <TouchableOpacity
+            style={{ marginRight: 12 }}
+            onPress={() => handleShareVerse(item)}
+          >
             <Feather name="share" size={20} color={primary} />
           </TouchableOpacity>
-          <TouchableOpacity>
-            <MaterialIcons name="favorite-border" size={24} color={icon} />
+          <TouchableOpacity onPress={() => handleLikeVerse(item)}>
+            <MaterialIcons
+              name={
+                likedVerses.has(item.reference) ? "favorite" : "favorite-border"
+              }
+              size={24}
+              color={likedVerses.has(item.reference) ? "#e74c3c" : icon}
+            />
           </TouchableOpacity>
         </ThemedView>
       </ThemedView>
