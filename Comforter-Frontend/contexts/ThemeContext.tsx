@@ -8,6 +8,7 @@ import React, {
 import { Appearance } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Colors } from "../constants/Colors";
+import { getInitialThemeSync } from "../utils/themeUtils";
 
 type Theme = "light" | "dark" | "auto";
 type ColorScheme = "light" | "dark";
@@ -30,19 +31,28 @@ interface ThemeProviderProps {
 const THEME_STORAGE_KEY = "comforter_theme_preference";
 
 export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
-  const [theme, setThemeState] = useState<Theme>("auto");
-  const [systemColorScheme, setSystemColorScheme] = useState<ColorScheme>(
-    Appearance.getColorScheme() || "light"
-  );
-  const [isLoading, setIsLoading] = useState(true);
+  // Initialize with system theme to prevent flashing
+  const initialSystemScheme = Appearance.getColorScheme() || "light";
+
+  // Try to get initial theme synchronously to reduce flashing
+  const syncTheme = getInitialThemeSync();
+  const [theme, setThemeState] = useState<Theme>(syncTheme || "auto");
+  const [systemColorScheme, setSystemColorScheme] =
+    useState<ColorScheme>(initialSystemScheme);
+  const [isLoading, setIsLoading] = useState(!syncTheme); // If we got sync theme, no need to load
 
   // Determine actual color scheme based on theme preference
   const colorScheme: ColorScheme = theme === "auto" ? systemColorScheme : theme;
   const isDark = colorScheme === "dark";
   const colors = isDark ? Colors.dark : Colors.light;
 
-  // Load theme preference from storage
+  // Load theme preference from storage (only if not already loaded synchronously)
   useEffect(() => {
+    if (!isLoading) {
+      // Already loaded synchronously, no need to load again
+      return;
+    }
+
     const loadThemePreference = async () => {
       try {
         const savedTheme = await AsyncStorage.getItem(THEME_STORAGE_KEY);
@@ -57,7 +67,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
     };
 
     loadThemePreference();
-  }, []);
+  }, [isLoading]);
 
   // Listen to system theme changes
   useEffect(() => {

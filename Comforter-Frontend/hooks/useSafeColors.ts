@@ -1,4 +1,6 @@
 import { useTheme } from "@/contexts/ThemeContext";
+import { Appearance } from "react-native";
+import { Colors } from "@/constants/Colors";
 
 /**
  * Hook that provides safe, consistent colors with fallbacks
@@ -7,23 +9,29 @@ import { useTheme } from "@/contexts/ThemeContext";
 export const useSafeColors = () => {
   const { colors, isDark, isLoading } = useTheme();
 
+  // Get system theme immediately to prevent flashing
+  const systemIsDark = Appearance.getColorScheme() === "dark";
+
+  // If still loading, use system theme as fallback to prevent flashing
+  const effectiveIsDark = isLoading ? systemIsDark : isDark;
+  const fallbackColors = effectiveIsDark ? Colors.dark : Colors.light;
+
   // Provide explicit fallbacks for critical colors
   const safeColors = {
     ...colors,
-    text: colors.text || (isDark ? "#f8f6ff" : "#2d1b69"),
-    secondaryText:
-      colors.secondaryText ||
-      (isDark ? "rgba(248, 246, 255, 0.8)" : "rgba(45, 27, 105, 0.8)"),
-    mutedText:
-      colors.mutedText ||
-      (isDark ? "rgba(248, 246, 255, 0.7)" : "rgba(45, 27, 105, 0.7)"),
-    primary: colors.primary || (isDark ? "#6c5ce7" : "#5f3dc4"),
-    background: colors.background || (isDark ? "#1a1a2e" : "#f8f6ff"),
+    text: colors.text || fallbackColors.text,
+    secondaryText: colors.secondaryText || fallbackColors.secondaryText,
+    mutedText: colors.mutedText || fallbackColors.mutedText,
+    primary: colors.primary || fallbackColors.primary,
+    background: colors.background || fallbackColors.background,
+    surface: colors.surface || fallbackColors.surface,
+    border: colors.border || fallbackColors.border,
+    icon: colors.icon || fallbackColors.icon,
   };
 
   return {
     colors: safeColors,
-    isDark,
+    isDark: effectiveIsDark,
     isLoading,
   };
 };

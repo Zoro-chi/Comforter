@@ -3,7 +3,7 @@ import SpeechToText from "@/components/SpeechToText";
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useSafeColors } from "@/hooks/useSafeColors";
 import { useCommentary } from "@/hooks/useCommentary";
 import { useSearch } from "@/hooks/useSearch";
 import { determineTestament } from "@/utils/bibleUtils";
@@ -45,12 +45,20 @@ type DisplayVerse = {
 
 // Transform search results to display format
 const transformSearchResults = (results: any[]): DisplayVerse[] => {
+  if (!results || !Array.isArray(results)) {
+    console.warn("[discover] Invalid search results:", results);
+    return [];
+  }
+
   return results.map((result, index) => {
-    // Handle both search result formats
+    // Handle multiple data formats from different search types
     const bookName = result.book_name || result.book || "Unknown";
-    const chapter = result.chapter || 0;
+    const chapter = result.chapter || result.chapter_number || 0;
     const verse = result.verse || result.verse_number || 0;
     const text = result.verse_text || result.text || result.content || "";
+
+    // Create a proper reference string
+    const reference = result.reference || `${bookName} ${chapter}:${verse}`;
 
     return {
       id:
@@ -60,11 +68,11 @@ const transformSearchResults = (results: any[]): DisplayVerse[] => {
       book_name: bookName,
       chapter,
       verse,
-      reference: `${bookName} ${chapter}:${verse}`,
-      testament: determineTestament(bookName),
+      reference,
+      testament: result.testament || determineTestament(bookName),
       text,
       book_id: result.book_id,
-      verse_text: result.verse_text,
+      verse_text: text, // Ensure verse_text is populated
     };
   });
 };
@@ -87,10 +95,7 @@ const DiscoverScreen = () => {
       bsb: "BSB",
       kjv: "KJV",
       esv: "ESV",
-      nasb: "NASB",
       niv: "NIV",
-      nlt: "NLT",
-      rsv: "RSV",
     };
 
     const translation = translationMap[scriptureVersion] || "KJV";
@@ -133,9 +138,9 @@ const DiscoverScreen = () => {
     closeCommentaryModal,
   } = useCommentary();
 
-  // Theme colors
-  const { colors } = useTheme();
-  const background = colors.surface;
+  // Use safe colors for consistent theming
+  const { colors, isDark } = useSafeColors();
+  const background = colors.background;
   const surface = colors.surface;
   const primary = colors.primary;
   const text = colors.text;
@@ -169,21 +174,39 @@ const DiscoverScreen = () => {
 
   // Group search results by testament for better UX
   const sectionedData = useMemo(() => {
-    let versesToShow: DisplayVerse[] = hasSearched
-      ? transformSearchResults(searchResults)
-      : sampleVerses;
+    console.log("[discover] Processing sectioned data:", {
+      hasSearched,
+      searchResultsLength: searchResults?.length || 0,
+      searchResults: searchResults?.slice(0, 2), // Log first 2 results for debugging
+    });
 
-    // Filter by selected tab first
+    let versesToShow: DisplayVerse[] = [];
+
+    if (hasSearched && searchResults?.length > 0) {
+      versesToShow = transformSearchResults(searchResults);
+      console.log("[discover] Transformed verses:", versesToShow?.slice(0, 2));
+    } else if (!hasSearched) {
+      versesToShow = sampleVerses;
+    }
+
+    // If no verses to show, return empty sections
+    if (!versesToShow || versesToShow.length === 0) {
+      return [];
+    }
+
+    // Filter by selected tab
     if (selectedTab !== "All Verses") {
-      versesToShow = versesToShow.filter(
+      const filteredVerses = versesToShow.filter(
         (verse) => verse.testament === selectedTab
       );
-      return [
-        {
-          title: selectedTab,
-          data: versesToShow,
-        },
-      ];
+      return filteredVerses.length > 0
+        ? [
+            {
+              title: selectedTab,
+              data: filteredVerses,
+            },
+          ]
+        : [];
     }
 
     // Group by testament for "All Verses" tab
@@ -269,16 +292,23 @@ const DiscoverScreen = () => {
     }
   };
   const renderTopic = (topic: string, index: number) => (
-    <TouchableOpacity key={index} onPress={() => handleTopicPress(topic)}>
+    <TouchableOpacity
+      key={index}
+      onPress={() => handleTopicPress(topic)}
+      activeOpacity={0.7}
+    >
       <ThemedView
         style={[
           styles.topicButton,
-          { borderColor: border, backgroundColor: surface },
+          {
+            borderColor: isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.1)",
+            backgroundColor: surface,
+          },
         ]}
         lightColor={surface}
         darkColor={surface}
       >
-        <ThemedText style={[styles.topicText, { color: text }]}>
+        <ThemedText style={[styles.topicText, { color: primary }]}>
           {topic}
         </ThemedText>
       </ThemedView>
@@ -434,7 +464,9 @@ const DiscoverScreen = () => {
           <TextInput
             style={[styles.searchInput, { color: text }]}
             placeholder="Search verses, topics, or keywords"
-            placeholderTextColor={`${text}80`}
+            placeholderTextColor={
+              isDark ? "rgba(248, 246, 255, 0.5)" : "rgba(45, 27, 105, 0.5)"
+            }
             value={searchText}
             onChangeText={handleSearchTextChange}
           />
@@ -442,9 +474,11 @@ const DiscoverScreen = () => {
             <ThemedView
               style={[styles.loadingContainer, { backgroundColor: surface }]}
             >
-              <ThemedText style={[styles.loadingText, { color: text }]}>
-                🔍
-              </ThemedText>
+              <ActivityIndicator
+                size="small"
+                color={primary}
+                style={{ marginHorizontal: 8 }}
+              />
             </ThemedView>
           )}
           <SpeechToText onResult={handleSpeechResult} size={20} color={icon} />
@@ -504,7 +538,12 @@ const DiscoverScreen = () => {
           <ThemedView
             style={[styles.errorContainer, { backgroundColor: background }]}
           >
-            <ThemedText style={[styles.errorText, { color: "#E11D48" }]}>
+            <ThemedText
+              style={[
+                styles.errorText,
+                { color: isDark ? "#ff6b95" : "#E11D48" },
+              ]}
+            >
               ⚠️ {searchError}
             </ThemedText>
           </ThemedView>
@@ -516,7 +555,9 @@ const DiscoverScreen = () => {
             style={[styles.resultsContainer, { backgroundColor: background }]}
           >
             <ThemedText style={[styles.resultsText, { color: text }]}>
-              {searchResults.length === 0
+              {searchLoading
+                ? "Searching..."
+                : searchResults.length === 0
                 ? "No verses found"
                 : `Found ${searchResults.length} verse${
                     searchResults.length !== 1 ? "s" : ""
@@ -560,7 +601,15 @@ const DiscoverScreen = () => {
           }
           renderSectionHeader={({ section: { title } }) => (
             <ThemedView
-              style={[styles.sectionHeader, { backgroundColor: surface }]}
+              style={[
+                styles.sectionHeader,
+                {
+                  backgroundColor: surface,
+                  borderBottomColor: isDark
+                    ? "rgba(255,255,255,0.1)"
+                    : "rgba(0,0,0,0.1)",
+                },
+              ]}
             >
               <ThemedText
                 style={[styles.sectionHeaderText, { color: primary }]}
@@ -578,6 +627,27 @@ const DiscoverScreen = () => {
             styles.content,
             { backgroundColor: background },
           ]}
+          ListEmptyComponent={() =>
+            hasSearched && !searchLoading ? (
+              <ThemedView
+                style={[
+                  {
+                    padding: 20,
+                    alignItems: "center",
+                    backgroundColor: background,
+                  },
+                ]}
+              >
+                <ThemedText
+                  style={[{ color: text, opacity: 0.7, textAlign: "center" }]}
+                >
+                  {searchError
+                    ? "Search failed. Please try again."
+                    : "No verses found for your search."}
+                </ThemedText>
+              </ThemedView>
+            ) : null
+          }
         />
 
         {/* Commentary Modal - Using our reusable component */}
@@ -679,6 +749,7 @@ const styles = StyleSheet.create({
   verseCard: {
     borderRadius: 12,
     padding: 16,
+    marginHorizontal: 16,
     marginVertical: 8,
     borderWidth: 1,
     shadowColor: "#000",
@@ -856,7 +927,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.1)",
   },
   sectionHeaderText: {
     fontSize: 18,

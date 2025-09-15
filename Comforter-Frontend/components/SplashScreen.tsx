@@ -17,9 +17,13 @@ const { width, height } = Dimensions.get("window");
 
 interface SplashScreenProps {
   onFinish: () => void;
+  autoFinish?: boolean; // Optional prop to control auto-finish behavior
 }
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({
+  onFinish,
+  autoFinish = true,
+}) => {
   // Use safe colors for consistent theming
   const { colors, isDark } = useSafeColors();
 
@@ -66,15 +70,27 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         duration: 600,
         useNativeDriver: true,
       }).start();
-    }, 1500); // Start dots after 1.5 seconds
+    }, 1000); // Start dots after 1 seconds
 
-    // Auto finish after 2.5 seconds for better UX
-    const timer = setTimeout(() => {
-      onFinish();
-    }, 2500);
+    // Auto finish after 3 seconds for better UX (only when autoFinish is enabled)
+    if (autoFinish) {
+      const timer = setTimeout(() => {
+        onFinish();
+      }, 3000);
 
-    return () => clearTimeout(timer);
-  }, [fadeAnim, scaleAnim, heartScaleAnim, dotsAnim, onFinish, isDark]);
+      return () => clearTimeout(timer);
+    }
+
+    return () => {};
+  }, [
+    fadeAnim,
+    scaleAnim,
+    heartScaleAnim,
+    dotsAnim,
+    onFinish,
+    isDark,
+    autoFinish,
+  ]);
 
   // Create gradient colors using the spiritual gradient colors from Colors.ts
   const gradientColors = isDark
@@ -106,21 +122,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
         >
           {/* App Icon Container */}
           <Animated.View
-            style={[
-              styles.iconContainer,
-              {
-                transform: [{ scale: heartScaleAnim }],
-              },
-            ]}
+          // style={[
+          //   styles.iconContainer,
+          //   {
+          //     transform: [{ scale: heartScaleAnim }],
+          //   },
+          // ]}
           >
-            <BlurView
+            {/* <BlurView
               intensity={20}
               tint={isDark ? "dark" : "light"}
               style={styles.iconBackground}
-            >
-              {/* Comforter Logo */}
-              <ComforterLogo size={80} />
-            </BlurView>
+            > */}
+            {/* Comforter Logo */}
+            <ComforterLogo size={250} />
+            {/* </BlurView> */}
           </Animated.View>
 
           {/* App Title and Subtitle */}
@@ -248,8 +264,8 @@ const styles = StyleSheet.create({
     marginBottom: 60,
   },
   iconBackground: {
-    width: 120,
-    height: 120,
+    width: 250,
+    height: 250,
     borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",

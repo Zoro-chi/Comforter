@@ -83,6 +83,55 @@ export default function HomeScreen() {
   const isTablet = screenWidth >= 768;
   const isLargeScreen = screenWidth >= 1024;
 
+  // Calculate responsive card dimensions
+  const getCardDimensions = () => {
+    if (isLargeScreen) {
+      // For large screens (laptop+): 4 cards per row, smaller aspect ratio
+      return {
+        width: "23%" as const,
+        aspectRatio: 1.15 as const,
+        marginBottom: 8,
+      };
+    } else if (isTablet) {
+      // For tablets: slightly smaller cards
+      return {
+        width: "47%" as const,
+        aspectRatio: 1.1 as const,
+        marginBottom: 12,
+      };
+    } else {
+      // For mobile phones: original sizing
+      return {
+        width: "47%" as const,
+        aspectRatio: 1 as const,
+        marginBottom: 16,
+      };
+    }
+  };
+
+  // Calculate responsive font sizes for cards
+  const getCardFontSizes = () => {
+    if (isLargeScreen) {
+      return {
+        iconSize: 26, // Smaller icon for desktop
+        titleSize: 15, // Smaller title
+        subtitleSize: 12, // Smaller subtitle
+      };
+    } else if (isTablet) {
+      return {
+        iconSize: 30,
+        titleSize: 16,
+        subtitleSize: 13,
+      };
+    } else {
+      return {
+        iconSize: 32, // Original sizes
+        titleSize: 17,
+        subtitleSize: 14,
+      };
+    }
+  };
+
   // Calculate responsive devotional card height and width
   const getDevotionalCardHeight = () => {
     const minHeight = 300; // Minimum height for readability
@@ -276,9 +325,21 @@ export default function HomeScreen() {
         </View>
 
         {/* Main Cards */}
-        <View style={styles.cardGrid}>
+        <View
+          style={[
+            styles.cardGrid,
+            isLargeScreen && {
+              justifyContent: "space-between",
+              paddingHorizontal: 24, // Slightly more padding on large screens
+            },
+          ]}
+        >
           <TouchableOpacity
-            style={[styles.card, { backgroundColor: card }]}
+            style={[
+              styles.card,
+              { backgroundColor: card },
+              getCardDimensions(),
+            ]}
             activeOpacity={0.85}
             onPress={() => router.push("/chat")}
           >
@@ -291,20 +352,37 @@ export default function HomeScreen() {
             >
               <MaterialCommunityIcons
                 name="chat-processing-outline"
-                size={32}
+                size={getCardFontSizes().iconSize}
                 color={primary}
                 style={styles.cardIcon}
               />
-              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                ]}
+              >
                 AI Chat
               </Text>
-              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardSubtitle,
+                  {
+                    color: "#f8f6ff",
+                    fontSize: getCardFontSizes().subtitleSize,
+                  },
+                ]}
+              >
                 Talk with spiritual AI
               </Text>
             </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.card, { backgroundColor: card }]}
+            style={[
+              styles.card,
+              { backgroundColor: card },
+              getCardDimensions(),
+            ]}
             activeOpacity={0.85}
             onPress={() => router.push("/bookmarks")}
           >
@@ -317,20 +395,37 @@ export default function HomeScreen() {
             >
               <MaterialCommunityIcons
                 name="bookmark"
-                size={32}
+                size={getCardFontSizes().iconSize}
                 color={primary}
                 style={styles.cardIcon}
               />
-              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                ]}
+              >
                 Bookmarks
               </Text>
-              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardSubtitle,
+                  {
+                    color: "#f8f6ff",
+                    fontSize: getCardFontSizes().subtitleSize,
+                  },
+                ]}
+              >
                 Saved verses & Highlights
               </Text>
             </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.card, { backgroundColor: card }]}
+            style={[
+              styles.card,
+              { backgroundColor: card },
+              getCardDimensions(),
+            ]}
             activeOpacity={0.85}
             onPress={() => router.push("/prayers")}
           >
@@ -343,20 +438,37 @@ export default function HomeScreen() {
             >
               <MaterialCommunityIcons
                 name="hands-pray"
-                size={32}
+                size={getCardFontSizes().iconSize}
                 color={primary}
                 style={styles.cardIcon}
               />
-              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                ]}
+              >
                 Prayers
               </Text>
-              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardSubtitle,
+                  {
+                    color: "#f8f6ff",
+                    fontSize: getCardFontSizes().subtitleSize,
+                  },
+                ]}
+              >
                 AI-guided prayers
               </Text>
             </CardBackground>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.card, { backgroundColor: card }]}
+            style={[
+              styles.card,
+              { backgroundColor: card },
+              getCardDimensions(),
+            ]}
             activeOpacity={0.85}
             onPress={() => router.push("/personalizedDevotion")}
           >
@@ -369,14 +481,27 @@ export default function HomeScreen() {
             >
               <MaterialCommunityIcons
                 name="book-plus"
-                size={32}
+                size={getCardFontSizes().iconSize}
                 color={primary}
                 style={styles.cardIcon}
               />
-              <Text style={[styles.cardTitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                ]}
+              >
                 Personal Devotion
               </Text>
-              <Text style={[styles.cardSubtitle, { color: "#f8f6ff" }]}>
+              <Text
+                style={[
+                  styles.cardSubtitle,
+                  {
+                    color: "#f8f6ff",
+                    fontSize: getCardFontSizes().subtitleSize,
+                  },
+                ]}
+              >
                 AI-tailored devotionals
               </Text>
             </CardBackground>

@@ -522,7 +522,7 @@ export default function ChatScreen() {
                 {
                   backgroundColor: colors.background,
                   borderTopColor: colors.border,
-                  paddingBottom: insets.bottom + 60,
+                  paddingBottom: insets.bottom,
                 },
               ]}
             >
