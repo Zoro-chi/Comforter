@@ -16,6 +16,7 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import "react-native-reanimated";
 import { Platform } from "react-native";
+import "@/utils/performanceOptimizations"; // Disable console logs in production
 import { registerServiceWorker, setupPWAInstall } from "@/utils/serviceWorker";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import { HomePageSEO } from "@/components/EnhancedSEO";
@@ -88,8 +89,8 @@ export default function RootLayout() {
           <ToastProvider>
             {/* Add SEO meta tags for the entire app */}
             <HomePageSEO />
-            {/* Add performance monitoring */}
-            <PerformanceMonitor />
+            {/* Add performance monitoring only in development */}
+            {__DEV__ && <PerformanceMonitor />}
             <AppContent />
           </ToastProvider>
         </QueryClientProvider>

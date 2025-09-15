@@ -177,32 +177,20 @@ class BookmarkService {
    * Delete a bookmark
    */
   async deleteBookmark(bookmarkId: number): Promise<void> {
-    console.log("BookmarkService.deleteBookmark called with ID:", bookmarkId);
     const headers = await this.getAuthHeaders();
-    console.log("Delete headers:", headers);
-    console.log(
-      "Making DELETE request to:",
-      `${BACKEND_URL}/api/bookmarks/${bookmarkId}`
-    );
 
     const response = await fetch(`${BACKEND_URL}/api/bookmarks/${bookmarkId}`, {
       method: "DELETE",
       headers,
     });
 
-    console.log("Delete response status:", response.status);
-    console.log("Delete response ok:", response.ok);
-
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("Delete response error:", errorText);
       if (response.status === 404) {
         throw new Error("Bookmark not found");
       }
       throw new Error("Failed to delete bookmark");
     }
-
-    console.log("Bookmark delete API call successful");
   }
 
   /**

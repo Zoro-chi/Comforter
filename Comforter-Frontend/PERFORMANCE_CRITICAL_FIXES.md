@@ -1,0 +1,49 @@
+/\*\*
+
+- PERFORMANCE OPTIMIZATION RECOMMENDATIONS
+-
+- Based on Lighthouse audit showing 35/100 performance score with:
+- - Time to Interactive: 10.2s
+- - Total Blocking Time: 2,140ms
+- - Largest Contentful Paint: 9.2s
+-
+- CRITICAL FIXES IMPLEMENTED:
+-
+- 1.  ✅ Disabled PerformanceMonitor in production (\_layout.tsx)
+- 2.  ✅ Removed excessive console.log statements (bookmarkService.ts)
+- 3.  ✅ Optimized discover.tsx with reduced search limits and better debouncing
+-
+- ADDITIONAL FIXES NEEDED:
+-
+- 4.  🔴 Scripture Component (2082 lines!)
+- - Break into smaller components
+- - Reduce useState hooks (20+ causing re-renders)
+- - Implement proper memoization
+- - File: app/(tabs)/scripture.tsx
+-
+- 5.  🔴 Remove Console Logging in Production
+- - services/publicDevotionalInteractionService.ts (20+ console.logs)
+- - contexts/AuthContext.tsx (auth state logging)
+- - services/bibleService.ts (dev logging)
+-
+- 6.  🔴 Optimize Heavy Services
+- - services/userDataSyncService.ts (sync operations)
+- - services/aiService.ts (AI calls)
+- - Implement request caching
+-
+- 7.  🔴 Bundle Size Optimizations
+- - Remove unused dependencies
+- - Implement proper tree shaking
+- - Lazy load heavy components
+-
+- 8.  🔴 React Query Optimizations
+- - Add staleTime/cacheTime configurations
+- - Implement background refetching limits
+- - File: lib/queryClient.ts
+-
+- EXPECTED IMPROVEMENTS:
+- - Performance Score: 35 → 70+
+- - Time to Interactive: 10.2s → <4s
+- - Total Blocking Time: 2,140ms → <300ms
+- - Bundle Size: Reduce by 30-40%
+    \*/

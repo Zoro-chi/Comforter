@@ -5,25 +5,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSafeColors } from "@/hooks/useSafeColors";
 import { useCommentary } from "@/hooks/useCommentary";
 import { useSearch } from "@/hooks/useSearch";
-import {
-  useOptimizedSearch,
-  useOptimizedBookmarks,
-} from "@/hooks/useOptimizedDiscoverHooks";
-import {
-  OptimizedVerseItem,
-  OptimizedTopicButton,
-  OptimizedSearchInput,
-} from "@/components/OptimizedDiscoverComponents";
+import { useOptimizedBookmarks } from "@/hooks/useOptimizedDiscoverHooks";
 import { determineTestament } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useCallback,
-  lazy,
-  Suspense,
-} from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   FlatList,
   SectionList,
@@ -43,9 +28,8 @@ import { useToast } from "@/hooks/useToast";
 import { router } from "expo-router";
 import { isValidInput, sanitizeInput } from "../../utils/inputSanitizer";
 
-// Lazy load heavy components
-const CommentaryModal = lazy(() => import("@/components/CommentaryModal"));
-const SpeechToText = lazy(() => import("@/components/SpeechToText"));
+import CommentaryModal from "@/components/CommentaryModal";
+import SpeechToText from "@/components/SpeechToText";
 
 interface Verse {
   id: string;
@@ -69,12 +53,9 @@ type DisplayVerse = {
   verse_text?: string;
 };
 
-// Transform search results to display format
+// Transform search results to display format (optimized)
 const transformSearchResults = (results: any[]): DisplayVerse[] => {
-  if (!results || !Array.isArray(results)) {
-    console.warn("[discover] Invalid search results:", results);
-    return [];
-  }
+  if (!results?.length) return [];
 
   return results.map((result, index) => {
     // Handle multiple data formats from different search types
@@ -127,14 +108,6 @@ const DiscoverScreen = () => {
     };
 
     const translation = translationMap[scriptureVersion] || "KJV";
-
-    // Debug logging
-    if (typeof __DEV__ !== "undefined" && __DEV__) {
-      console.log(
-        `[Discover] User preferred scripture version: ${scriptureVersion} -> ${translation}`
-      );
-    }
-
     return translation;
   };
 
@@ -176,7 +149,7 @@ const DiscoverScreen = () => {
   } = useSearch({
     useAISearch,
     translation: preferredTranslation,
-    limit: 100,
+    limit: 20, // Reduced from 100 to 20 for better performance
   });
 
   // Use optimized bookmark management
@@ -212,17 +185,10 @@ const DiscoverScreen = () => {
 
   // Group search results by testament for better UX
   const sectionedData = useMemo(() => {
-    console.log("[discover] Processing sectioned data:", {
-      hasSearched,
-      searchResultsLength: searchResults?.length || 0,
-      searchResults: searchResults?.slice(0, 2), // Log first 2 results for debugging
-    });
-
     let versesToShow: DisplayVerse[] = [];
 
     if (hasSearched && searchResults?.length > 0) {
       versesToShow = transformSearchResults(searchResults);
-      console.log("[discover] Transformed verses:", versesToShow?.slice(0, 2));
     } else if (!hasSearched) {
       versesToShow = sampleVerses;
     }
@@ -280,7 +246,7 @@ const DiscoverScreen = () => {
       } else {
         clearSearch();
       }
-    }, 500); // 500ms debounce
+    }, 800); // 800ms debounce for better performance
 
     return () => clearTimeout(timeoutId);
   }, [searchText, search, clearSearch]);
@@ -731,6 +697,12 @@ const DiscoverScreen = () => {
             keyExtractor={(item) =>
               item.id || `${item.book_name}-${item.chapter}-${item.verse}`
             }
+            removeClippedSubviews={true}
+            maxToRenderPerBatch={5}
+            updateCellsBatchingPeriod={50}
+            initialNumToRender={5}
+            windowSize={10}
+            getItemLayout={undefined}
             renderSectionHeader={({ section: { title } }) => (
               <ThemedView
                 style={[

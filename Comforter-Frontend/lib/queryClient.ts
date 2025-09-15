@@ -8,7 +8,10 @@ export const queryClient = new QueryClient({
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
-      staleTime: 1000 * 60 * 5,
+      staleTime: 1000 * 60 * 10, // 10 minutes instead of 5
+      gcTime: 1000 * 60 * 30, // 30 minutes garbage collection time
+      refetchOnMount: false, // Don't refetch on component mount
+      refetchOnReconnect: false, // Don't refetch on network reconnect
     },
   },
 });
