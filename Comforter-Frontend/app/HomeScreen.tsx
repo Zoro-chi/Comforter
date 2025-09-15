@@ -625,7 +625,7 @@ export default function HomeScreen() {
         {devotionalLoading ? (
           <View style={styles.devotionalLoading}>
             <Text style={[styles.devotionalHeading, { color: secondary }]}>
-              Loading today's devotional...
+              Loading today&apos;s devotional...
             </Text>
           </View>
         ) : devotionalError || !devotional ? (
@@ -634,7 +634,7 @@ export default function HomeScreen() {
               Devotional Coming Soon
             </Text>
             <Text style={[styles.devotionalVerse, { color: secondary }]}>
-              Check back later for today's spiritual inspiration
+              Check back later for today&apos;s spiritual inspiration
             </Text>
           </View>
         ) : null}

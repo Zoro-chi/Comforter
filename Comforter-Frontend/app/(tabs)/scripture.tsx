@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/useToast";
 import { TtsProvider, useTTS } from "@/components/tts/TtsProvider";
 import MiniAudioController from "@/components/tts/MiniAudioController";
 import TtsSettings from "@/components/tts/TTSSettingsModal";
+import { ScripturePageSEO } from "@/components/SEOHead";
 import {
   usePreferredTranslation,
   getTranslationDisplayName,
@@ -48,9 +49,13 @@ function ScriptureContent() {
 // Main component with TTS provider
 export default function ScriptureScreen() {
   return (
-    <TtsProvider>
-      <ScriptureContent />
-    </TtsProvider>
+    <>
+      {/* SEO optimization for Scripture page */}
+      <ScripturePageSEO />
+      <TtsProvider>
+        <ScriptureContent />
+      </TtsProvider>
+    </>
   );
 }
 

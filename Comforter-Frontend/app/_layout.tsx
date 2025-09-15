@@ -13,8 +13,12 @@ import { Stack } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import queryClient from "@/lib/queryClient";
 import { StatusBar } from "expo-status-bar";
-import React from "react";
+import React, { useEffect } from "react";
 import "react-native-reanimated";
+import { Platform } from "react-native";
+import { registerServiceWorker, setupPWAInstall } from "@/utils/serviceWorker";
+import PerformanceMonitor from "@/components/PerformanceMonitor";
+import { HomePageSEO } from "@/components/SEOHead";
 
 // Inner component that uses theme context
 const AppContent: React.FC = () => {
@@ -46,6 +50,32 @@ export default function RootLayout() {
     SpaceMono: require("../assets/fonts/SpaceMono-Regular.ttf"),
   });
 
+  // Register service worker for PWA functionality
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      registerServiceWorker({
+        onUpdate: (registration) => {
+          console.log(
+            "🔄 New app version available! Please refresh to update."
+          );
+          // You could show a toast notification here
+        },
+        onSuccess: (registration) => {
+          console.log("✅ App is ready to work offline!");
+        },
+        onError: (error) => {
+          console.error("❌ Service Worker registration failed:", error);
+        },
+      });
+
+      // Setup PWA install prompt
+      const { showInstallPrompt } = setupPWAInstall();
+
+      // Store the install prompt function globally for use in components
+      (window as any).showPWAInstallPrompt = showInstallPrompt;
+    }
+  }, []);
+
   if (!loaded) {
     return null;
   }
@@ -55,6 +85,10 @@ export default function RootLayout() {
       <AuthProvider>
         <QueryClientProvider client={queryClient}>
           <ToastProvider>
+            {/* Add SEO meta tags for the entire app */}
+            <HomePageSEO />
+            {/* Add performance monitoring */}
+            <PerformanceMonitor />
             <AppContent />
           </ToastProvider>
         </QueryClientProvider>

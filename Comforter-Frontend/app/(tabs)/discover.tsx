@@ -8,6 +8,7 @@ import { useCommentary } from "@/hooks/useCommentary";
 import { useSearch } from "@/hooks/useSearch";
 import { determineTestament } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
+import { DiscoverPageSEO } from "@/components/SEOHead";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   FlatList,
@@ -435,57 +436,64 @@ const DiscoverScreen = () => {
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: background }]}>
-      <ThemedView
-        style={[styles.innerContainer, { backgroundColor: background }]}
-      >
-        {/* Header */}
-        <ThemedView style={[styles.header, { backgroundColor: background }]}>
-          <ThemedText
-            type="title"
-            style={[styles.headerTitle, { color: text }]}
-          >
-            Scripture Search
-          </ThemedText>
-        </ThemedView>
-
-        {/* Search Bar */}
+    <>
+      {/* SEO optimization for Discover page */}
+      <DiscoverPageSEO />
+      <SafeAreaView style={[styles.container, { backgroundColor: background }]}>
         <ThemedView
-          style={[styles.searchContainer, { borderColor: border }]}
-          lightColor={surface}
-          darkColor={surface}
+          style={[styles.innerContainer, { backgroundColor: background }]}
         >
-          <Feather
-            name="search"
-            size={20}
-            color={icon}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={[styles.searchInput, { color: text }]}
-            placeholder="Search verses, topics, or keywords"
-            placeholderTextColor={
-              isDark ? "rgba(248, 246, 255, 0.5)" : "rgba(45, 27, 105, 0.5)"
-            }
-            value={searchText}
-            onChangeText={handleSearchTextChange}
-          />
-          {searchLoading && (
-            <ThemedView
-              style={[styles.loadingContainer, { backgroundColor: surface }]}
+          {/* Header */}
+          <ThemedView style={[styles.header, { backgroundColor: background }]}>
+            <ThemedText
+              type="title"
+              style={[styles.headerTitle, { color: text }]}
             >
-              <ActivityIndicator
-                size="small"
-                color={primary}
-                style={{ marginHorizontal: 8 }}
-              />
-            </ThemedView>
-          )}
-          <SpeechToText onResult={handleSpeechResult} size={20} color={icon} />
-        </ThemedView>
+              Scripture Search
+            </ThemedText>
+          </ThemedView>
 
-        {/* AI Search Toggle */}
-        {/* <ThemedView
+          {/* Search Bar */}
+          <ThemedView
+            style={[styles.searchContainer, { borderColor: border }]}
+            lightColor={surface}
+            darkColor={surface}
+          >
+            <Feather
+              name="search"
+              size={20}
+              color={icon}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              style={[styles.searchInput, { color: text }]}
+              placeholder="Search verses, topics, or keywords"
+              placeholderTextColor={
+                isDark ? "rgba(248, 246, 255, 0.5)" : "rgba(45, 27, 105, 0.5)"
+              }
+              value={searchText}
+              onChangeText={handleSearchTextChange}
+            />
+            {searchLoading && (
+              <ThemedView
+                style={[styles.loadingContainer, { backgroundColor: surface }]}
+              >
+                <ActivityIndicator
+                  size="small"
+                  color={primary}
+                  style={{ marginHorizontal: 8 }}
+                />
+              </ThemedView>
+            )}
+            <SpeechToText
+              onResult={handleSpeechResult}
+              size={20}
+              color={icon}
+            />
+          </ThemedView>
+
+          {/* AI Search Toggle */}
+          {/* <ThemedView
           style={[
             styles.searchOptionsContainer,
             { backgroundColor: background },
@@ -533,132 +541,135 @@ const DiscoverScreen = () => {
           )}
         </ThemedView> */}
 
-        {/* Search Error */}
-        {searchError && (
-          <ThemedView
-            style={[styles.errorContainer, { backgroundColor: background }]}
-          >
-            <ThemedText
-              style={[
-                styles.errorText,
-                { color: isDark ? "#ff6b95" : "#E11D48" },
-              ]}
-            >
-              ⚠️ {searchError}
-            </ThemedText>
-          </ThemedView>
-        )}
-
-        {/* Search Results Summary */}
-        {hasSearched && (
-          <ThemedView
-            style={[styles.resultsContainer, { backgroundColor: background }]}
-          >
-            <ThemedText style={[styles.resultsText, { color: text }]}>
-              {searchLoading
-                ? "Searching..."
-                : searchResults.length === 0
-                ? "No verses found"
-                : `Found ${searchResults.length} verse${
-                    searchResults.length !== 1 ? "s" : ""
-                  }`}
-            </ThemedText>
-          </ThemedView>
-        )}
-
-        {/* Tabs */}
-        <ThemedView
-          style={styles.tabsContainer}
-          lightColor={surface}
-          darkColor={surface}
-        >
-          {tabs.map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[
-                styles.tabButton,
-                selectedTab === tab && { backgroundColor: primary },
-              ]}
-              onPress={() => setSelectedTab(tab)}
+          {/* Search Error */}
+          {searchError && (
+            <ThemedView
+              style={[styles.errorContainer, { backgroundColor: background }]}
             >
               <ThemedText
                 style={[
-                  styles.tabText,
-                  selectedTab === tab ? { color: "white" } : { color: primary },
+                  styles.errorText,
+                  { color: isDark ? "#ff6b95" : "#E11D48" },
                 ]}
               >
-                {tab}
-              </ThemedText>
-            </TouchableOpacity>
-          ))}
-        </ThemedView>
-
-        <SectionList
-          sections={sectionedData}
-          renderItem={renderVerse}
-          keyExtractor={(item) =>
-            item.id || `${item.book_name}-${item.chapter}-${item.verse}`
-          }
-          renderSectionHeader={({ section: { title } }) => (
-            <ThemedView
-              style={[
-                styles.sectionHeader,
-                {
-                  backgroundColor: surface,
-                  borderBottomColor: isDark
-                    ? "rgba(255,255,255,0.1)"
-                    : "rgba(0,0,0,0.1)",
-                },
-              ]}
-            >
-              <ThemedText
-                style={[styles.sectionHeaderText, { color: primary }]}
-              >
-                {title}
+                ⚠️ {searchError}
               </ThemedText>
             </ThemedView>
           )}
-          ListHeaderComponent={renderListHeader}
-          ListFooterComponent={renderListFooter}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.1}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.content,
-            { backgroundColor: background },
-          ]}
-          ListEmptyComponent={() =>
-            hasSearched && !searchLoading ? (
+
+          {/* Search Results Summary */}
+          {hasSearched && (
+            <ThemedView
+              style={[styles.resultsContainer, { backgroundColor: background }]}
+            >
+              <ThemedText style={[styles.resultsText, { color: text }]}>
+                {searchLoading
+                  ? "Searching..."
+                  : searchResults.length === 0
+                  ? "No verses found"
+                  : `Found ${searchResults.length} verse${
+                      searchResults.length !== 1 ? "s" : ""
+                    }`}
+              </ThemedText>
+            </ThemedView>
+          )}
+
+          {/* Tabs */}
+          <ThemedView
+            style={styles.tabsContainer}
+            lightColor={surface}
+            darkColor={surface}
+          >
+            {tabs.map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                style={[
+                  styles.tabButton,
+                  selectedTab === tab && { backgroundColor: primary },
+                ]}
+                onPress={() => setSelectedTab(tab)}
+              >
+                <ThemedText
+                  style={[
+                    styles.tabText,
+                    selectedTab === tab
+                      ? { color: "white" }
+                      : { color: primary },
+                  ]}
+                >
+                  {tab}
+                </ThemedText>
+              </TouchableOpacity>
+            ))}
+          </ThemedView>
+
+          <SectionList
+            sections={sectionedData}
+            renderItem={renderVerse}
+            keyExtractor={(item) =>
+              item.id || `${item.book_name}-${item.chapter}-${item.verse}`
+            }
+            renderSectionHeader={({ section: { title } }) => (
               <ThemedView
                 style={[
+                  styles.sectionHeader,
                   {
-                    padding: 20,
-                    alignItems: "center",
-                    backgroundColor: background,
+                    backgroundColor: surface,
+                    borderBottomColor: isDark
+                      ? "rgba(255,255,255,0.1)"
+                      : "rgba(0,0,0,0.1)",
                   },
                 ]}
               >
                 <ThemedText
-                  style={[{ color: text, opacity: 0.7, textAlign: "center" }]}
+                  style={[styles.sectionHeaderText, { color: primary }]}
                 >
-                  {searchError
-                    ? "Search failed. Please try again."
-                    : "No verses found for your search."}
+                  {title}
                 </ThemedText>
               </ThemedView>
-            ) : null
-          }
-        />
+            )}
+            ListHeaderComponent={renderListHeader}
+            ListFooterComponent={renderListFooter}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.1}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.content,
+              { backgroundColor: background },
+            ]}
+            ListEmptyComponent={() =>
+              hasSearched && !searchLoading ? (
+                <ThemedView
+                  style={[
+                    {
+                      padding: 20,
+                      alignItems: "center",
+                      backgroundColor: background,
+                    },
+                  ]}
+                >
+                  <ThemedText
+                    style={[{ color: text, opacity: 0.7, textAlign: "center" }]}
+                  >
+                    {searchError
+                      ? "Search failed. Please try again."
+                      : "No verses found for your search."}
+                  </ThemedText>
+                </ThemedView>
+              ) : null
+            }
+          />
 
-        {/* Commentary Modal - Using our reusable component */}
-        <CommentaryModal
-          visible={showCommentaryModal}
-          onClose={closeCommentaryModal}
-          commentary={commentary}
-          isLoading={commentaryLoading}
-        />
-      </ThemedView>
-    </SafeAreaView>
+          {/* Commentary Modal - Using our reusable component */}
+          <CommentaryModal
+            visible={showCommentaryModal}
+            onClose={closeCommentaryModal}
+            commentary={commentary}
+            isLoading={commentaryLoading}
+          />
+        </ThemedView>
+      </SafeAreaView>
+    </>
   );
 };
 

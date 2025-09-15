@@ -355,7 +355,7 @@ export default function PublicDevotionalScreen() {
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={primary} />
           <Text style={[styles.loadingText, { color: secondary }]}>
-            Loading today's devotional...
+            Loading today&apos;s devotional...
           </Text>
         </View>
       </ThemedView>
@@ -373,7 +373,7 @@ export default function PublicDevotionalScreen() {
             <AntDesign name="arrowleft" size={24} color={text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: text }]}>
-            Today's Devotional
+            Today&apos;s Devotional
           </Text>
         </View>
 
@@ -383,7 +383,7 @@ export default function PublicDevotionalScreen() {
             {currentError || "No devotional available"}
           </Text>
           <Text style={[styles.errorSubtext, { color: secondary }]}>
-            Please check back later for today's devotional
+            Please check back later for today&apos;s devotional
           </Text>
         </View>
       </ThemedView>
@@ -471,7 +471,7 @@ export default function PublicDevotionalScreen() {
             {verseContent && verseContent.verse_text && (
               <View style={styles.verseContainer}>
                 <Text style={[styles.verseText, { color: text }]}>
-                  "{verseContent.verse_text}"
+                  " &ldquo;{verseContent.verse_text}&rdquo;"
                 </Text>
                 <Text style={[styles.verseReference, { color: primary }]}>
                   — {verseContent.book_name} {verseContent.chapter}:
@@ -529,7 +529,7 @@ export default function PublicDevotionalScreen() {
             {currentDevotional.actionStep && (
               <View style={styles.sectionContainer}>
                 <Text style={[styles.sectionTitle, { color: primary }]}>
-                  Today's Action
+                  Today&apos;s Action
                 </Text>
                 <View
                   style={[

@@ -28,7 +28,34 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/logo.png"
+      "favicon": "./assets/images/logo.png",
+      "name": "Comforter - Christian Devotional App",
+      "shortName": "Comforter",
+      "lang": "en",
+      "scope": "/",
+      "startUrl": "/",
+      "display": "standalone",
+      "orientation": "portrait-primary",
+      "themeColor": "#4F46E5",
+      "backgroundColor": "#ffffff",
+      "description": "Your daily companion for Christian devotionals, prayers, and spiritual growth",
+      "dir": "ltr",
+      "preferRelatedApplications": false,
+      "categories": ["lifestyle", "books", "education"],
+      "screenshots": [
+        {
+          "src": "./assets/images/screenshot-wide.png",
+          "sizes": "1280x800",
+          "type": "image/png",
+          "form_factor": "wide"
+        },
+        {
+          "src": "./assets/images/screenshot-narrow.png",
+          "sizes": "640x1136",
+          "type": "image/png",
+          "form_factor": "narrow"
+        }
+      ]
     },
     "plugins": [
       "expo-router",

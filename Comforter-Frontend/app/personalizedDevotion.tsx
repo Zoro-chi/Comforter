@@ -490,7 +490,7 @@ const PersonalizedDevotionalScreen: React.FC<
                       { fontSize: fontSizeValue + 1 },
                     ]}
                   >
-                    Today's Action Step
+                    Today&apos;s Action Step
                   </Text>
                   <Text
                     style={[styles.actionStepText, { fontSize: fontSizeValue }]}
@@ -586,7 +586,7 @@ const PersonalizedDevotionalScreen: React.FC<
               </Text>
               <Text style={[styles.emptyText, { fontSize: fontSizeValue }]}>
                 Your personalized daily devotional will appear here. Pull down
-                to refresh if you don't see today's devotion.
+                to refresh if you don&apos;t see today&apos;s devotion.
               </Text>
             </View>
           )}

@@ -326,7 +326,7 @@ export default function SpiritualPreferencesScreen({
               <Text
                 style={[styles.questionSubtitle, { color: colors.secondary }]}
               >
-                We'll use this version when sharing verses and passages
+                We&apos;ll use this version when sharing verses and passages
               </Text>
               <View style={styles.optionsContainer}>
                 {SCRIPTURE_PREFERENCES.map((scripture) => (
@@ -457,7 +457,7 @@ export default function SpiritualPreferencesScreen({
               <Text
                 style={[styles.questionSubtitle, { color: colors.secondary }]}
               >
-                Select areas you'd like to explore
+                Select areas you&apos;d like to explore
               </Text>
               <View style={styles.interestsGrid}>
                 {SPIRITUAL_INTERESTS.map((interest) => (

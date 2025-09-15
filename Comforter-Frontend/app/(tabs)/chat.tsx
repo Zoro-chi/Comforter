@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import useDisplayName from "@/hooks/useDisplayName";
 import { aiService } from "@/services/aiService";
 import { useToast } from "@/hooks/useToast";
+import { ChatPageSEO } from "@/components/SEOHead";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -262,6 +263,8 @@ export default function ChatScreen() {
 
   return (
     <>
+      {/* SEO optimization for Chat page */}
+      <ChatPageSEO />
       <SafeAreaView
         style={{ flex: 1, backgroundColor: colors.background }}
         edges={["top", "left", "right"]}
@@ -339,9 +342,10 @@ export default function ChatScreen() {
                               },
                             ]}
                           >
-                            "For I know the plans I have for you," declares the
-                            Lord, "plans to prosper you and not to harm you, to
-                            give you hope and a future."
+                            &ldquo;For I know the plans I have for you,&rdquo;
+                            declares the Lord, &ldquo;plans to prosper you and
+                            not to harm you, to give you hope and a
+                            future.&rdquo;
                           </Text>
                           <Text
                             style={[

@@ -10,6 +10,9 @@
     "android": "npx expo run:android",
     "ios": "npx expo run:ios",
     "web": "npx expo start --web",
+    "web:dev": "concurrently \"npx expo start --web\" \"node scripts/manifest-server.js\"",
+    "manifest-server": "node scripts/manifest-server.js",
+    "optimize-images": "chmod +x scripts/optimize-images.sh && ./scripts/optimize-images.sh",
     "lint": "npx expo lint"
   },
   "dependencies": {
