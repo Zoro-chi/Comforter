@@ -22,8 +22,8 @@ import {
   Share,
   Platform,
   Alert,
-  Linking,
 } from "react-native";
+import * as Linking from "expo-linking";
 import { bookmarkService } from "@/services/bookmarkService";
 import { useToast } from "@/hooks/useToast";
 import { router } from "expo-router";
@@ -161,8 +161,39 @@ const DiscoverScreen = () => {
 
   // Track liked verses (using verse reference as key)
   const [likedVerses, setLikedVerses] = useState<Set<string>>(new Set());
+  const [bookmarksLoaded, setBookmarksLoaded] = useState(false);
   const topics = ["Peace", "Love", "Faith", "Hope", "Strength"];
   const tabs = ["All Verses", "Old Testament", "New Testament"];
+
+  // Load user's bookmarks to populate liked verses
+  useEffect(() => {
+    const loadBookmarks = async () => {
+      if (!user || bookmarksLoaded) return;
+
+      try {
+        const bookmarks = await bookmarkService.getUserBookmarks();
+        const bookmarkedReferences = new Set(
+          bookmarks
+            .filter(
+              (bookmark) => bookmark.category === "verse" && bookmark.reference
+            )
+            .map((bookmark) => bookmark.reference!)
+        );
+        setLikedVerses(bookmarkedReferences);
+        setBookmarksLoaded(true);
+      } catch (error) {
+        console.error("Error loading bookmarks:", error);
+        setBookmarksLoaded(true); // Still mark as loaded to avoid infinite retries
+      }
+    };
+
+    loadBookmarks();
+  }, [user, bookmarksLoaded]);
+
+  // Reset bookmarks loading state when user changes to reload their bookmarks
+  useEffect(() => {
+    setBookmarksLoaded(false);
+  }, [user?.id]); // Only reset when user ID changes, not when user logs out
 
   // Sample verses for when no search is performed
   const sampleVerses: DisplayVerse[] = [
@@ -321,7 +352,19 @@ const DiscoverScreen = () => {
 
     try {
       if (isLiked) {
-        // Remove from liked verses (we could implement remove bookmark functionality)
+        // Find and remove the bookmark from the backend
+        const bookmarks = await bookmarkService.getUserBookmarks();
+        const bookmarkToDelete = bookmarks.find(
+          (bookmark) =>
+            bookmark.reference === verseReference &&
+            bookmark.category === "verse"
+        );
+
+        if (bookmarkToDelete) {
+          await bookmarkService.deleteBookmark(bookmarkToDelete.id);
+        }
+
+        // Remove from local state
         setLikedVerses((prev) => {
           const newSet = new Set(prev);
           newSet.delete(verseReference);
@@ -350,16 +393,17 @@ const DiscoverScreen = () => {
     try {
       const shareText = `${verse.reference}\n\n"${verse.text}"\n\nShared from Comforter App`;
 
-      // Create deep link to the verse
-      const deepLink = `comforter://scripture?book=${encodeURIComponent(
+      // Create deep link using Linking.createURL like in bookmarks
+      const path = `/(tabs)/scripture?book=${encodeURIComponent(
         verse.book_name
       )}&chapter=${verse.chapter}&verses=${verse.verse}`;
+      const deepLink = Linking.createURL(path);
 
       const sharePayload: any = {
         title: verse.reference,
       };
 
-      // Platform-specific sharing
+      // Platform-specific sharing (matching bookmark logic)
       if (Platform.OS === "android") {
         sharePayload.message = `${shareText}\n\nOpen in Comforter: ${deepLink}`;
       } else {
