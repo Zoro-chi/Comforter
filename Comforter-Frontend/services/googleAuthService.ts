@@ -28,7 +28,6 @@ export class GoogleAuthService {
     }
 
     this.isConfigured = true;
-    console.log("Google Sign-In configured for platform:", Platform.OS);
   }
 
   static async signIn() {
@@ -42,10 +41,9 @@ export class GoogleAuthService {
         provider.addScope("email");
         provider.addScope("profile");
 
-        // Dynamically import signInWithPopup only on web
-        const { signInWithPopup } = await import("firebase/auth");
-        await signInWithPopup(auth, provider);
-        console.log("Firebase Google sign-in redirect initiated on web");
+        // Use signInWithRedirect for web compatibility
+        const { signInWithRedirect } = await import("firebase/auth");
+        await signInWithRedirect(auth, provider);
         // The result will be available after redirect, so you may need to handle it elsewhere
         return null;
       } else {
@@ -55,8 +53,6 @@ export class GoogleAuthService {
 
         // Get user info from Google
         const userInfo = await GoogleSignin.signIn();
-
-        console.log("Google Sign-In successful:", userInfo.data?.user?.email);
 
         // Get Google ID token
         const idToken = userInfo.data?.idToken;
@@ -73,7 +69,6 @@ export class GoogleAuthService {
           googleCredential
         );
 
-        console.log("Firebase sign-in with Google successful on mobile");
         return firebaseUserCredential;
       }
     } catch (error: any) {
@@ -108,9 +103,8 @@ export class GoogleAuthService {
       }
       // Sign out from Firebase (works on all platforms)
       await auth.signOut();
-      console.log("Google sign-out successful");
     } catch (error) {
-      console.error("Google sign-out error:", error);
+      // Silent error handling for production performance
     }
   }
 
@@ -125,7 +119,6 @@ export class GoogleAuthService {
         return currentUser;
       }
     } catch (error) {
-      console.log("No current Google user");
       return null;
     }
   }
@@ -141,7 +134,6 @@ export class GoogleAuthService {
         return isSignedIn;
       }
     } catch (error) {
-      console.error("Error checking Google sign-in status:", error);
       return false;
     }
   }
@@ -153,21 +145,12 @@ export class GoogleAuthService {
         // Use dynamic import for web
         const { signInAnonymously } = await import("firebase/auth");
         userCredential = await signInAnonymously(auth);
-        console.log(
-          "Anonymous sign-in successful (web):",
-          userCredential.user.uid
-        );
       } else {
         // Use static import for mobile
         userCredential = await signInAnonymously(auth);
-        console.log(
-          "Anonymous sign-in successful (mobile):",
-          userCredential.user.uid
-        );
       }
       return userCredential;
     } catch (error) {
-      console.error("Anonymous sign-in error:", error);
       throw new Error(`Anonymous sign-in failed: ${error}`);
     }
   }

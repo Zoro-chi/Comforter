@@ -30,12 +30,9 @@ class PublicDevotionalInteractionService {
     try {
       const user = auth.currentUser;
       if (!user) {
-        console.log("No current user found in auth");
         return null;
       }
-      console.log("Getting token for user:", user.uid);
       const token = await user.getIdToken(true); // Force refresh
-      console.log("Got token:", token ? "Token received" : "No token");
       return token;
     } catch (error) {
       console.error("Error getting auth token:", error);
@@ -56,9 +53,6 @@ class PublicDevotionalInteractionService {
 
     if (token) {
       (headers as any)["Authorization"] = `Bearer ${token}`;
-      console.log("Making authenticated request to:", url);
-    } else {
-      console.log("No token available for request to:", url);
     }
 
     return fetch(url, {
@@ -193,8 +187,6 @@ class PublicDevotionalInteractionService {
       throw new Error("Please sign in to delete comments");
     }
 
-    console.log("Service: Deleting comment", commentId, "for user", user.uid);
-
     const response = await fetch(
       `${API_BASE_URL}/api/devotionals/public/${devotionalId}/comments/${commentId}`,
       {
@@ -208,16 +200,12 @@ class PublicDevotionalInteractionService {
       }
     );
 
-    console.log("Service: Delete response status:", response.status);
-
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      console.log("Service: Delete error:", errorData);
       throw new Error(errorData.error || "Failed to delete comment");
     }
 
     const result = await response.json();
-    console.log("Service: Delete success:", result);
     return result;
   }
 

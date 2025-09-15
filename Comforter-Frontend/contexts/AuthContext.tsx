@@ -89,16 +89,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const setupAuthListener = async () => {
       try {
-        console.log("Setting up auth state listener...");
-
         unsubscribe = onAuthStateChanged(
           auth,
           async (user: FirebaseUser | null) => {
-            console.log(
-              "Auth state changed:",
-              user?.uid ? "User logged in" : "User logged out"
-            );
-
             try {
               if (user) {
                 setFirebaseUser(user);
@@ -169,15 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                 }
                 // Try to restore anonymous user
                 const anonId = await loadAnonymousUserId();
-                console.log(
-                  "AuthContext: loaded anonymous user ID on restore:",
-                  anonId
-                );
                 const anonPrefs = await loadAnonymousPreferences();
-                console.log(
-                  "AuthContext: loaded anonymous preferences on restore:",
-                  anonPrefs
-                );
                 if (anonId && anonPrefs) {
                   const anonUser = {
                     id: uuid.v4() as string,
@@ -192,7 +177,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     preferences: anonPrefs,
                   };
                   setUser(anonUser);
-                  console.log("Restored anonymous user:", anonUser);
                 }
               }
             } catch (error) {
@@ -224,14 +208,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
-  // Log user and preferences on load
+  // Monitor user changes
   useEffect(() => {
-    if (user) {
-      console.log("Current user:", user);
-      if (user.preferences) {
-        console.log("User preferences:", user.preferences);
-      }
-    }
+    // User state monitoring logic (console logs removed for production performance)
   }, [user]);
 
   const fetchUserProfile = async (idToken: string): Promise<User> => {
@@ -253,8 +232,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     firebaseUser: FirebaseUser,
     displayName?: string
   ): Promise<User> => {
-    console.log("AuthContext: Starting comprehensive user sync with backend");
-
     try {
       // Initialize the comprehensive sync service
       await userDataSyncService.initialize();
@@ -264,9 +241,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // If this was an anonymous user being upgraded, migrate their data
       if (firebaseUser.uid && user?.anonUserId) {
-        console.log(
-          "AuthContext: Migrating anonymous user data to authenticated user"
-        );
         await userDataSyncService.migrateAnonymousUserData(firebaseUser.uid);
       }
 
@@ -325,12 +299,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           Object.keys(comprehensiveData.userPreferences).length > 0);
 
       if (!firebaseUser.isAnonymous || hasPreferencesData) {
-        console.log("AuthContext: Syncing comprehensive user data to backend");
         await userDataSyncService.syncWithBackend();
-      } else {
-        console.log(
-          "AuthContext: Skipping preferences sync for new anonymous user (no onboarding data yet)"
-        );
       }
 
       // Add the idToken to the user data for API calls
@@ -346,12 +315,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         console.warn("Failed to save user to AsyncStorage:", storageError);
       }
 
-      console.log(
-        "AuthContext: Comprehensive user sync completed successfully"
-      );
       return enhancedUser;
     } catch (error) {
-      console.error("AuthContext: Comprehensive user sync failed:", error);
       throw error;
     }
   };
@@ -367,33 +332,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       return user;
     }
 
-    console.log("User needs backend sync, attempting to sync...");
-
     try {
       const syncedUser = await syncUserWithBackend(firebaseUser);
-      console.log("Successfully synced user with backend:", syncedUser.id);
       return syncedUser;
     } catch (error) {
-      console.error("Failed to sync user with backend:", error);
       throw new Error(`Cannot save preferences: User sync failed. ${error}`);
     }
   };
 
   const signIn = async (email: string, password: string) => {
     try {
-      console.log("Attempting to sign in...");
       const userCredential = await signInWithEmailAndPassword(
         auth,
         email,
         password
       );
-      console.log("Sign in successful");
       setFirebaseUser(userCredential.user);
 
       // The auth state listener will handle syncing with backend
       // No need to call syncUserWithBackend here as it will be called automatically
     } catch (error) {
-      console.error("Sign in error:", error);
       throw error;
     }
   };
@@ -404,8 +362,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     displayName?: string
   ) => {
     try {
-      console.log("Attempting to sign up...");
-
       // Store the display name to be used when auth state changes
       if (displayName) {
         setPendingDisplayName(displayName);
@@ -416,13 +372,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         email,
         password
       );
-      console.log("Sign up successful");
       setFirebaseUser(userCredential.user);
 
       // The auth state listener will handle syncing with backend
       // No need to call syncUserWithBackend here as it will be called automatically
     } catch (error) {
-      console.error("Sign up error:", error);
       // Clear pending display name on error
       setPendingDisplayName(null);
       throw error;
@@ -431,25 +385,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const signInWithGoogle = async () => {
     try {
-      console.log("Attempting to sign in with Google...");
       const userCredential = await GoogleAuthService.signIn();
-      console.log("Google sign-in successful");
       setFirebaseUser(userCredential!.user);
 
       // The auth state listener will handle syncing with backend
       // No need to call syncUserWithBackend here as it will be called automatically
     } catch (error) {
-      console.error("Google sign-in error:", error);
       throw error;
     }
   };
 
   const signOut = async () => {
     try {
-      console.log(
-        "AuthContext: Signing out with comprehensive data cleanup..."
-      );
-
       // Sign out from Google if user was signed in with Google
       await GoogleAuthService.signOut();
 
@@ -468,15 +415,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         // Clear all comprehensive user data
         await userDataSyncService.clearAllUserData();
       } catch (storageError) {
-        console.warn(
-          "Failed to remove user from AsyncStorage or clear user data:",
-          storageError
-        );
         // Continue without removing from storage
       }
-      console.log(
-        "AuthContext: Sign out successful with comprehensive cleanup"
-      );
     } catch (error) {
       console.error("AuthContext: Sign out error:", error);
       throw error;
@@ -486,19 +426,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Anonymous sign-in with comprehensive data sync
   const signInAnonymously = async () => {
     try {
-      console.log(
-        "AuthContext: Starting anonymous sign-in with comprehensive sync..."
-      );
-
       // Initialize comprehensive sync service for anonymous user
       await userDataSyncService.initialize();
 
       // First, try to sign in anonymously with Firebase
       const userCredential = await GoogleAuthService.signInAnonymously();
-      console.log(
-        "Firebase anonymous sign-in successful:",
-        userCredential.user.uid
-      );
 
       // Set the Firebase user (the auth state listener will handle the rest)
       setFirebaseUser(userCredential.user);
@@ -522,17 +454,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isAnonymous: true,
         authMethod: "anonymous",
       });
-
-      console.log(
-        "Anonymous sign-in completed with Firebase UID:",
-        userCredential.user.uid
-      );
     } catch (error) {
-      console.error(
-        "Firebase anonymous sign-in failed, falling back to local anonymous user:",
-        error
-      );
-
       // Fallback to local anonymous user if Firebase fails
       let anonId = await loadAnonymousUserId();
       if (!anonId) {
@@ -566,10 +488,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Enhanced anonymous preferences update with comprehensive sync
   const updateAnonymousPreferences = async (preferences: any) => {
-    console.log(
-      "AuthContext: Updating anonymous preferences with comprehensive sync"
-    );
-
     try {
       // Save to old anonymous service for backwards compatibility
       await saveAnonymousPreferences(preferences);
@@ -594,13 +512,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Update state
       setUser((prev) => (prev ? { ...prev, preferences } : prev));
-
-      console.log("AuthContext: Anonymous preferences updated successfully");
     } catch (error) {
-      console.error(
-        "AuthContext: Failed to update anonymous preferences:",
-        error
-      );
       throw error;
     }
   };
@@ -611,8 +523,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     spiritualPreferences?: any;
     userPreferences?: any;
   }) => {
-    console.log("AuthContext: Saving comprehensive user data");
-
     try {
       // Save each data type using comprehensive sync service
       if (data.userProfile) {
@@ -650,26 +560,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           },
         };
       });
-
-      console.log("AuthContext: Comprehensive user data saved successfully");
     } catch (error) {
-      console.error(
-        "AuthContext: Failed to save comprehensive user data:",
-        error
-      );
       throw error;
     }
   };
 
   const refreshUserProfile = async (): Promise<void> => {
     if (!firebaseUser || !user) {
-      console.log("AuthContext: Cannot refresh profile - no user found");
       return;
     }
 
     try {
-      console.log("AuthContext: Refreshing user profile...");
-
       // Fetch fresh user data from backend
       const token = await firebaseUser.getIdToken();
       const response = await fetch(
@@ -702,10 +603,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Update localStorage
       await AsyncStorage.setItem("user", JSON.stringify(refreshedUser));
-
-      console.log("AuthContext: User profile refreshed successfully");
     } catch (error) {
-      console.error("AuthContext: Failed to refresh user profile:", error);
       throw error;
     }
   };

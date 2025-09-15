@@ -85,8 +85,6 @@ class UserDataSyncService {
    * Initialize the service and perform initial data load
    */
   async initialize(): Promise<ComprehensiveUserData> {
-    console.log("UserDataSyncService: Initializing...");
-
     try {
       // Load all data from localStorage
       const localData = await this.loadAllLocalData();
@@ -115,8 +113,6 @@ class UserDataSyncService {
    * Save user profile data with automatic sync
    */
   async saveUserProfile(profileData: Partial<UserProfileData>): Promise<void> {
-    console.log("UserDataSyncService: Saving user profile", profileData);
-
     try {
       // Load current profile
       const currentProfile = await this.loadUserProfile();
@@ -136,10 +132,7 @@ class UserDataSyncService {
 
       // Emit preference change event
       preferenceEventEmitter.emit();
-
-      console.log("UserDataSyncService: User profile saved successfully");
     } catch (error) {
-      console.error("UserDataSyncService: Failed to save user profile", error);
       throw error;
     }
   }
@@ -150,11 +143,6 @@ class UserDataSyncService {
   async saveSpiritualPreferences(
     preferences: Partial<SpiritualPreferencesData>
   ): Promise<void> {
-    console.log(
-      "UserDataSyncService: Saving spiritual preferences",
-      preferences
-    );
-
     try {
       // Load current preferences
       const currentPrefs = await this.loadSpiritualPreferences();

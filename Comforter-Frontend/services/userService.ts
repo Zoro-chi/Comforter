@@ -37,10 +37,9 @@ class UserService {
         const currentUser = auth.currentUser;
         if (currentUser) {
           idToken = await currentUser.getIdToken();
-          console.log("Got fresh Firebase ID token for API call");
         }
       } catch (error) {
-        console.warn("Failed to get fresh Firebase token:", error);
+        // Silent fallback - token will be handled by other methods
       }
     }
 
@@ -61,10 +60,6 @@ class UserService {
   async updateUserPreferences(
     preferences: UpdatePreferencesData
   ): Promise<User> {
-    console.log(
-      "UserService: Updating user preferences with comprehensive sync"
-    );
-
     try {
       // Save using comprehensive sync service for local storage
       if (preferences.preferences) {
@@ -134,8 +129,6 @@ class UserService {
     isAnonymous: boolean;
     authMethod?: string;
   }): Promise<User> {
-    console.log("UserService: Saving onboarding data with comprehensive sync");
-
     try {
       // Convert to comprehensive sync service format with proper types
       const comprehensiveData = {
