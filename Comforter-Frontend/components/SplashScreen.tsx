@@ -8,10 +8,10 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  useColorScheme as useDeviceColorScheme,
   View,
 } from "react-native";
 import { ComforterLogo } from "./ComforterLogo";
+import { useSafeColors } from "@/hooks/useSafeColors";
 
 const { width, height } = Dimensions.get("window");
 
@@ -20,17 +20,8 @@ interface SplashScreenProps {
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
-  // Use device color scheme directly instead of ThemeContext
-  const deviceColorScheme = useDeviceColorScheme();
-  const isDark = deviceColorScheme === "dark";
-
-  // Define basic colors based on theme
-  const colors = {
-    background: isDark ? "#121212" : "#FFFFFF",
-    primary: isDark ? "#7B61FF" : "#5D51FF",
-    surface: isDark ? "#1E1E1E" : "#F5F5F5",
-    text: isDark ? "#FFFFFF" : "#000000",
-  };
+  // Use safe colors for consistent theming
+  const { colors, isDark } = useSafeColors();
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
@@ -77,28 +68,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
       }).start();
     }, 1500); // Start dots after 1.5 seconds
 
-    // Auto finish after 3 seconds
+    // Auto finish after 2.5 seconds for better UX
     const timer = setTimeout(() => {
       onFinish();
-    }, 3500);
+    }, 2500);
 
     return () => clearTimeout(timer);
   }, [fadeAnim, scaleAnim, heartScaleAnim, dotsAnim, onFinish, isDark]);
 
-  // Create gradient colors based on theme using Colors.ts
+  // Create gradient colors using the spiritual gradient colors from Colors.ts
   const gradientColors = isDark
-    ? ([
-        colors.background,
-        colors.primary,
-        colors.primary,
-        colors.background,
-      ] as const)
-    : ([
-        colors.surface,
-        colors.background,
-        colors.background,
-        colors.surface,
-      ] as const);
+    ? ([colors.gradientStart, colors.gradientMid, colors.gradientEnd] as const)
+    : ([colors.gradientStart, colors.gradientMid, colors.gradientEnd] as const);
 
   return (
     <View style={styles.container}>
@@ -138,7 +119,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
               style={styles.iconBackground}
             >
               {/* Comforter Logo */}
-              <ComforterLogo size={60} />
+              <ComforterLogo size={80} />
             </BlurView>
           </Animated.View>
 
@@ -155,11 +136,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
             <Text style={[styles.title, { color: colors.text }]}>
               Comforter
             </Text>
-            <Text style={[styles.subtitle, { color: colors.text }]}>
-              Find spiritual guidance and comfort
+            <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
+              Your spiritual sanctuary
             </Text>
-            <Text style={[styles.tagline, { color: colors.text }]}>
-              Your AI companion for faith
+            <Text style={[styles.tagline, { color: colors.mutedText }]}>
+              Find peace, guidance, and comfort
             </Text>
           </Animated.View>
 
@@ -173,9 +154,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
               },
             ]}
           >
-            <LoadingDots color="#E8B66B" />
-            <Text style={[styles.loadingText, { color: colors.text }]}>
-              Loading...
+            <LoadingDots color={colors.primary} />
+            <Text style={[styles.loadingText, { color: colors.mutedText }]}>
+              Preparing your spiritual journey...
             </Text>
           </Animated.View>
         </Animated.View>
@@ -273,7 +254,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    backgroundColor: "rgba(255, 255, 255, 0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
   },
   heartIcon: {
     width: 60,
@@ -300,11 +283,11 @@ const styles = StyleSheet.create({
     marginBottom: 80,
   },
   title: {
-    fontSize: 48,
+    fontSize: 42,
     fontWeight: "bold",
-    marginBottom: 16,
+    marginBottom: 12,
     textAlign: "center",
-    letterSpacing: -1,
+    letterSpacing: -0.5,
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Display",
@@ -315,11 +298,10 @@ const styles = StyleSheet.create({
     }),
   },
   subtitle: {
-    fontSize: 18,
-    fontWeight: "500",
+    fontSize: 20,
+    fontWeight: "600",
     marginBottom: 8,
     textAlign: "center",
-    opacity: 0.9,
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Text",
@@ -333,7 +315,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "400",
     textAlign: "center",
-    opacity: 0.7,
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Text",
@@ -361,9 +342,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#E8B66B", // Default warm gold color
   },
   loadingText: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "500",
-    opacity: 0.8,
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Text",
