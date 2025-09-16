@@ -14,7 +14,7 @@ import {
   OptimizedTopicButton,
   OptimizedSearchInput,
 } from "@/components/OptimizedDiscoverComponents";
-import { determineTestament } from "@/utils/bibleUtils";
+import { determineTestament, getBookName } from "@/utils/bibleUtils";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
 import React, {
   useState,
@@ -78,7 +78,21 @@ const transformSearchResults = (results: any[]): DisplayVerse[] => {
 
   return results.map((result, index) => {
     // Handle multiple data formats from different search types
-    const bookName = result.book_name || result.book || "Unknown";
+    // Convert book ID to proper book name if needed
+    let bookName = result.book_name || result.book || "Unknown";
+
+    // If bookName is a number or looks like "Book XX", convert using book ID
+    if (typeof bookName === "number" || /^Book \d+$/.test(bookName)) {
+      const bookId =
+        typeof bookName === "number"
+          ? bookName
+          : parseInt(bookName.replace("Book ", ""));
+      bookName = getBookName(bookId);
+    } else if (result.book_id && (bookName === "Unknown" || !bookName)) {
+      // Fallback to using book_id if bookName is not available
+      bookName = getBookName(result.book_id);
+    }
+
     const chapter = result.chapter || result.chapter_number || 0;
     const verse = result.verse || result.verse_number || 0;
     const text = result.verse_text || result.text || result.content || "";
