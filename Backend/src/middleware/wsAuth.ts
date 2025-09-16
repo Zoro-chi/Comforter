@@ -40,7 +40,7 @@ export class WSAuthMiddleware {
       };
     } catch (error) {
       if (error instanceof jwt.TokenExpiredError) {
-        logger.info("WebSocket token expired");
+        // logger.info("WebSocket token expired");
       } else {
         logger.warn("WebSocket token validation failed", {
           error: error instanceof Error ? error.message : "Unknown error",
@@ -247,11 +247,11 @@ export class WSConnectionManager {
       lastActivity: new Date(),
     });
 
-    logger.info("WebSocket connection added to manager", {
-      userId: context.user.id,
-      connectionId: context.connectionId,
-      totalConnections: this.connections.size,
-    });
+    // logger.info("WebSocket connection added to manager", {
+    //   userId: context.user.id,
+    //   connectionId: context.connectionId,
+    //   totalConnections: this.connections.size,
+    // });
   }
 
   removeConnection(userId: string): void {
@@ -259,11 +259,11 @@ export class WSConnectionManager {
     if (connection) {
       this.connections.delete(userId);
 
-      logger.info("WebSocket connection removed from manager", {
-        userId,
-        connectionId: connection.context.connectionId,
-        totalConnections: this.connections.size,
-      });
+      // logger.info("WebSocket connection removed from manager", {
+      //   userId,
+      //   connectionId: connection.context.connectionId,
+      //   totalConnections: this.connections.size,
+      // });
     }
   }
 
@@ -334,6 +334,6 @@ export class WSConnectionManager {
 
   cleanup(): void {
     this.connections.clear();
-    logger.info("WebSocket connection manager cleaned up");
+    // logger.info("WebSocket connection manager cleaned up");
   }
 }

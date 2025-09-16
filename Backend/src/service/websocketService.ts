@@ -42,10 +42,10 @@ export class WebSocketService {
     this.wss.on("connection", this.handleConnection.bind(this));
     this.startHeartbeat();
 
-    logger.info("WebSocket service initialized", {
-      path: "/ws/chat",
-      aiServiceUrl: this.aiServiceUrl,
-    });
+    // logger.info("WebSocket service initialized", {
+    //   path: "/ws/chat",
+    //   aiServiceUrl: this.aiServiceUrl,
+    // });
   }
 
   private verifyClient(info: any): boolean {
@@ -73,9 +73,9 @@ export class WebSocketService {
         token,
       } as ConnectionInfo;
 
-      logger.info("WebSocket connection verified", {
-        userId: info.req.connectionInfo.userId,
-      });
+      // logger.info("WebSocket connection verified", {
+      //   userId: info.req.connectionInfo.userId,
+      // });
 
       return true;
     } catch (error) {
@@ -97,10 +97,10 @@ export class WebSocketService {
     // Store connection
     this.connections.set(connectionInfo.userId, ws);
 
-    logger.info("WebSocket client connected", {
-      userId: connectionInfo.userId,
-      totalConnections: this.connections.size,
-    });
+    // logger.info("WebSocket client connected", {
+    //   userId: connectionInfo.userId,
+    //   totalConnections: this.connections.size,
+    // });
 
     // Set up message handler immediately (not dependent on AI service connection)
     this.setupMessageHandler(ws, connectionInfo);
@@ -236,10 +236,10 @@ export class WebSocketService {
         .replace("https://", "wss://");
       const aiWsUrl = `${wsUrl}/ai/chat/ws/${connectionInfo.userId}?token=${connectionInfo.token}`;
 
-      logger.info("Establishing AI service WebSocket connection", {
-        userId: connectionInfo.userId,
-        aiWsUrl: aiWsUrl.replace(connectionInfo.token, "[TOKEN]"), // Hide token in logs
-      });
+      // logger.info("Establishing AI service WebSocket connection", {
+      //   userId: connectionInfo.userId,
+      //   aiWsUrl: aiWsUrl.replace(connectionInfo.token, "[TOKEN]"), // Hide token in logs
+      // });
 
       // Create WebSocket connection to AI service
       const aiWs = new WebSocket(aiWsUrl);
@@ -347,10 +347,10 @@ export class WebSocketService {
     if (ws.userId) {
       this.connections.delete(ws.userId);
 
-      logger.info("WebSocket client disconnected", {
-        userId: ws.userId,
-        totalConnections: this.connections.size,
-      });
+      // logger.info("WebSocket client disconnected", {
+      //   userId: ws.userId,
+      //   totalConnections: this.connections.size,
+      // });
 
       // Close AI service connection if exists
       if (ws.aiServiceWs) {
@@ -363,9 +363,9 @@ export class WebSocketService {
     this.heartbeatInterval = setInterval(() => {
       this.wss.clients.forEach((ws: AuthenticatedWebSocket) => {
         if (!ws.isAlive) {
-          logger.info("Terminating inactive WebSocket connection", {
-            userId: ws.userId,
-          });
+          // logger.info("Terminating inactive WebSocket connection", {
+          //   userId: ws.userId,
+          // });
           return ws.terminate();
         }
 
@@ -396,10 +396,10 @@ export class WebSocketService {
           });
         ws.currentConversationId = (conversation._id as any).toString();
 
-        logger.info("Created new conversation", {
-          userId: connectionInfo.userId,
-          conversationId: conversation._id,
-        });
+        // logger.info("Created new conversation", {
+        //   userId: connectionInfo.userId,
+        //   conversationId: conversation._id,
+        // });
       }
 
       // Save user message - ensure conversation ID is available
@@ -586,6 +586,6 @@ export class WebSocketService {
     });
 
     this.wss.close();
-    logger.info("WebSocket service shutdown complete");
+    // logger.info("WebSocket service shutdown complete");
   }
 }

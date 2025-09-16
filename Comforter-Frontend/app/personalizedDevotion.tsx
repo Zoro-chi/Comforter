@@ -24,6 +24,7 @@ import {
 } from "@/hooks/usePersonalizedDevotion";
 import { useFontSize } from "@/hooks/useUserPreferences";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { Stack } from "expo-router";
 
 interface PersonalizedDevotionalScreenProps {
@@ -44,6 +45,7 @@ const PersonalizedDevotionalScreen: React.FC<
 
   const { fontSizeValue } = useFontSize();
   const { colors } = useTheme();
+  const { user, firebaseUser, isLoading: authLoading } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
   const [currentDevotional, setCurrentDevotional] =
     useState<PersonalizedDevotionalResponse | null>(null);
@@ -148,6 +150,59 @@ const PersonalizedDevotionalScreen: React.FC<
   }
 
   const styles = getStyles(colors);
+
+  // Show loading while authentication is being checked
+  if (authLoading) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Personalized Devotion",
+            headerShown: true,
+          }}
+        />
+        <SafeAreaView style={styles.container}>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[styles.loadingText, { color: colors.text }]}>
+              Checking authentication...
+            </Text>
+          </View>
+        </SafeAreaView>
+      </>
+    );
+  }
+
+  // Show authentication required message if user is not signed in
+  if (!user || !firebaseUser) {
+    return (
+      <>
+        <Stack.Screen
+          options={{
+            title: "Personalized Devotion",
+            headerShown: true,
+          }}
+        />
+        <SafeAreaView style={styles.container}>
+          <View style={styles.authRequiredContainer}>
+            <Ionicons
+              name="person-circle-outline"
+              size={64}
+              color={colors.tabIconDefault}
+            />
+            <Text style={[styles.authRequiredTitle, { color: colors.text }]}>
+              Sign In Required
+            </Text>
+            <Text
+              style={[styles.authRequiredText, { color: colors.secondaryText }]}
+            >
+              Please sign in to access your personalized devotions
+            </Text>
+          </View>
+        </SafeAreaView>
+      </>
+    );
+  }
 
   return (
     <>
@@ -887,6 +942,28 @@ const getStyles = (colors: any): any =>
       color: colors.text,
       marginTop: 8,
       textAlign: "center",
+    },
+    loadingContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    authRequiredContainer: {
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      padding: 20,
+    },
+    authRequiredTitle: {
+      fontSize: 24,
+      fontWeight: "600",
+      marginTop: 16,
+      marginBottom: 8,
+    },
+    authRequiredText: {
+      fontSize: 16,
+      textAlign: "center",
+      lineHeight: 24,
     },
   });
 

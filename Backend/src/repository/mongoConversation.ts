@@ -24,10 +24,10 @@ export const createConversation = async (
     });
 
     await conversation.save();
-    logger.info("Conversation created in MongoDB", {
-      conversationId: conversation._id,
-      userId,
-    });
+    // logger.info("Conversation created in MongoDB", {
+    //   conversationId: conversation._id,
+    //   userId,
+    // });
 
     return conversation as IConversation;
   } catch (error) {
@@ -117,12 +117,12 @@ export const addMessageToConversation = async (
     conversation.messages.push(newMessage);
     await conversation.save(); // Pre-save middleware will update metadata
 
-    logger.info("Message added to conversation", {
-      conversationId,
-      userId,
-      messageRole: messageData.role,
-      totalMessages: conversation.messages.length,
-    });
+    // logger.info("Message added to conversation", {
+    //   conversationId,
+    //   userId,
+    //   messageRole: messageData.role,
+    //   totalMessages: conversation.messages.length,
+    // });
 
     return conversation;
   } catch (error) {
@@ -148,11 +148,11 @@ export const updateConversationTitle = async (
     ).exec();
 
     if (conversation) {
-      logger.info("Conversation title updated", {
-        conversationId,
-        userId,
-        newTitle: title,
-      });
+      // logger.info("Conversation title updated", {
+      //   conversationId,
+      //   userId,
+      //   newTitle: title,
+      // });
     }
 
     return conversation;
@@ -178,10 +178,10 @@ export const deleteConversation = async (
 
     const deleted = result.deletedCount > 0;
     if (deleted) {
-      logger.info("Conversation deleted", {
-        conversationId,
-        userId,
-      });
+      // logger.info("Conversation deleted", {
+      //   conversationId,
+      //   userId,
+      // });
     }
 
     return deleted;
@@ -210,11 +210,11 @@ export const searchConversations = async (
       .select("-messages") // Exclude messages for search results
       .exec();
 
-    logger.info("Conversations searched", {
-      userId,
-      query,
-      resultCount: conversations.length,
-    });
+    // logger.info("Conversations searched", {
+    //   userId,
+    //   query,
+    //   resultCount: conversations.length,
+    // });
 
     return conversations;
   } catch (error) {

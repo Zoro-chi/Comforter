@@ -17,7 +17,6 @@ import React, { useEffect } from "react";
 import "react-native-reanimated";
 import { Platform } from "react-native";
 import { registerServiceWorker, setupPWAInstall } from "@/utils/serviceWorker";
-import PerformanceMonitor from "@/components/PerformanceMonitor";
 import { HomePageSEO } from "@/components/EnhancedSEO";
 import StructuredData from "@/components/StructuredData";
 
@@ -56,16 +55,16 @@ export default function RootLayout() {
     if (Platform.OS === "web") {
       registerServiceWorker({
         onUpdate: (registration) => {
-          console.log(
-            "🔄 New app version available! Please refresh to update."
-          );
+          // console.log(
+          //   "🔄 New app version available! Please refresh to update."
+          // );
           // You could show a toast notification here
         },
         onSuccess: (registration) => {
-          console.log("✅ App is ready to work offline!");
+          // console.log("✅ App is ready to work offline!");
         },
         onError: (error) => {
-          console.error("❌ Service Worker registration failed:", error);
+          // console.error("❌ Service Worker registration failed:", error);
         },
       });
 
@@ -88,8 +87,6 @@ export default function RootLayout() {
           <ToastProvider>
             {/* Add SEO meta tags for the entire app */}
             <HomePageSEO />
-            {/* Add performance monitoring */}
-            <PerformanceMonitor />
             <AppContent />
           </ToastProvider>
         </QueryClientProvider>

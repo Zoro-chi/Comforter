@@ -35,10 +35,10 @@ const proxyToAI = async (
   next: NextFunction
 ) => {
   try {
-    logger.info(`Proxying ${method} request to AI service: ${endpoint}`, {
-      user_id: req.user?.id,
-      endpoint,
-    });
+    // logger.info(`Proxying ${method} request to AI service: ${endpoint}`, {
+    //   user_id: req.user?.id,
+    //   endpoint,
+    // });
 
     // Ensure user context is added to request body for POST requests
     let requestData = req.body;
@@ -88,11 +88,11 @@ const proxyToAI = async (
       if (!rd.verse_reference) {
         rd.verse_reference = rd.verse_text || rd.verse_id || rd.verse_reference;
         if (rd.verse_reference) {
-          logger.info("AI proxy - populated verse_reference from fallback", {
-            user_id: req.user?.id,
-            endpoint,
-            verse_reference_preview: String(rd.verse_reference).slice(0, 120),
-          });
+          // logger.info("AI proxy - populated verse_reference from fallback", {
+          //   user_id: req.user?.id,
+          //   endpoint,
+          //   verse_reference_preview: String(rd.verse_reference).slice(0, 120),
+          // });
         }
       }
     } catch (e) {
@@ -101,23 +101,23 @@ const proxyToAI = async (
       });
     }
     try {
-      logger.info("AI proxy - forwarding requestData", {
-        user_id: req.user?.id,
-        endpoint,
-        requestData: JSON.stringify(requestData).slice(0, 2000),
-      });
+      // logger.info("AI proxy - forwarding requestData", {
+      //   user_id: req.user?.id,
+      //   endpoint,
+      //   requestData: JSON.stringify(requestData).slice(0, 2000),
+      // });
     } catch (e) {
-      logger.info("AI proxy - failed to stringify requestData", {
-        error: String(e),
-      });
+      // logger.info("AI proxy - failed to stringify requestData", {
+      //   error: String(e),
+      // });
     }
 
     if (forwardedAuthorization) {
-      logger.info("AI proxy - forwarded Authorization prefix", {
-        user_id: req.user?.id,
-        endpoint,
-        authPrefix: forwardedAuthorization.slice(0, 12),
-      });
+      // logger.info("AI proxy - forwarded Authorization prefix", {
+      //   user_id: req.user?.id,
+      //   endpoint,
+      //   authPrefix: forwardedAuthorization.slice(0, 12),
+      // });
     }
 
     // Build params to forward to AI service. Some AI endpoints expect a
@@ -159,11 +159,11 @@ const proxyToAI = async (
     // Attempt request with one retry for transient network errors
     let response;
 
-    logger.info(`Attempting request to: ${AI_SERVICE_URL}${endpoint}`, {
-      user_id: req.user?.id,
-      endpoint,
-      method,
-    });
+    // logger.info(`Attempting request to: ${AI_SERVICE_URL}${endpoint}`, {
+    //   user_id: req.user?.id,
+    //   endpoint,
+    //   method,
+    // });
 
     try {
       response = await aiServiceClient.request(config);
@@ -186,11 +186,11 @@ const proxyToAI = async (
       }
     }
 
-    logger.info(`AI service response: ${response.status}`, {
-      user_id: req.user?.id,
-      endpoint,
-      status: response.status,
-    });
+    // logger.info(`AI service response: ${response.status}`, {
+    //   user_id: req.user?.id,
+    //   endpoint,
+    //   status: response.status,
+    // });
     return res.status(response.status).json(response.data);
   } catch (error) {
     if (error instanceof AxiosError) {

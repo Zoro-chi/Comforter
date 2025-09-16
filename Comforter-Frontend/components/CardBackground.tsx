@@ -23,6 +23,8 @@ interface CardBackgroundProps {
   loadingIndicator?: boolean;
   backgroundImage?: CardBackgroundImage | null; // Pre-fetched image
   disableAutoFetch?: boolean; // Disable automatic image fetching
+  priority?: "high" | "normal" | "low"; // Priority for loading
+  lazy?: boolean; // Enable lazy loading
 }
 
 export const CardBackground: React.FC<CardBackgroundProps> = ({
@@ -38,21 +40,42 @@ export const CardBackground: React.FC<CardBackgroundProps> = ({
   loadingIndicator = false,
   backgroundImage: preFetchedImage,
   disableAutoFetch = false,
+  priority = "normal",
+  lazy = false,
 }) => {
   const [backgroundImage, setBackgroundImage] =
     useState<CardBackgroundImage | null>(preFetchedImage || null);
   const [imageLoading, setImageLoading] = useState(!preFetchedImage);
   const [imageError, setImageError] = useState(false);
+  const [shouldLoad, setShouldLoad] = useState(!lazy || priority === "high");
 
   useEffect(() => {
     if (preFetchedImage) {
       setBackgroundImage(preFetchedImage);
       setImageLoading(false);
       setImageError(false);
-    } else if (!disableAutoFetch) {
-      loadBackgroundImage();
+    } else if (!disableAutoFetch && shouldLoad) {
+      // Delay loading for low priority images to improve LCP
+      if (priority === "low") {
+        const timeout = setTimeout(() => {
+          loadBackgroundImage();
+        }, 100);
+        return () => clearTimeout(timeout);
+      } else {
+        loadBackgroundImage();
+      }
     }
-  }, [preFetchedImage, disableAutoFetch]);
+  }, [preFetchedImage, disableAutoFetch, shouldLoad, priority]);
+
+  // For lazy loading, trigger loading when needed
+  useEffect(() => {
+    if (lazy && !shouldLoad) {
+      const timeout = setTimeout(() => {
+        setShouldLoad(true);
+      }, 50); // Small delay for lazy images
+      return () => clearTimeout(timeout);
+    }
+  }, [lazy, shouldLoad]);
 
   const loadBackgroundImage = async () => {
     try {
@@ -102,13 +125,15 @@ export const CardBackground: React.FC<CardBackgroundProps> = ({
   return (
     <View style={containerStyle}>
       {/* Background Image */}
-      {backgroundImage && !imageError && (
+      {backgroundImage && !imageError && shouldLoad && (
         <Image
           source={{ uri: backgroundImage.presignedUrl }}
           style={finalImageStyle}
           resizeMode="cover"
           onError={() => setImageError(true)}
+          onLoadStart={() => setImageLoading(true)}
           onLoadEnd={() => setImageLoading(false)}
+          fadeDuration={priority === "high" ? 0 : 200}
         />
       )}
 

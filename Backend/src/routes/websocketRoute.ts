@@ -34,10 +34,10 @@ router.get(
         timestamp: new Date().toISOString(),
       };
 
-      logger.info("WebSocket status requested", {
-        userId: req.user?.id,
-        stats,
-      });
+      // logger.info("WebSocket status requested", {
+      //   userId: req.user?.id,
+      //   stats,
+      // });
 
       res.json({
         success: true,
@@ -84,11 +84,11 @@ router.get(
 
       const isConnected = wsService.isUserConnected(userId);
 
-      logger.info("User connection status checked", {
-        requesterId: req.user?.id,
-        targetUserId: userId,
-        isConnected,
-      });
+      // logger.info("User connection status checked", {
+      //   requesterId: req.user?.id,
+      //   targetUserId: userId,
+      //   isConnected,
+      // });
 
       res.json({
         success: true,
@@ -99,11 +99,11 @@ router.get(
         },
       });
     } catch (error) {
-      logger.error("Error checking user connection status", {
-        userId: req.user?.id,
-        targetUserId: req.params.userId,
-        error: error instanceof Error ? error.message : "Unknown error",
-      });
+      // logger.error("Error checking user connection status", {
+      //   userId: req.user?.id,
+      //   targetUserId: req.params.userId,
+      //   error: error instanceof Error ? error.message : "Unknown error",
+      // });
 
       res.status(500).json({
         error: "Internal server error",
@@ -155,12 +155,12 @@ router.post(
 
       const sent = wsService.sendToUser(userId, messagePayload);
 
-      logger.info("Admin message sent via WebSocket", {
-        adminId: req.user?.id,
-        targetUserId: userId,
-        messageType: type,
-        sent,
-      });
+      // logger.info("Admin message sent via WebSocket", {
+      //   adminId: req.user?.id,
+      //   targetUserId: userId,
+      //   messageType: type,
+      //   sent,
+      // });
 
       res.json({
         success: true,
@@ -227,12 +227,12 @@ router.post(
 
       wsService.broadcast(messagePayload, excludeUserId);
 
-      logger.info("Admin broadcast sent via WebSocket", {
-        adminId: req.user?.id,
-        messageType: type,
-        excludeUserId,
-        connectionCount: wsService.getConnectionCount(),
-      });
+      // logger.info("Admin broadcast sent via WebSocket", {
+      //   adminId: req.user?.id,
+      //   messageType: type,
+      //   excludeUserId,
+      //   connectionCount: wsService.getConnectionCount(),
+      // });
 
       res.json({
         success: true,

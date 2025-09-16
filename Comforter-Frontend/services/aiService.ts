@@ -143,9 +143,17 @@ class AIService {
 
     if (!idToken) {
       try {
+        // Wait for auth state to be ready
         const currentUser = auth.currentUser;
         if (currentUser) {
           idToken = await currentUser.getIdToken();
+        } else {
+          // Wait a bit for auth state to initialize
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const retryUser = auth.currentUser;
+          if (retryUser) {
+            idToken = await retryUser.getIdToken();
+          }
         }
       } catch (error) {
         console.warn("Failed to get fresh Firebase token:", error);
@@ -153,7 +161,9 @@ class AIService {
     }
 
     if (!idToken) {
-      throw new Error("No authentication token found");
+      throw new Error(
+        "No authentication token found. Please ensure you are signed in."
+      );
     }
 
     // safe debug (show only prefix; remove after debugging)

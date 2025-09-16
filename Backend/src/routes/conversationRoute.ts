@@ -36,12 +36,12 @@ router.get(
           skip
         );
 
-      logger.info("Conversations retrieved", {
-        userId,
-        count: result.total,
-        page,
-        limit,
-      });
+      // logger.info("Conversations retrieved", {
+      //   userId,
+      //   count: result.total,
+      //   page,
+      //   limit,
+      // });
 
       res.json({
         success: true,
@@ -94,11 +94,11 @@ router.post(
         req.body
       );
 
-      logger.info("Conversation created", {
-        userId,
-        conversationId: conversation._id,
-        title: conversation.title,
-      });
+      // logger.info("Conversation created", {
+      //   userId,
+      //   conversationId: conversation._id,
+      //   title: conversation.title,
+      // });
 
       res.status(201).json({
         success: true,
@@ -136,11 +136,11 @@ router.get(
       const conversations =
         await mongoConversationRepository.getRecentConversations(userId, limit);
 
-      logger.info("Recent conversations retrieved", {
-        userId,
-        count: conversations.length,
-        limit,
-      });
+      // logger.info("Recent conversations retrieved", {
+      //   userId,
+      //   count: conversations.length,
+      //   limit,
+      // });
 
       res.json({
         success: true,
@@ -194,11 +194,11 @@ router.get(
         });
       }
 
-      logger.info("Conversation retrieved", {
-        userId,
-        conversationId,
-        messageCount: conversation.messages?.length || 0,
-      });
+      // logger.info("Conversation retrieved", {
+      //   userId,
+      //   conversationId,
+      //   messageCount: conversation.messages?.length || 0,
+      // });
 
       res.json({
         success: true,
@@ -266,11 +266,11 @@ router.patch(
           title
         );
 
-      logger.info("Conversation updated", {
-        userId,
-        conversationId,
-        newTitle: title,
-      });
+      // logger.info("Conversation updated", {
+      //   userId,
+      //   conversationId,
+      //   newTitle: title,
+      // });
 
       res.json({
         success: true,
@@ -330,10 +330,10 @@ router.delete(
       );
 
       if (deleted) {
-        logger.info("Conversation deleted", {
-          userId,
-          conversationId,
-        });
+        // logger.info("Conversation deleted", {
+        //   userId,
+        //   conversationId,
+        // });
 
         res.json({
           success: true,
@@ -405,13 +405,13 @@ router.get(
         )
         .slice(skip, skip + limit);
 
-      logger.info("Messages retrieved", {
-        userId,
-        conversationId,
-        count: messages.length,
-        page,
-        limit,
-      });
+      // logger.info("Messages retrieved", {
+      //   userId,
+      //   conversationId,
+      //   count: messages.length,
+      //   page,
+      //   limit,
+      // });
 
       res.json({
         success: true,
@@ -458,11 +458,11 @@ router.get(
       const conversations =
         await mongoConversationRepository.getRecentConversations(userId, limit);
 
-      logger.info("Recent conversations retrieved", {
-        userId,
-        count: conversations.length,
-        limit,
-      });
+      // logger.info("Recent conversations retrieved", {
+      //   userId,
+      //   count: conversations.length,
+      //   limit,
+      // });
 
       res.json({
         success: true,
@@ -511,11 +511,11 @@ router.get(
           limit
         );
 
-      logger.info("Conversations searched", {
-        userId,
-        query,
-        resultCount: conversations.length,
-      });
+      // logger.info("Conversations searched", {
+      //   userId,
+      //   query,
+      //   resultCount: conversations.length,
+      // });
 
       res.json({
         success: true,

@@ -184,9 +184,15 @@ export const usePersonalizedDevotion = () => {
     try {
       const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD format
 
-      // Check if user is available
+      // Check if user is available and properly authenticated
       if (!user?.id) {
-        throw new Error("User not authenticated");
+        throw new Error("Please sign in to access personalized devotions");
+      }
+
+      // Additional check for Firebase authentication
+      const { auth } = await import("@/config/firebase");
+      if (!auth.currentUser) {
+        throw new Error("Authentication required. Please sign in again.");
       }
 
       // Always check if we need to clear old caches from previous days first
@@ -375,10 +381,21 @@ export const usePersonalizedDevotion = () => {
     }
   };
 
-  // Auto-fetch today's devotional on hook initialization
+  // Auto-fetch today's devotional on hook initialization with delay for auth
   useEffect(() => {
     if (user?.id && !todaysDevotional) {
-      getTodaysDevotional().catch(console.error);
+      // Add a small delay to ensure authentication is fully ready
+      const timer = setTimeout(() => {
+        getTodaysDevotional().catch((error) => {
+          console.error("Auto-fetch devotional failed:", error);
+          // Set a user-friendly error message
+          setError(
+            "Unable to load personalized devotion. Please try refreshing or sign in again."
+          );
+        });
+      }, 500);
+
+      return () => clearTimeout(timer);
     }
   }, [user?.id]);
 

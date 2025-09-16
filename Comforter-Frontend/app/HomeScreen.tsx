@@ -39,37 +39,73 @@ export default function HomeScreen() {
     loading: devotionalLoading,
     error: devotionalError,
   } = useTodaysDevotional();
+  // Delay non-critical hooks to improve initial load
+  const [loadSecondaryData, setLoadSecondaryData] = React.useState(false);
+
   const {
     recordDevotionalComplete,
     markDevotionalComplete,
     getDevotionalProgress,
   } = useUserStats();
 
-  // Get unique images for the 4 main cards
-  const { images: cardImages, loading: imagesLoading } = useUniqueCardImages(4);
+  // Progressive loading - load images immediately as they're critical for LCP
+  const {
+    images: cardImages,
+    loading: imagesLoading,
+    refetch: refetchImages,
+    clearCache: clearImageCache,
+  } = useUniqueCardImages(4);
 
-  // Video players for expo-video
-  const videoPlayer = useVideoPlayer(devotional?.videoUrl || "", (player) => {
-    player.loop = true;
-    player.muted = true;
-    player.play();
-  });
+  // Load secondary data after initial render
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLoadSecondaryData(true);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, []);
 
-  const fallbackVideoPlayer = useVideoPlayer(
-    require("../assets/images/3671388-sd_640_360_30fps.mp4"),
+  // Lazy load video players to improve LCP
+  const [shouldLoadVideo, setShouldLoadVideo] = React.useState(false);
+
+  // Delay video loading to improve initial page load
+  useEffect(() => {
+    const videoLoadTimer = setTimeout(() => {
+      setShouldLoadVideo(true);
+    }, 1000); // Load video after 1 second
+    return () => clearTimeout(videoLoadTimer);
+  }, []);
+
+  // Video players for expo-video (lazy loaded)
+  const videoPlayer = useVideoPlayer(
+    shouldLoadVideo ? devotional?.videoUrl || "" : "",
     (player) => {
-      player.loop = true;
-      player.muted = true;
-      player.play();
+      if (shouldLoadVideo) {
+        player.loop = true;
+        player.muted = true;
+        player.play();
+      }
     }
   );
 
-  // Update video source when devotional changes
+  const fallbackVideoPlayer = useVideoPlayer(
+    shouldLoadVideo
+      ? require("../assets/images/3671388-sd_640_360_30fps.mp4")
+      : "",
+    (player) => {
+      if (shouldLoadVideo) {
+        player.loop = true;
+        player.muted = true;
+        player.play();
+      }
+    }
+  );
+
+  // Update video source when devotional changes (only if video should load)
   useEffect(() => {
-    if (devotional?.videoUrl) {
+    if (shouldLoadVideo && devotional?.videoUrl) {
       videoPlayer.replace(devotional.videoUrl);
     }
-  }, [devotional?.videoUrl, videoPlayer]);
+  }, [devotional?.videoUrl, videoPlayer, shouldLoadVideo]);
 
   const background = colors.background;
   const card = colors.surface;
@@ -334,182 +370,249 @@ export default function HomeScreen() {
             },
           ]}
         >
-          <TouchableOpacity
-            style={[
-              styles.card,
-              { backgroundColor: card },
-              getCardDimensions(),
-            ]}
-            activeOpacity={0.85}
-            onPress={() => router.push("/chat")}
-          >
-            <CardBackground
-              style={{ flex: 1 }}
-              overlayOpacity={0.4}
-              borderRadius={18}
-              backgroundImage={cardImages[0]}
-              disableAutoFetch={true}
-            >
-              <MaterialCommunityIcons
-                name="chat-processing-outline"
-                size={getCardFontSizes().iconSize}
-                color={primary}
-                style={styles.cardIcon}
-              />
-              <Text
+          {/* Show skeleton loading for better perceived performance */}
+          {imagesLoading && (
+            <>
+              {[0, 1, 2, 3].map((index) => (
+                <View
+                  key={`skeleton-${index}`}
+                  style={[
+                    styles.card,
+                    { backgroundColor: colors.surface },
+                    getCardDimensions(),
+                    { opacity: 0.6 },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.skeletonCard,
+                      { backgroundColor: colors.border },
+                    ]}
+                  />
+                </View>
+              ))}
+            </>
+          )}
+
+          {/* Actual cards - only show when images are ready */}
+          {!imagesLoading && cardImages && (
+            <React.Fragment>
+              <TouchableOpacity
                 style={[
-                  styles.cardTitle,
-                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                  styles.card,
+                  { backgroundColor: card },
+                  getCardDimensions(),
                 ]}
+                activeOpacity={0.85}
+                onPress={() => router.push("/chat")}
               >
-                Chat
-              </Text>
-              <Text
+                <CardBackground
+                  style={{ flex: 1 }}
+                  overlayOpacity={0.4}
+                  borderRadius={18}
+                  backgroundImage={cardImages[0]}
+                  disableAutoFetch={true}
+                  priority="high"
+                >
+                  <MaterialCommunityIcons
+                    name="chat-processing-outline"
+                    size={getCardFontSizes().iconSize}
+                    color={primary}
+                    style={styles.cardIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().titleSize,
+                      },
+                    ]}
+                  >
+                    Chat
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cardSubtitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().subtitleSize,
+                      },
+                    ]}
+                  >
+                    Talk with your comforter
+                  </Text>
+                </CardBackground>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[
-                  styles.cardSubtitle,
-                  {
-                    color: "#f8f6ff",
-                    fontSize: getCardFontSizes().subtitleSize,
-                  },
+                  styles.card,
+                  { backgroundColor: card },
+                  getCardDimensions(),
                 ]}
+                activeOpacity={0.85}
+                onPress={() => router.push("/bookmarks")}
               >
-                Talk with your comforter
-              </Text>
-            </CardBackground>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.card,
-              { backgroundColor: card },
-              getCardDimensions(),
-            ]}
-            activeOpacity={0.85}
-            onPress={() => router.push("/bookmarks")}
-          >
-            <CardBackground
-              style={{ flex: 1 }}
-              overlayOpacity={0.4}
-              borderRadius={18}
-              backgroundImage={cardImages[1]}
-              disableAutoFetch={true}
-            >
-              <MaterialCommunityIcons
-                name="bookmark"
-                size={getCardFontSizes().iconSize}
-                color={primary}
-                style={styles.cardIcon}
-              />
-              <Text
+                <CardBackground
+                  style={{ flex: 1 }}
+                  overlayOpacity={0.4}
+                  borderRadius={18}
+                  backgroundImage={cardImages[1]}
+                  disableAutoFetch={true}
+                  priority="high"
+                >
+                  <MaterialCommunityIcons
+                    name="bookmark"
+                    size={getCardFontSizes().iconSize}
+                    color={primary}
+                    style={styles.cardIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().titleSize,
+                      },
+                    ]}
+                  >
+                    Bookmarks
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cardSubtitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().subtitleSize,
+                      },
+                    ]}
+                  >
+                    Saved verses & Highlights
+                  </Text>
+                </CardBackground>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[
-                  styles.cardTitle,
-                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
+                  styles.card,
+                  { backgroundColor: card },
+                  getCardDimensions(),
                 ]}
+                activeOpacity={0.85}
+                onPress={() => router.push("/prayers")}
               >
-                Bookmarks
-              </Text>
-              <Text
+                <CardBackground
+                  style={{ flex: 1 }}
+                  overlayOpacity={0.4}
+                  borderRadius={18}
+                  backgroundImage={cardImages[2]}
+                  disableAutoFetch={true}
+                  priority="normal"
+                >
+                  <MaterialCommunityIcons
+                    name="hands-pray"
+                    size={getCardFontSizes().iconSize}
+                    color={primary}
+                    style={styles.cardIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().titleSize,
+                      },
+                    ]}
+                  >
+                    Prayers
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cardSubtitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().subtitleSize,
+                      },
+                    ]}
+                  >
+                    Create your prayers
+                  </Text>
+                </CardBackground>
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={[
-                  styles.cardSubtitle,
-                  {
-                    color: "#f8f6ff",
-                    fontSize: getCardFontSizes().subtitleSize,
-                  },
+                  styles.card,
+                  { backgroundColor: card },
+                  getCardDimensions(),
                 ]}
+                activeOpacity={0.85}
+                onPress={() => router.push("/personalizedDevotion")}
               >
-                Saved verses & Highlights
-              </Text>
-            </CardBackground>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.card,
-              { backgroundColor: card },
-              getCardDimensions(),
-            ]}
-            activeOpacity={0.85}
-            onPress={() => router.push("/prayers")}
-          >
-            <CardBackground
-              style={{ flex: 1 }}
-              overlayOpacity={0.4}
-              borderRadius={18}
-              backgroundImage={cardImages[2]}
-              disableAutoFetch={true}
-            >
-              <MaterialCommunityIcons
-                name="hands-pray"
-                size={getCardFontSizes().iconSize}
-                color={primary}
-                style={styles.cardIcon}
-              />
-              <Text
-                style={[
-                  styles.cardTitle,
-                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
-                ]}
-              >
-                Prayers
-              </Text>
-              <Text
-                style={[
-                  styles.cardSubtitle,
-                  {
-                    color: "#f8f6ff",
-                    fontSize: getCardFontSizes().subtitleSize,
-                  },
-                ]}
-              >
-                Create your prayers
-              </Text>
-            </CardBackground>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.card,
-              { backgroundColor: card },
-              getCardDimensions(),
-            ]}
-            activeOpacity={0.85}
-            onPress={() => router.push("/personalizedDevotion")}
-          >
-            <CardBackground
-              style={{ flex: 1 }}
-              overlayOpacity={0.4}
-              borderRadius={18}
-              backgroundImage={cardImages[3]}
-              disableAutoFetch={true}
-            >
-              <MaterialCommunityIcons
-                name="book-plus"
-                size={getCardFontSizes().iconSize}
-                color={primary}
-                style={styles.cardIcon}
-              />
-              <Text
-                style={[
-                  styles.cardTitle,
-                  { color: "#f8f6ff", fontSize: getCardFontSizes().titleSize },
-                ]}
-              >
-                Personal Devotion
-              </Text>
-              <Text
-                style={[
-                  styles.cardSubtitle,
-                  {
-                    color: "#f8f6ff",
-                    fontSize: getCardFontSizes().subtitleSize,
-                  },
-                ]}
-              >
-                Your personalized generated daily devotionals
-              </Text>
-            </CardBackground>
-          </TouchableOpacity>
+                <CardBackground
+                  style={{ flex: 1 }}
+                  overlayOpacity={0.4}
+                  borderRadius={18}
+                  backgroundImage={cardImages[3]}
+                  disableAutoFetch={true}
+                  priority="normal"
+                >
+                  <MaterialCommunityIcons
+                    name="book-plus"
+                    size={getCardFontSizes().iconSize}
+                    color={primary}
+                    style={styles.cardIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.cardTitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().titleSize,
+                      },
+                    ]}
+                  >
+                    Personal Devotion
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cardSubtitle,
+                      {
+                        color: "#f8f6ff",
+                        fontSize: getCardFontSizes().subtitleSize,
+                      },
+                    ]}
+                  >
+                    Your personalized daily devotionals
+                  </Text>
+                </CardBackground>
+              </TouchableOpacity>
+            </React.Fragment>
+          )}
         </View>
 
         {/* Today's Devotional */}
-        {devotional && (
+        {devotionalLoading && (
+          <View style={styles.devotionalCardContainer}>
+            <View
+              style={[
+                styles.devotionalCard,
+                {
+                  height: getDevotionalCardHeight(),
+                  width: getDevotionalCardWidth(),
+                  backgroundColor: colors.surface,
+                  opacity: 0.6,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.skeletonCard,
+                  { backgroundColor: colors.border },
+                ]}
+              />
+            </View>
+          </View>
+        )}
+        {devotional && !devotionalLoading && (
           <View style={styles.devotionalCardContainer}>
             <TouchableOpacity
               style={[
@@ -849,5 +952,11 @@ const styles = StyleSheet.create({
   devotionalError: {
     alignItems: "center",
     paddingVertical: 8,
+  },
+  skeletonCard: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 16,
+    opacity: 0.3,
   },
 });

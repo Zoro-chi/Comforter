@@ -43,10 +43,10 @@ export const AIAuthMiddleware = (
           roles: req.user.roles || ["user"],
         };
 
-        logger.info("AI authentication trusted from prior middleware", {
-          user_id: req.user.id,
-          endpoint: req.path,
-        });
+        // logger.info("AI authentication trusted from prior middleware", {
+        //   user_id: req.user.id,
+        //   endpoint: req.path,
+        // });
 
         return next();
       }
@@ -74,17 +74,17 @@ export const AIAuthMiddleware = (
         roles: decoded.roles || ["user"],
       };
 
-      logger.info("AI authentication successful", {
-        user_id: req.user.id,
-        endpoint: req.path,
-      });
+      // logger.info("AI authentication successful", {
+      //   user_id: req.user.id,
+      //   endpoint: req.path,
+      // });
 
       return next();
     } catch (jwtError) {
       if (jwtError instanceof jwt.TokenExpiredError) {
-        logger.info("Token expired for AI service access", {
-          user_id: req.user.id,
-        });
+        // logger.info("Token expired for AI service access", {
+        //   user_id: req.user.id,
+        // });
         return res.status(401).json({
           error: "Token expired",
           message: "Please refresh your authentication token",
@@ -127,9 +127,9 @@ export const validateAIUserContext = (
   // Add user_id to request body if not present (for AI service compatibility)
   if (req.method === "POST" && req.body && !req.body.user_id) {
     req.body.user_id = req.user.id;
-    logger.debug("Added user_id to request body for AI service", {
-      user_id: req.user.id,
-    });
+    // logger.debug("Added user_id to request body for AI service", {
+    //   user_id: req.user.id,
+    // });
   }
 
   next();

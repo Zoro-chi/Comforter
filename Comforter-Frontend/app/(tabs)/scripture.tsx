@@ -1127,110 +1127,90 @@ function ScriptureScreenInner({ tts }: { tts: ReturnType<typeof useTTS> }) {
         </View>
       </View>
 
-      {/* Chapter Nav */}
-      <View style={styles.chapterNavRow}>
-        {/* Previous Chapter Button - invisible if on first chapter */}
-        <TouchableOpacity
-          style={[
-            styles.chapterNavBtn,
-            {
-              borderColor: colors.primary,
-              opacity: Number(selectedChapter) > 1 ? 1 : 0,
-            },
-          ]}
-          onPress={() => {
-            if (Number(selectedChapter) > 1) {
-              setSelectedChapter((prev) => Number(prev) - 1);
-            }
-          }}
-          disabled={Number(selectedChapter) <= 1}
+      {/* Chapter Nav (horizontal scroll on small screens) */}
+      <View style={styles.chapterNavContainer}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chapterNavScroll}
         >
-          <Text style={[styles.chapterNavText, { color: colors.primary }]}>
-            {"< " +
-              selectedBook +
-              " " +
-              Math.max(1, Number(selectedChapter) - 1)}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Current Chapter Display */}
-        <View
-          style={[styles.chapterNavBtn, { backgroundColor: colors.primary }]}
-        >
-          <Text
+          {/* Previous Chapter Button - invisible if on first chapter */}
+          <TouchableOpacity
             style={[
-              styles.chapterNavText,
-              { color: "#fff", fontWeight: "700" },
+              styles.chapterNavBtn,
+              {
+                borderColor: colors.primary,
+                opacity: Number(selectedChapter) > 1 ? 1 : 0,
+              },
             ]}
-          >
-            Chapter {selectedChapter}
-          </Text>
-        </View>
-
-        {/* Next Chapter Button - invisible if on last chapter */}
-        <TouchableOpacity
-          style={[
-            styles.chapterNavBtn,
-            {
-              borderColor: colors.primary,
-              opacity:
-                chapters.length > 0 &&
-                Number(selectedChapter) >= Math.max(...chapters)
-                  ? 0
-                  : 1,
-            },
-          ]}
-          onPress={() => {
-            const isLastChapter =
-              chapters.length > 0 &&
-              Number(selectedChapter) >= Math.max(...chapters);
-            if (isLastChapter) return;
-
-            console.log(
-              "[Next Chapter] Current chapter:",
-              selectedChapter,
-              "Type:",
-              typeof selectedChapter
-            );
-            console.log("[Next Chapter] Chapters array:", chapters);
-
-            if (chapters.length > 0) {
-              // Use actual chapter data when available
-              const maxChapter = Math.max(...chapters);
-              console.log("[Next Chapter] Max chapter from data:", maxChapter);
-              const currentNum = Number(selectedChapter);
-              if (currentNum < maxChapter) {
-                setSelectedChapter((prev) => {
-                  const newChapter = Number(prev) + 1;
-                  console.log("[Next Chapter] Setting chapter to:", newChapter);
-                  return newChapter;
-                });
+            onPress={() => {
+              if (Number(selectedChapter) > 1) {
+                setSelectedChapter((prev) => Number(prev) - 1);
               }
-            } else {
-              // When chapters data not loaded yet, allow conservative navigation
-              console.log(
-                "[Next Chapter] Chapters not loaded, allowing conservative navigation"
-              );
-              setSelectedChapter((prev) => {
-                const newChapter = Number(prev) + 1;
-                console.log(
-                  "[Next Chapter] Setting chapter to:",
-                  newChapter,
-                  "(unvalidated)"
-                );
-                return newChapter;
-              });
+            }}
+            disabled={Number(selectedChapter) <= 1}
+          >
+            <Text style={[styles.chapterNavText, { color: colors.primary }]}>
+              {"< " +
+                selectedBook +
+                " " +
+                Math.max(1, Number(selectedChapter) - 1)}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Current Chapter Display */}
+          <View
+            style={[styles.chapterNavBtn, { backgroundColor: colors.primary }]}
+          >
+            <Text
+              style={[
+                styles.chapterNavText,
+                { color: "#fff", fontWeight: "700" },
+              ]}
+            >
+              Chapter {selectedChapter}
+            </Text>
+          </View>
+
+          {/* Next Chapter Button - invisible if on last chapter */}
+          <TouchableOpacity
+            style={[
+              styles.chapterNavBtn,
+              {
+                borderColor: colors.primary,
+                opacity:
+                  chapters.length > 0 &&
+                  Number(selectedChapter) >= Math.max(...chapters)
+                    ? 0
+                    : 1,
+              },
+            ]}
+            onPress={() => {
+              const isLastChapter =
+                chapters.length > 0 &&
+                Number(selectedChapter) >= Math.max(...chapters);
+              if (isLastChapter) return;
+
+              if (chapters.length > 0) {
+                const maxChapter = Math.max(...chapters);
+                const currentNum = Number(selectedChapter);
+                if (currentNum < maxChapter) {
+                  setSelectedChapter((prev) => Number(prev) + 1);
+                }
+              } else {
+                setSelectedChapter((prev) => Number(prev) + 1);
+              }
+            }}
+            disabled={
+              chapters.length > 0 &&
+              Number(selectedChapter) >= Math.max(...chapters)
             }
-          }}
-          disabled={
-            chapters.length > 0 &&
-            Number(selectedChapter) >= Math.max(...chapters)
-          }
-        >
-          <Text style={[styles.chapterNavText, { color: colors.primary }]}>
-            {selectedBook + " " + (Number(selectedChapter) + 1) + " >"}
-          </Text>
-        </TouchableOpacity>
+          >
+            <Text style={[styles.chapterNavText, { color: colors.primary }]}>
+              {selectedBook + " " + (Number(selectedChapter) + 1) + " >"}
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
 
       {/* Bottom Actions (moved below bible version) */}
@@ -1890,11 +1870,19 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     backgroundColor: "transparent",
   },
+  chapterNavContainer: {
+    paddingVertical: 8,
+    backgroundColor: "transparent",
+  },
+  chapterNavScroll: {
+    alignItems: "center",
+    paddingHorizontal: 12,
+  },
   chapterNavBtn: {
     borderWidth: 2,
     borderRadius: 8,
     paddingVertical: 6,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     marginHorizontal: 2,
     backgroundColor: "transparent",
   },

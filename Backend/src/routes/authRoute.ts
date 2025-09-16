@@ -108,13 +108,6 @@ router.post(
 
         if (hasChanges) {
           await user.update(updateData);
-          console.log(
-            `Updated existing user: ${uid} (${email || "anonymous"})`
-          );
-        } else {
-          console.log(
-            `User already up to date: ${uid} (${email || "anonymous"})`
-          );
         }
       }
 
