@@ -128,13 +128,6 @@ const DiscoverScreen = () => {
 
     const translation = translationMap[scriptureVersion] || "KJV";
 
-    // Debug logging
-    if (typeof __DEV__ !== "undefined" && __DEV__) {
-      console.log(
-        `[Discover] User preferred scripture version: ${scriptureVersion} -> ${translation}`
-      );
-    }
-
     return translation;
   };
 
@@ -212,17 +205,17 @@ const DiscoverScreen = () => {
 
   // Group search results by testament for better UX
   const sectionedData = useMemo(() => {
-    console.log("[discover] Processing sectioned data:", {
-      hasSearched,
-      searchResultsLength: searchResults?.length || 0,
-      searchResults: searchResults?.slice(0, 2), // Log first 2 results for debugging
-    });
+    // console.log("[discover] Processing sectioned data:", {
+    //   hasSearched,
+    //   searchResultsLength: searchResults?.length || 0,
+    //   searchResults: searchResults?.slice(0, 2), // Log first 2 results for debugging
+    // });
 
     let versesToShow: DisplayVerse[] = [];
 
     if (hasSearched && searchResults?.length > 0) {
       versesToShow = transformSearchResults(searchResults);
-      console.log("[discover] Transformed verses:", versesToShow?.slice(0, 2));
+      // console.log("[discover] Transformed verses:", versesToShow?.slice(0, 2));
     } else if (!hasSearched) {
       versesToShow = sampleVerses;
     }
@@ -311,15 +304,15 @@ const DiscoverScreen = () => {
     const verseNumber = verse.verse;
 
     // Debug logging
-    if (typeof __DEV__ !== "undefined" && __DEV__) {
-      console.log("[discover] handleShowCommentary called with:", {
-        bookName,
-        chapter,
-        verseNumber,
-        textLength: verse.text?.length || 0,
-        text: verse.text?.substring(0, 100) + "...", // First 100 chars
-      });
-    }
+    // if (typeof __DEV__ !== "undefined" && __DEV__) {
+    //   console.log("[discover] handleShowCommentary called with:", {
+    //     bookName,
+    //     chapter,
+    //     verseNumber,
+    //     textLength: verse.text?.length || 0,
+    //     text: verse.text?.substring(0, 100) + "...", // First 100 chars
+    //   });
+    // }
 
     if (bookName && chapter && verseNumber && verse.text?.trim()) {
       fetchCommentary(verse.text, bookName, chapter, verseNumber);
@@ -462,7 +455,10 @@ const DiscoverScreen = () => {
               <Feather name="book-open" size={20} color="white" />
             </ThemedView>
             <ThemedView
-              style={[styles.verseTitleContainer, { backgroundColor: surface }]}
+              style={[
+                styles.verseTitleContainer,
+                { backgroundColor: "transparent" },
+              ]}
             >
               <ThemedText
                 type="defaultSemiBold"
@@ -757,7 +753,7 @@ const DiscoverScreen = () => {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.content,
-              { backgroundColor: background },
+              { backgroundColor: "transparent" },
             ]}
             ListEmptyComponent={() =>
               hasSearched && !searchLoading ? (

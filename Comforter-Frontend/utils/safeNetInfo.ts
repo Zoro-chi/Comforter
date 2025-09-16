@@ -9,23 +9,17 @@ export interface NetworkState {
   isInternetReachable: boolean | null;
 }
 
-// Simple network test using fetch with a timeout
+// Simplified connectivity check - assume online if navigator.onLine is true
+// Removed external httpbin.org dependency that was failing
 const testConnectivity = async (): Promise<boolean> => {
-  try {
-    // Use a reliable endpoint that supports CORS
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-
-    const response = await globalThis.fetch("https://httpbin.org/status/200", {
-      method: "HEAD",
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-    return response.ok;
-  } catch (error) {
-    return false;
+  // On web, use navigator.onLine as the primary indicator
+  if (Platform.OS === "web" && typeof navigator !== "undefined") {
+    return navigator.onLine;
   }
+
+  // For mobile platforms, assume connectivity is available
+  // Real connectivity issues will be caught by actual API calls
+  return true;
 };
 
 // Get current network state using web APIs and connectivity test
@@ -34,20 +28,9 @@ export const getNetworkState = async (): Promise<NetworkState> => {
     let isConnected: boolean | null = null;
     let isInternetReachable: boolean | null = null;
 
-    // On web, we can use navigator.onLine
-    if (Platform.OS === "web" && typeof navigator !== "undefined") {
-      isConnected = navigator.onLine;
-      // For web, if navigator says we're online, test actual internet connectivity
-      if (isConnected) {
-        isInternetReachable = await testConnectivity();
-      } else {
-        isInternetReachable = false;
-      }
-    } else {
-      // For mobile platforms without native module, assume connected and test
-      isInternetReachable = await testConnectivity();
-      isConnected = isInternetReachable; // If we can reach internet, we're connected
-    }
+    // Use simplified connectivity detection
+    isConnected = await testConnectivity();
+    isInternetReachable = isConnected;
 
     return {
       type: "unknown",

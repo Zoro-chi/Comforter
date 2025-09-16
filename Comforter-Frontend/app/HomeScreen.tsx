@@ -411,6 +411,7 @@ export default function HomeScreen() {
                   overlayOpacity={0.4}
                   borderRadius={18}
                   backgroundImage={cardImages[0]}
+                  onImageError={() => refetchImages(true)}
                   disableAutoFetch={true}
                   priority="high"
                 >
@@ -458,6 +459,7 @@ export default function HomeScreen() {
                   overlayOpacity={0.4}
                   borderRadius={18}
                   backgroundImage={cardImages[1]}
+                  onImageError={() => refetchImages(true)}
                   disableAutoFetch={true}
                   priority="high"
                 >
@@ -505,6 +507,7 @@ export default function HomeScreen() {
                   overlayOpacity={0.4}
                   borderRadius={18}
                   backgroundImage={cardImages[2]}
+                  onImageError={() => refetchImages(true)}
                   disableAutoFetch={true}
                   priority="normal"
                 >
@@ -552,6 +555,7 @@ export default function HomeScreen() {
                   overlayOpacity={0.4}
                   borderRadius={18}
                   backgroundImage={cardImages[3]}
+                  onImageError={() => refetchImages(true)}
                   disableAutoFetch={true}
                   priority="normal"
                 >

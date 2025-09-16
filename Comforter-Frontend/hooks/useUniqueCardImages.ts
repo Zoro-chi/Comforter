@@ -4,6 +4,19 @@ import { imageService, CardBackgroundImage } from "../services/imageService";
 
 export interface UniqueCardImage extends CardBackgroundImage {
   id: string;
+  // store s3Key so we can refresh presigned URLs when reading the cache
+  s3Key?: string;
+}
+
+// Shape stored in cache (no presignedUrl)
+interface CachedImage {
+  s3Key: string;
+  metadata?: {
+    filename?: string;
+    width?: number | null;
+    height?: number | null;
+  };
+  id: string;
 }
 
 // Cache configuration
@@ -22,10 +35,10 @@ const getCacheKey = (count: number): string => {
   return `${CACHE_KEY_PREFIX}${count}`;
 };
 
-// Helper function to get cached images
+// Helper function to get cached raw images (no presignedUrl)
 const getCachedImages = async (
   count: number
-): Promise<UniqueCardImage[] | null> => {
+): Promise<CachedImage[] | null> => {
   try {
     const cacheKey = getCacheKey(count);
     const cachedData = await AsyncStorage.getItem(cacheKey);
@@ -34,7 +47,7 @@ const getCachedImages = async (
       const { images, cacheTime } = JSON.parse(cachedData);
 
       if (isCacheValid(cacheTime)) {
-        return images;
+        return images as CachedImage[];
       } else {
         // Cache expired, remove it
         await AsyncStorage.removeItem(cacheKey);
@@ -50,7 +63,7 @@ const getCachedImages = async (
 // Helper function to cache images
 const setCachedImages = async (
   count: number,
-  images: UniqueCardImage[]
+  images: CachedImage[]
 ): Promise<void> => {
   try {
     const cacheKey = getCacheKey(count);
@@ -87,10 +100,54 @@ export function useUniqueCardImages(count: number = 4): {
       if (!forceRefresh) {
         const cachedImages = await getCachedImages(count);
         if (cachedImages && cachedImages.length === count) {
-          console.log(`✅ Using cached images (${count} images)`);
-          setImages(cachedImages);
-          setLoading(false);
-          return;
+          console.log(
+            `✅ Found cached images (${count} images), refreshing presigned URLs`
+          );
+
+          // Attempt to refresh presigned URLs for all cached items
+          try {
+            const refreshed = await Promise.all(
+              cachedImages.map(async (c) => {
+                try {
+                  const newUrl = await imageService.getPresignedUrl(c.s3Key);
+                  if (!newUrl) return null;
+                  const img: UniqueCardImage = {
+                    s3Key: c.s3Key,
+                    presignedUrl: newUrl,
+                    metadata: c.metadata
+                      ? {
+                          filename: c.metadata.filename,
+                          width: c.metadata.width ?? undefined,
+                          height: c.metadata.height ?? undefined,
+                        }
+                      : undefined,
+                    id: c.id,
+                  };
+                  return img;
+                } catch (e) {
+                  return null;
+                }
+              })
+            );
+
+            const allRefreshed = refreshed.every((r) => r !== null);
+            if (allRefreshed) {
+              console.log(
+                "🔁 Successfully refreshed all presigned URLs from cache"
+              );
+              setImages(refreshed as UniqueCardImage[]);
+              setLoading(false);
+              return;
+            }
+            console.warn(
+              "Some cached presigned URLs failed to refresh; fetching fresh images"
+            );
+          } catch (e) {
+            console.warn(
+              "Failed to refresh presigned URLs from cache, fetching fresh images",
+              e
+            );
+          }
         }
       }
 
@@ -115,6 +172,7 @@ export function useUniqueCardImages(count: number = 4): {
 
           if (presignedUrl) {
             fetchedImages.push({
+              s3Key: selectedImage.s3Key,
               presignedUrl,
               metadata: {
                 filename: selectedImage.filename,
@@ -137,7 +195,13 @@ export function useUniqueCardImages(count: number = 4): {
 
         // Cache the valid images for 24 hours
         if (validImages.length > 0) {
-          await setCachedImages(count, validImages);
+          // Store only s3Key + metadata + id in cache (do not store presignedUrl)
+          const toCache = validImages.map((v) => ({
+            s3Key: v.s3Key as string,
+            metadata: v.metadata,
+            id: v.id,
+          }));
+          await setCachedImages(count, toCache);
         }
       } else {
         // Fallback to old method if batch fails
@@ -162,8 +226,11 @@ export function useUniqueCardImages(count: number = 4): {
           }
 
           if (uniqueImage) {
+            // try to preserve s3Key if available from the selection
+            const possibleS3Key = (uniqueImage as any).s3Key || undefined;
             fetchedImages.push({
               ...uniqueImage,
+              s3Key: possibleS3Key,
               id: `card-${i}-${Date.now()}`,
             });
           } else {
@@ -180,7 +247,14 @@ export function useUniqueCardImages(count: number = 4): {
 
         // Cache the valid images for 24 hours (fallback method)
         if (validImages.length > 0) {
-          await setCachedImages(count, validImages);
+          const toCache = validImages
+            .filter((v) => v.s3Key)
+            .map((v) => ({
+              s3Key: v.s3Key as string,
+              metadata: v.metadata,
+              id: v.id,
+            }));
+          if (toCache.length > 0) await setCachedImages(count, toCache);
         }
       }
     } catch (error) {

@@ -1128,7 +1128,7 @@ function ScriptureScreenInner({ tts }: { tts: ReturnType<typeof useTTS> }) {
       </View>
 
       {/* Chapter Nav (horizontal scroll on small screens) */}
-      <View style={styles.chapterNavContainer}>
+      <View style={styles.chapterNavRow}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -1865,13 +1865,9 @@ const styles = StyleSheet.create({
   chapterNavRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "transparent",
-  },
-  chapterNavContainer: {
-    paddingVertical: 8,
     backgroundColor: "transparent",
   },
   chapterNavScroll: {

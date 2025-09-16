@@ -25,6 +25,7 @@ interface CardBackgroundProps {
   disableAutoFetch?: boolean; // Disable automatic image fetching
   priority?: "high" | "normal" | "low"; // Priority for loading
   lazy?: boolean; // Enable lazy loading
+  onImageError?: () => void;
 }
 
 export const CardBackground: React.FC<CardBackgroundProps> = ({
@@ -42,6 +43,7 @@ export const CardBackground: React.FC<CardBackgroundProps> = ({
   disableAutoFetch = false,
   priority = "normal",
   lazy = false,
+  onImageError,
 }) => {
   const [backgroundImage, setBackgroundImage] =
     useState<CardBackgroundImage | null>(preFetchedImage || null);
@@ -130,7 +132,10 @@ export const CardBackground: React.FC<CardBackgroundProps> = ({
           source={{ uri: backgroundImage.presignedUrl }}
           style={finalImageStyle}
           resizeMode="cover"
-          onError={() => setImageError(true)}
+          onError={() => {
+            setImageError(true);
+            if (onImageError) onImageError();
+          }}
           onLoadStart={() => setImageLoading(true)}
           onLoadEnd={() => setImageLoading(false)}
           fadeDuration={priority === "high" ? 0 : 200}
