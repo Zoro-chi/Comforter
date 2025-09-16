@@ -30,6 +30,16 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { stats, loading: statsLoading } = useUserStats();
 
+  const handleBackPress = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      // If there's no history to go back to (e.g., direct navigation or refresh),
+      // navigate to the main screen
+      router.push("/(tabs)");
+    }
+  };
+
   // Profile editing state
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const [editingName, setEditingName] = useState(user?.name || "");
@@ -174,16 +184,20 @@ export default function SettingsScreen() {
   };
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          headerTitle: "Settings",
-          headerBackTitle: "Home",
-          headerShown: true,
-        }}
-      />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Settings
+        </Text>
+        <View style={styles.headerButtonPlaceholder} />
+      </View>
+
       <ScrollView
-        style={[styles.container, { backgroundColor: colors.background }]}
+        style={styles.scrollContent}
         contentContainerStyle={styles.contentContainer}
       >
         {/* Profile Card */}
@@ -600,7 +614,7 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
-    </>
+    </View>
   );
 }
 
@@ -827,5 +841,29 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 16,
     fontWeight: "600",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  backButton: {
+    padding: 8,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    flex: 1,
+    textAlign: "center",
+    marginHorizontal: 16,
+  },
+  headerButtonPlaceholder: {
+    width: 40,
+  },
+  scrollContent: {
+    flex: 1,
   },
 });

@@ -37,7 +37,22 @@ const AppContent: React.FC = () => {
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ headerShown: false }} />
-        <Stack.Screen name="chat" options={{ headerShown: false }} />
+        <Stack.Screen name="theme-settings" options={{ headerShown: false }} />
+        <Stack.Screen name="preferences" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="personalizedDevotion"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="publicDevotional"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="devotionalComments"
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen name="bookmarks" options={{ headerShown: false }} />
+        <Stack.Screen name="prayers" options={{ headerShown: false }} />
         <Stack.Screen name="+not-found" />
       </Stack>
       <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />

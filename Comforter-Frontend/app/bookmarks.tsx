@@ -53,6 +53,16 @@ export default function BookmarksScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const router = useRouter();
+
+  const handleBackPress = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      // If there's no history to go back to (e.g., direct navigation or refresh),
+      // navigate to the main screen
+      router.push("/(tabs)");
+    }
+  };
   const {
     data: bookmarks = [],
     isLoading,
@@ -590,34 +600,63 @@ export default function BookmarksScreen() {
       lineHeight: 20,
       fontStyle: "italic",
     },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+    },
+    backButton: {
+      padding: 8,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "600",
+      flex: 1,
+      textAlign: "center",
+      marginHorizontal: 16,
+    },
+    headerButtonPlaceholder: {
+      width: 40,
+    },
   });
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
-        <Stack.Screen
-          options={{
-            title: "Bookmarks",
-            headerShown: true,
-            headerBackTitle: "Back",
-          }}
-        />
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        {/* Header */}
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>
+            Bookmarks
+          </Text>
+          <View style={styles.headerButtonPlaceholder} />
+        </View>
         <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>Loading bookmarks...</Text>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Loading bookmarks...
+          </Text>
         </View>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: "Bookmarks",
-          headerShown: true,
-          headerBackTitle: "Back",
-        }}
-      />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Header */}
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Bookmarks
+        </Text>
+        <View style={styles.headerButtonPlaceholder} />
+      </View>
 
       {/* Search and Filter Section */}
       <View style={styles.searchContainer}>

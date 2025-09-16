@@ -104,6 +104,21 @@ export default function PrayersScreen() {
   const queryClient = useQueryClient();
   const displayName = useDisplayName();
 
+  const handleBackPress = () => {
+    console.log("handleBackPress called");
+    console.log("router.canGoBack():", router.canGoBack());
+
+    if (router.canGoBack()) {
+      console.log("Going back");
+      router.back();
+    } else {
+      // If there's no history to go back to (e.g., direct navigation or refresh),
+      // navigate to the main screen
+      console.log("Navigating to tabs");
+      router.push("/(tabs)");
+    }
+  };
+
   // State
   const [showComposer, setShowComposer] = useState(false);
   const [composerPrompt, setComposerPrompt] = useState("");
@@ -305,15 +320,13 @@ export default function PrayersScreen() {
     },
     backButton: {
       padding: 8,
-      marginLeft: -8,
     },
     headerTitle: {
-      fontSize: 24,
+      fontSize: 18,
       fontWeight: "600",
-      color: colors.text,
       flex: 1,
       textAlign: "center",
-      marginLeft: -40, // Compensate for back button width
+      marginHorizontal: 16,
     },
     composeButton: {
       backgroundColor: colors.primary,
@@ -585,24 +598,33 @@ export default function PrayersScreen() {
       color: colors.primary,
       fontWeight: "600",
     },
+    headerWithBack: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+    },
   });
 
   return (
-    <View style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: "Prayers",
-        }}
-      />
-
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[styles.headerWithBack, { borderBottomColor: colors.border }]}
+      >
+        <TouchableOpacity onPress={handleBackPress} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>
+          Prayers
+        </Text>
         <TouchableOpacity
           style={styles.composeButton}
           onPress={() => setShowComposer(true)}
         >
-          <Text style={styles.composeButtonText}>Add New Prayer</Text>
+          <Ionicons name="add" size={24} color={colors.primary} />
         </TouchableOpacity>
       </View>
 

@@ -29,6 +29,16 @@ export default function PublicDevotionalScreen() {
   const router = useRouter();
   const { date } = useLocalSearchParams();
   const { colors } = useTheme();
+
+  const handleBackPress = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      // If there's no history to go back to (e.g., direct navigation or refresh),
+      // navigate to the main screen
+      router.push("/(tabs)");
+    }
+  };
   const { user } = useAuth();
   const {
     devotional: todaysDevotional,
@@ -366,10 +376,7 @@ export default function PublicDevotionalScreen() {
     return (
       <ThemedView style={[styles.container, { backgroundColor: background }]}>
         <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-          >
+          <TouchableOpacity style={styles.backButton} onPress={handleBackPress}>
             <AntDesign name="arrowleft" size={24} color={text} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, { color: text }]}>
@@ -785,9 +792,11 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   headerTitle: {
-    fontSize: 20,
-    fontWeight: "700",
+    fontSize: 18,
+    fontWeight: "600",
     flex: 1,
+    textAlign: "center",
+    marginHorizontal: 16,
   },
   content: {
     flex: 1,
