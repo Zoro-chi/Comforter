@@ -140,13 +140,13 @@ export const searchBible = async (
   page = 1,
   limit = 20
 ) => {
-  console.log(
-    `[bibleService] Search query: "${query}", translation: ${translation}, page: ${page}, limit: ${limit}`
-  );
+  // console.log(
+  //   `[bibleService] Search query: "${query}", translation: ${translation}, page: ${page}, limit: ${limit}`
+  // );
 
   const verses = await searchBibleVerses(query, translation, page, limit);
 
-  console.log(`[bibleService] Found ${verses.length} verses for page ${page}`);
+  // console.log(`[bibleService] Found ${verses.length} verses for page ${page}`);
 
   return verses.map((verse) => ({
     id: verse.id,

@@ -45,9 +45,9 @@ router.post(
               ...(displayName &&
                 displayName !== user.name && { name: displayName }),
             });
-            console.log(
-              `Updated existing user with new Firebase UID: ${uid} (${email})`
-            );
+            // console.log(
+            //   `Updated existing user with new Firebase UID: ${uid} (${email})`
+            // );
           }
         }
 
@@ -60,7 +60,7 @@ router.post(
               name: displayName || "User",
               verified: req.user?.emailVerified || false,
             });
-            console.log(`Created new user: ${uid} (${email || "anonymous"})`);
+            // console.log(`Created new user: ${uid} (${email || "anonymous"})`);
           } catch (createError) {
             // Handle unique constraint error on create
             if (
@@ -75,11 +75,11 @@ router.post(
               if (!user) {
                 throw new Error("Failed to find user after constraint error");
               }
-              console.log(
-                `Found user after constraint error: ${uid} (${
-                  email || "anonymous"
-                })`
-              );
+              // console.log(
+              //   `Found user after constraint error: ${uid} (${
+              //     email || "anonymous"
+              //   })`
+              // );
             } else {
               throw createError;
             }

@@ -105,16 +105,11 @@ export default function PrayersScreen() {
   const displayName = useDisplayName();
 
   const handleBackPress = () => {
-    console.log("handleBackPress called");
-    console.log("router.canGoBack():", router.canGoBack());
-
     if (router.canGoBack()) {
-      console.log("Going back");
       router.back();
     } else {
       // If there's no history to go back to (e.g., direct navigation or refresh),
       // navigate to the main screen
-      console.log("Navigating to tabs");
       router.push("/(tabs)");
     }
   };

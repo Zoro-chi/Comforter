@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useToast } from "@/hooks/useToast";
 import { AntDesign, Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
@@ -85,6 +86,7 @@ export default function AuthMethodScreen({
     signInAnonymously,
     updateAnonymousPreferences,
   } = useAuth();
+  const toast = useToast();
 
   const [selectedMethod, setSelectedMethod] = useState<string | null>(
     onboardingData.authMethod || null
@@ -165,30 +167,27 @@ export default function AuthMethodScreen({
   // Email form validation
   const validateEmailForm = () => {
     if (!email.trim()) {
-      Alert.alert("Email Required", "Please enter your email address.");
+      toast.error("Please enter your email address.", "", 4000);
       return false;
     }
 
     if (!email.includes("@") || !email.includes(".")) {
-      Alert.alert("Invalid Email", "Please enter a valid email address.");
+      toast.error("Please enter a valid email address.", "", 4000);
       return false;
     }
 
     if (!password.trim()) {
-      Alert.alert("Password Required", "Please enter your password.");
+      toast.error("Please enter your password.", "", 4000);
       return false;
     }
 
     if (password.length < 6) {
-      Alert.alert(
-        "Password Too Short",
-        "Password must be at least 6 characters long."
-      );
+      toast.error("Password must be at least 6 characters long.", "", 4000);
       return false;
     }
 
     if (isSignUp && password !== confirmPassword) {
-      Alert.alert("Passwords Don't Match", "Please make sure passwords match.");
+      toast.error("Please make sure passwords match.", "", 4000);
       return false;
     }
 
@@ -230,10 +229,34 @@ export default function AuthMethodScreen({
     } catch (error: any) {
       console.error("Email auth error:", error);
       setIsLoading(false); // Reset loading state on error
-      Alert.alert(
-        "Authentication Error",
-        error.message || "Something went wrong. Please try again."
-      );
+
+      let errorMessage = "Something went wrong. Please try again.";
+
+      // Handle specific Firebase auth errors
+      if (error.code === "auth/invalid-credential") {
+        if (isSignUp) {
+          errorMessage =
+            "Unable to create account. Please check your details and try again.";
+        } else {
+          errorMessage =
+            "Invalid email or password. Please check your credentials and try again.";
+        }
+      } else if (error.code === "auth/user-not-found") {
+        errorMessage =
+          "No account found with this email. Would you like to create a new account?";
+      } else if (error.code === "auth/wrong-password") {
+        errorMessage = "Incorrect password. Please try again.";
+      } else if (error.code === "auth/email-already-in-use") {
+        errorMessage =
+          "An account with this email already exists. Please sign in instead.";
+      } else if (error.code === "auth/weak-password") {
+        errorMessage =
+          "Password is too weak. Please choose a stronger password.";
+      } else if (error.code === "auth/invalid-email") {
+        errorMessage = "Please enter a valid email address.";
+      }
+
+      toast.error(errorMessage, "", 5000);
     }
   };
 
@@ -250,19 +273,21 @@ export default function AuthMethodScreen({
     } catch (error: any) {
       console.error("Google sign-in error:", error);
       setIsLoading(false); // Reset loading state on error
-      Alert.alert(
-        "Let's try connecting again",
+      toast.error(
         error.message ||
-          "We couldn't connect with Google right now. Please try another way to join us."
+          "We couldn't connect with Google right now. Please try another way to join us.",
+        "",
+        5000
       );
     }
   };
 
   const handleContinue = async () => {
     if (!selectedMethod) {
-      Alert.alert(
-        "Choose your path",
-        "Please select how you'd like to connect with us to continue your spiritual journey."
+      toast.error(
+        "Please select how you'd like to connect with us to continue your spiritual journey.",
+        "",
+        4000
       );
       return;
     }
@@ -290,9 +315,10 @@ export default function AuthMethodScreen({
           } catch (error) {
             setIsLoading(false);
             console.error("Anonymous sign-in error:", error);
-            Alert.alert(
-              "Error",
-              "Failed to sign in anonymously. Please try again."
+            toast.error(
+              "Failed to sign in anonymously. Please try again.",
+              "",
+              4000
             );
           }
           break;
@@ -302,17 +328,15 @@ export default function AuthMethodScreen({
           break;
 
         default:
-          Alert.alert(
-            "Invalid selection",
-            "Please choose a valid authentication method."
-          );
+          toast.error("Please choose a valid authentication method.", "", 4000);
           break;
       }
     } catch (error) {
       console.error("Auth method error:", error);
-      Alert.alert(
-        "Let's try again",
-        "Something went wrong. Please try selecting another method."
+      toast.error(
+        "Something went wrong. Please try selecting another method.",
+        "",
+        4000
       );
     } finally {
       setIsLoading(false);

@@ -5,7 +5,7 @@ import { router } from "expo-router";
 
 export default function Auth() {
   // Toggle between new onboarding flow and old auth screen for testing
-  const [useNewOnboarding, setUseNewOnboarding] = useState(true);
+  const [useNewOnboarding, setUseNewOnboarding] = useState(true); // Use OnboardingOrchestrator by default
 
   const handleAuthSuccess = () => {
     router.replace("/(tabs)");

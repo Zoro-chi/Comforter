@@ -100,9 +100,9 @@ export function useUniqueCardImages(count: number = 4): {
       if (!forceRefresh) {
         const cachedImages = await getCachedImages(count);
         if (cachedImages && cachedImages.length === count) {
-          console.log(
-            `✅ Found cached images (${count} images), refreshing presigned URLs`
-          );
+          // console.log(
+          //   `✅ Found cached images (${count} images), refreshing presigned URLs`
+          // );
 
           // Attempt to refresh presigned URLs for all cached items
           try {
@@ -132,9 +132,6 @@ export function useUniqueCardImages(count: number = 4): {
 
             const allRefreshed = refreshed.every((r) => r !== null);
             if (allRefreshed) {
-              console.log(
-                "🔁 Successfully refreshed all presigned URLs from cache"
-              );
               setImages(refreshed as UniqueCardImage[]);
               setLoading(false);
               return;
@@ -150,8 +147,6 @@ export function useUniqueCardImages(count: number = 4): {
           }
         }
       }
-
-      console.log(`🔄 Fetching fresh images (${count} images)`);
 
       // Use the batch endpoint for better performance and guaranteed uniqueness
       const selectedImages = await imageService.selectMultipleUniqueImages(

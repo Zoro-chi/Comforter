@@ -124,7 +124,7 @@ class AIService {
         }
       });
 
-      console.log("[aiService] Enhanced user preferences:", enhanced);
+      // console.log("[aiService] Enhanced user preferences:", enhanced);
       return enhanced;
     } catch (error) {
       console.warn(
@@ -167,7 +167,7 @@ class AIService {
     }
 
     // safe debug (show only prefix; remove after debugging)
-    console.log("[debug] auth header prefix:", idToken.slice(0, 12));
+    // console.log("[debug] auth header prefix:", idToken.slice(0, 12));
 
     return {
       Authorization: `Bearer ${idToken}`,
@@ -340,7 +340,7 @@ class AIService {
     const data = await response.json();
 
     // Debug: log what the backend actually returns
-    console.log("Backend response data:", JSON.stringify(data, null, 2));
+    // console.log("Backend response data:", JSON.stringify(data, null, 2));
 
     // The AI service returns ChatResponse directly, not wrapped in { response: ... }
     return data;
@@ -407,12 +407,12 @@ class AIService {
       user_preferences: enhancedPrefs, // Include enhanced preferences
     };
 
-    console.log("[aiService] Prayer request with enhanced preferences:", {
-      tone: requestWithEnhancedData.tone,
-      tradition: enhancedPrefs.tradition,
-      communication_style: enhancedPrefs.communication_style,
-      use_personalization: enhancedPrefs.use_personalization,
-    });
+    // console.log("[aiService] Prayer request with enhanced preferences:", {
+    //   tone: requestWithEnhancedData.tone,
+    //   tradition: enhancedPrefs.tradition,
+    //   communication_style: enhancedPrefs.communication_style,
+    //   use_personalization: enhancedPrefs.use_personalization,
+    // });
 
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/prayers/generate`,
@@ -471,17 +471,17 @@ class AIService {
       },
     };
 
-    console.log("[aiService] Commentary request with enhanced preferences:", {
-      tradition: enhancedPrefs.tradition,
-      communication_style: enhancedPrefs.communication_style,
-      content_focus: enhancedPrefs.content_focus,
-      scripture_version: enhancedPrefs.scripture_version,
-    });
+    // console.log("[aiService] Commentary request with enhanced preferences:", {
+    //   tradition: enhancedPrefs.tradition,
+    //   communication_style: enhancedPrefs.communication_style,
+    //   content_focus: enhancedPrefs.content_focus,
+    //   scripture_version: enhancedPrefs.scripture_version,
+    // });
 
-    console.log(
-      "[aiService] Full request payload:",
-      JSON.stringify(requestWithEnhancedData, null, 2)
-    );
+    // console.log(
+    //   "[aiService] Full request payload:",
+    //   JSON.stringify(requestWithEnhancedData, null, 2)
+    // );
 
     const response = await this.fetchWithAuthRetry(
       `${BACKEND_URL}/api/ai/commentary/generate`,

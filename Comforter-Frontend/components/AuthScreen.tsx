@@ -1,5 +1,6 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useToast } from "@/hooks/useToast";
 import { AntDesign } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
@@ -25,9 +26,11 @@ interface AuthScreenProps {
 export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   const { colors, isDark } = useTheme();
   const { signIn, signUp, signInWithGoogle } = useAuth();
+  const toast = useToast();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -48,9 +51,10 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
 
   const handleSignIn = async () => {
     if (!email || !password) {
-      Alert.alert(
-        "Let's try another path",
-        "Please share your email and password to continue your journey"
+      toast.error(
+        "Please share your email and password to continue your journey",
+        "",
+        4000
       );
       return;
     }
@@ -61,6 +65,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       onAuthSuccess();
     } catch (error: any) {
       console.error("Sign in error:", error);
+
       let errorMessage =
         "We couldn't connect you right now. Let's try again with a gentle heart.";
 
@@ -82,25 +87,36 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
           "Let's take a peaceful pause and try again in a few moments.";
       }
 
-      Alert.alert("Let's find another way", errorMessage);
+      toast.error(errorMessage, "", 5000);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSignUp = async () => {
-    if (!email || !password) {
-      Alert.alert(
-        "Let's complete your journey",
-        "Please share your email and create a password to begin"
+    if (!email || !password || !confirmPassword) {
+      toast.error(
+        "Please share your email and create a password to begin",
+        "",
+        4000
+      );
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      toast.error(
+        "Your passwords don't match. Please make sure both password fields are the same",
+        "",
+        4000
       );
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert(
-        "Choose a stronger path",
-        "Your password should be at least 6 characters for your security"
+      toast.error(
+        "Your password should be at least 6 characters for your security",
+        "",
+        4000
       );
       return;
     }
@@ -126,7 +142,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
           "Let's choose a stronger password to protect your spiritual journey.";
       }
 
-      Alert.alert("Let's try another approach", errorMessage);
+      toast.error(errorMessage, "", 5000);
     } finally {
       setIsLoading(false);
     }
@@ -139,10 +155,11 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       onAuthSuccess();
     } catch (error: any) {
       console.error("Google sign-in error:", error);
-      Alert.alert(
-        "Let's try connecting again",
+      toast.error(
         error.message ||
-          "We couldn't connect with Google right now. Please try another way to join us."
+          "We couldn't connect with Google right now. Please try another way to join us.",
+        "",
+        5000
       );
     } finally {
       setIsLoading(false);
@@ -266,7 +283,40 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
+                selectionColor="transparent"
+                underlineColorAndroid="transparent"
+                textContentType="none"
               />
+
+              {/* Confirm Password Input - Only show during sign up */}
+              {isSignUp && (
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: isDark
+                        ? "rgba(255, 255, 255, 0.1)"
+                        : "#F5F5F5",
+                      borderColor: isDark
+                        ? "rgba(255, 255, 255, 0.2)"
+                        : "#E0E0E0",
+                      color: isDark ? "#FFFFFF" : "#2A2A2A",
+                    },
+                  ]}
+                  placeholder="Confirm Password"
+                  placeholderTextColor={
+                    isDark ? "rgba(255, 255, 255, 0.5)" : "#999999"
+                  }
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  selectionColor="transparent"
+                  underlineColorAndroid="transparent"
+                  textContentType="none"
+                />
+              )}
 
               {/* Sign In/Up Button */}
               <TouchableOpacity
@@ -293,7 +343,10 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
               {/* Switch Mode Button */}
               <TouchableOpacity
                 style={styles.secondaryButton}
-                onPress={() => setIsSignUp(!isSignUp)}
+                onPress={() => {
+                  setIsSignUp(!isSignUp);
+                  setConfirmPassword(""); // Clear confirm password when switching modes
+                }}
                 activeOpacity={0.7}
               >
                 <Text
@@ -446,12 +499,17 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     fontSize: 16,
     borderWidth: 1,
+    borderColor: "transparent",
     ...Platform.select({
       ios: {
         fontFamily: "SF Pro Text",
       },
       android: {
         fontFamily: "Roboto",
+      },
+      web: {
+        fontFamily:
+          "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       },
     }),
   },
