@@ -328,6 +328,13 @@ export default function PrayersScreen() {
       textAlign: "center",
       marginHorizontal: 16,
     },
+    addPrayer: {
+      fontSize: 15,
+      fontWeight: "600",
+      flex: 1,
+      textAlign: "center",
+      marginHorizontal: 12,
+    },
     composeButton: {
       backgroundColor: colors.primary,
       paddingHorizontal: 16,
@@ -624,7 +631,10 @@ export default function PrayersScreen() {
           style={styles.composeButton}
           onPress={() => setShowComposer(true)}
         >
-          <Ionicons name="add" size={24} color={colors.primary} />
+          {/* <Ionicons name="add" size={24} color={colors.primary} /> */}
+          <Text style={[styles.addPrayer, { color: colors.text }]}>
+            New Prayer
+          </Text>
         </TouchableOpacity>
       </View>
 

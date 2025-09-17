@@ -12,10 +12,12 @@ export default function useDisplayName(): string {
     // Prioritize the main user.name field over preferences.userProfile.name
     // This ensures profile updates are immediately reflected
     if (user?.name) {
+      // console.log("useDisplayName: Using user.name:", user.name);
       return user.name;
     }
     const profile = (user?.preferences as any)?.userProfile || {};
-    return profile.name || profile.nickname || "Friend";
+    const displayName = profile.name || profile.nickname || "Friend";
+    return displayName;
   })();
 
   const [displayName, setDisplayName] = useState<string>(initial);
@@ -66,6 +68,7 @@ export default function useDisplayName(): string {
 
     // Update from user (sync with backend or auth changes)
     // Prioritize the main user.name field over preferences.userProfile.name
+
     if (user?.name) {
       setDisplayName(user.name);
     } else {
@@ -75,6 +78,11 @@ export default function useDisplayName(): string {
         setDisplayName(nameFromProfile);
       } else if (!user) {
         setDisplayName("Friend");
+      } else {
+        // console.log(
+        //   "useDisplayName: User exists but no name found, keeping current displayName:",
+        //   displayName
+        // );
       }
     }
 

@@ -510,8 +510,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         await userDataSyncService.saveUserProfile(preferences.userProfile);
       }
 
-      // Update state
-      setUser((prev) => (prev ? { ...prev, preferences } : prev));
+      // Update state and ensure name is set for anonymous users
+      setUser((prev) => {
+        if (!prev) return prev;
+
+        // For anonymous users, ensure the nickname becomes the main name
+        const updatedUser = { ...prev, preferences };
+        if (preferences.userProfile?.nickname && !updatedUser.name) {
+          updatedUser.name = preferences.userProfile.nickname;
+          console.log(
+            "AuthContext: Set anonymous user name to:",
+            updatedUser.name
+          );
+        }
+
+        return updatedUser;
+      });
     } catch (error) {
       throw error;
     }

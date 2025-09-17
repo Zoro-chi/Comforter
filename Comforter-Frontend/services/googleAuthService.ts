@@ -41,11 +41,19 @@ export class GoogleAuthService {
         provider.addScope("email");
         provider.addScope("profile");
 
-        // Use signInWithRedirect for web compatibility
-        const { signInWithRedirect } = await import("firebase/auth");
-        await signInWithRedirect(auth, provider);
-        // The result will be available after redirect, so you may need to handle it elsewhere
-        return null;
+        // Dynamically import signInWithPopup for web
+        const firebaseAuth = await import("firebase/auth");
+        if ("signInWithPopup" in firebaseAuth) {
+          const result = await (firebaseAuth as any).signInWithPopup(
+            auth,
+            provider
+          );
+          return result;
+        } else {
+          throw new Error(
+            "Google sign-in is not supported on this platform. Please use email/password authentication."
+          );
+        }
       } else {
         // Use react-native-google-signin for mobile
         // Check if device supports Google Play Services

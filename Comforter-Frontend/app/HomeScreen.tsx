@@ -208,35 +208,42 @@ export default function HomeScreen() {
   const [isCompleted, setIsCompleted] = React.useState(false);
   const [completionLoading, setCompletionLoading] = React.useState(false);
 
-  // Dynamic greeting based on device time
-  const now = new Date();
-  const hour = now.getHours();
-  const greetings = [
-    "Good",
-    "Blessed",
-    "Great",
-    "Wonderful",
-    "Lovely",
-    "Joyful",
-    "Peaceful",
-    "Serene",
-    "Radiant",
-    "Shining",
-    "Glorious",
-    "Divine",
-    "Sacred",
-    "Holy",
-  ];
+  // Dynamic greeting based on device time (cached to prevent flashing)
+  const greeting = React.useMemo(() => {
+    const now = new Date();
+    const hour = now.getHours();
+    const greetings = [
+      "Good",
+      "Blessed",
+      "Great",
+      "Wonderful",
+      "Lovely",
+      "Joyful",
+      "Peaceful",
+      "Serene",
+      "Radiant",
+      "Shining",
+      "Glorious",
+      "Divine",
+      "Sacred",
+      "Holy",
+    ];
 
-  const word = greetings[Math.floor(Math.random() * greetings.length)];
-  let greeting: string;
-  if (hour < 12) {
-    greeting = `${word} Morning`;
-  } else if (hour < 18) {
-    greeting = `${word} Afternoon`;
-  } else {
-    greeting = `${word} Evening`;
-  }
+    // Use a deterministic seed based on the day to keep greeting consistent within the same day
+    const today = new Date();
+    const seed =
+      today.getFullYear() * 1000 + today.getMonth() * 100 + today.getDate();
+    const seededRandom = seed % greetings.length;
+    const word = greetings[seededRandom];
+
+    if (hour < 12) {
+      return `${word} Morning`;
+    } else if (hour < 18) {
+      return `${word} Afternoon`;
+    } else {
+      return `${word} Evening`;
+    }
+  }, []); // Empty dependency array means this only runs once per component mount
 
   // Load devotional completion status
   React.useEffect(() => {
