@@ -164,30 +164,26 @@ module.exports = {
         transaction,
       });
 
-      // Create indexes to match original SQL
-      await queryInterface.addIndex(
-        "user_activity",
-        ["user_id", "activity_date"],
-        {
-          name: "idx_user_activity_user_date",
-          transaction,
-        }
+      // Create indexes to match original SQL (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_user_activity_user_date ON user_activity(user_id, activity_date);`,
+        { transaction }
       );
 
-      await queryInterface.addIndex("user_activity", ["activity_type"], {
-        name: "idx_user_activity_type",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_user_activity_type ON user_activity(activity_type);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("devotional_progress", ["user_id"], {
-        name: "idx_devotional_progress_user",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_devotional_progress_user ON devotional_progress(user_id);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("user_stats", ["user_id"], {
-        name: "idx_user_stats_user",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_user_stats_user ON user_stats(user_id);`,
+        { transaction }
+      );
 
       await transaction.commit();
       console.log("✅ User stats table created successfully");

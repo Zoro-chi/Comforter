@@ -66,21 +66,21 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes
-      await queryInterface.addIndex("images", ["s3_key"], {
-        name: "idx_images_s3_key",
-        transaction,
-      });
+      // Create indexes (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_images_s3_key ON images(s3_key);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("images", ["active"], {
-        name: "idx_images_active",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_images_active ON images(active);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("images", ["last_used_at"], {
-        name: "idx_images_last_used_at",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_images_last_used_at ON images(last_used_at);`,
+        { transaction }
+      );
 
       await transaction.commit();
       console.log("✅ Images table created successfully");

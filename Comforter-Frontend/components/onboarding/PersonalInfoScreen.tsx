@@ -85,12 +85,18 @@ export default function PersonalInfoScreen({
 
   // Update context when fields change
   useEffect(() => {
-    updateUserProfile({
+    console.log("PersonalInfoScreen: Updating userProfile with:");
+    console.log("  - onboardingData.isAnonymous:", onboardingData.isAnonymous);
+    console.log("  - name:", name);
+    console.log("  - nickname:", nickname);
+    const profileUpdate = {
       name: onboardingData.isAnonymous ? undefined : name,
       nickname: onboardingData.isAnonymous ? nickname : undefined,
       age: selectedLifeStage || undefined,
       gender: selectedGuidance || undefined,
-    });
+    };
+    console.log("  - profileUpdate:", profileUpdate);
+    updateUserProfile(profileUpdate);
   }, [
     name,
     nickname,

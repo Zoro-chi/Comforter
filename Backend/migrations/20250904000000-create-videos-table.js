@@ -80,27 +80,26 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes to match original SQL
-      await queryInterface.addIndex("videos", ["last_used_at"], {
-        name: "idx_videos_last_used_at",
-        transaction,
-      });
+      // Create indexes to match original SQL (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_videos_last_used_at ON videos(last_used_at);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("videos", ["active", "last_used_at"], {
-        name: "idx_videos_active_last_used",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_videos_active_last_used ON videos(active, last_used_at);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("videos", ["active", "usage_count"], {
-        name: "idx_videos_active_usage_count",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_videos_active_usage_count ON videos(active, usage_count);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("videos", ["s3_key"], {
-        name: "idx_videos_s3_key",
-        unique: true,
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_videos_s3_key ON videos(s3_key);`,
+        { transaction }
+      );
 
       // Create updated_at trigger
       await queryInterface.sequelize.query(
@@ -118,6 +117,7 @@ module.exports = {
 
       await queryInterface.sequelize.query(
         `
+        DROP TRIGGER IF EXISTS update_videos_updated_at ON videos;
         CREATE TRIGGER update_videos_updated_at BEFORE UPDATE ON videos
             FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
       `,

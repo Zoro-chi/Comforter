@@ -106,6 +106,9 @@ export default function AuthMethodScreen({
   const passwordRef = useRef<TextInput>(null);
   const confirmPasswordRef = useRef<TextInput>(null);
 
+  // Track if this is the initial load to avoid auto-advancing for already authenticated users
+  const isInitialLoad = useRef(true);
+
   // Animation values
   const fadeAnim = useState(new Animated.Value(0))[0];
   const slideAnim = useState(new Animated.Value(30))[0];
@@ -130,6 +133,14 @@ export default function AuthMethodScreen({
     ]).start();
   }, []);
 
+  // Set initial load to false after first render
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      isInitialLoad.current = false;
+    }, 100);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Animate email form expansion/collapse
   useEffect(() => {
     if (selectedMethod === "email") {
@@ -151,11 +162,29 @@ export default function AuthMethodScreen({
   }, [selectedMethod]);
 
   // Monitor auth state changes and auto-proceed when authentication is successful
+  // but only if it's a new authentication (not from a previous session)
   useEffect(() => {
     if (firebaseUser && (user || firebaseUser.isAnonymous)) {
-      console.log("Authentication detected, proceeding to next step");
-      setIsLoading(false);
-      onAuthSuccess();
+      // console.log("Authentication detected", {
+      //   isInitialLoad: isInitialLoad.current,
+      //   firebaseUser: !!firebaseUser,
+      //   user: !!user,
+      // });
+
+      // Only auto-proceed if this is NOT the initial load
+      // (meaning user just authenticated, not that they were already authenticated)
+      if (!isInitialLoad.current) {
+        // console.log(
+        //   "Authentication detected during user action, proceeding to next step"
+        // );
+        setIsLoading(false);
+        onAuthSuccess();
+      } else {
+        // console.log(
+        //   "User already authenticated from previous session, showing auth options"
+        // );
+        setIsLoading(false);
+      }
     }
   }, [firebaseUser, user, onAuthSuccess]);
 
@@ -214,13 +243,27 @@ export default function AuthMethodScreen({
     if (!validateEmailForm()) return;
 
     setIsLoading(true);
+    isInitialLoad.current = false; // Mark that user is performing an action
     try {
       if (isSignUp) {
         // Get the user's chosen name from onboarding data
+        // console.log("AuthMethodScreen: Full onboardingData:", onboardingData);
+        // console.log(
+        //   "AuthMethodScreen: userProfile.name:",
+        //   onboardingData.userProfile.name
+        // );
+        // console.log(
+        //   "AuthMethodScreen: userProfile.nickname:",
+        //   onboardingData.userProfile.nickname
+        // );
         const displayName =
           onboardingData.userProfile.nickname ||
           onboardingData.userProfile.name ||
           "User";
+        // console.log(
+        //   "AuthMethodScreen: Final displayName for signUp:",
+        //   displayName
+        // );
         await signUp(email, password, displayName);
       } else {
         await signIn(email, password);
@@ -267,6 +310,7 @@ export default function AuthMethodScreen({
 
   const handleGoogleAuth = async () => {
     setIsLoading(true);
+    isInitialLoad.current = false; // Mark that user is performing an action
     try {
       await signInWithGoogle();
       // Don't call onAuthSuccess() here - let the useEffect handle it when auth state changes
@@ -308,6 +352,7 @@ export default function AuthMethodScreen({
 
         case "anonymous":
           setIsLoading(true);
+          isInitialLoad.current = false; // Mark that user is performing an action
           try {
             await signInAnonymously();
             setAnonymousMode(true);

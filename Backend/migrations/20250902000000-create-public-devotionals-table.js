@@ -131,26 +131,26 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes to match original SQL
-      await queryInterface.addIndex("public_devotionals", ["date"], {
-        name: "idx_public_devotionals_date",
-        transaction,
-      });
+      // Create indexes to match original SQL (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotionals_date ON public_devotionals(date);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("public_devotionals", ["special_day"], {
-        name: "idx_public_devotionals_special_day",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotionals_special_day ON public_devotionals(special_day);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("public_devotionals", ["theme"], {
-        name: "idx_public_devotionals_theme",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotionals_theme ON public_devotionals(theme);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("public_devotionals", ["created_at"], {
-        name: "idx_public_devotionals_created_at",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotionals_created_at ON public_devotionals(created_at);`,
+        { transaction }
+      );
 
       // Create updated_at trigger function and trigger
       await queryInterface.sequelize.query(

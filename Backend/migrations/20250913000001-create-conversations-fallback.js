@@ -46,21 +46,21 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes
-      await queryInterface.addIndex("conversations", ["conversation_key"], {
-        name: "idx_conversations_key",
-        transaction,
-      });
+      // Create indexes (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_conversations_key ON conversations(conversation_key);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("conversations", ["user_id"], {
-        name: "idx_conversations_user_id",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("conversations", ["expires_at"], {
-        name: "idx_conversations_expires_at",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_conversations_expires_at ON conversations(expires_at);`,
+        { transaction }
+      );
 
       // Create cleanup function for expired conversations
       await queryInterface.sequelize.query(
@@ -76,9 +76,10 @@ module.exports = {
         { transaction }
       );
 
-      // Create trigger for auto-cleanup
+      // Create trigger for auto-cleanup (ensure clean creation)
       await queryInterface.sequelize.query(
         `
+        DROP TRIGGER IF EXISTS trigger_cleanup_expired_conversations ON conversations;
         CREATE TRIGGER trigger_cleanup_expired_conversations
           AFTER INSERT OR UPDATE ON conversations
           FOR EACH STATEMENT

@@ -39,12 +39,11 @@ CREATE TABLE public_devotionals (
 );
 
 -- Create indexes for better query performance
-CREATE INDEX idx_public_devotionals_date ON public_devotionals(date);
-CREATE INDEX idx_public_devotionals_special_day ON public_devotionals(special_day);
-CREATE INDEX idx_public_devotionals_theme ON public_devotionals(theme);
-CREATE INDEX idx_public_devotionals_created_at ON public_devotionals(created_at);
+CREATE INDEX IF NOT EXISTS idx_public_devotionals_date ON public_devotionals(date);
+CREATE INDEX IF NOT EXISTS idx_public_devotionals_special_day ON public_devotionals(special_day);
+CREATE INDEX IF NOT EXISTS idx_public_devotionals_theme ON public_devotionals(theme);
+CREATE INDEX IF NOT EXISTS idx_public_devotionals_created_at ON public_devotionals(created_at);
 
--- Create updated_at trigger function if it doesn't exist
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -53,7 +52,7 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
--- Create trigger for updated_at
+-- Ensure trigger is recreated safely
 DROP TRIGGER IF EXISTS update_public_devotionals_updated_at ON public_devotionals;
 CREATE TRIGGER update_public_devotionals_updated_at
     BEFORE UPDATE ON public_devotionals

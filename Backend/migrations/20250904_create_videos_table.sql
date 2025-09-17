@@ -34,8 +34,11 @@ BEGIN
 END;
 $$ language 'plpgsql';
 
-CREATE TRIGGER update_videos_updated_at BEFORE UPDATE ON videos
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+-- Ensure trigger is recreated safely
+DROP TRIGGER IF EXISTS update_videos_updated_at ON videos;
+CREATE TRIGGER update_videos_updated_at
+  BEFORE UPDATE ON videos
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Add video_s3_key column to public_devotionals table
 ALTER TABLE public_devotionals 

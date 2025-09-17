@@ -83,21 +83,21 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes
-      await queryInterface.addIndex("users", ["firebase_uid"], {
-        name: "idx_users_firebase_uid",
-        unique: true,
-        transaction,
-      });
+      // Create indexes (use raw SQL with IF NOT EXISTS for idempotency)
+      await queryInterface.sequelize.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid);`,
+        { transaction }
+      );
 
-      await queryInterface.addIndex("users", ["email"], {
-        name: "idx_users_email",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);`,
+        { transaction }
+      );
 
       // Create trigger for updated_at
       await queryInterface.sequelize.query(
         `
+        DROP TRIGGER IF EXISTS update_users_updated_at ON users;
         CREATE TRIGGER update_users_updated_at
           BEFORE UPDATE ON users
           FOR EACH ROW

@@ -60,9 +60,8 @@ const OnboardingContext = createContext<OnboardingContextType | undefined>(
   undefined
 );
 
-// Step order for navigation
+// Step order for navigation - start with authMethod
 const STEP_ORDER: OnboardingStep[] = [
-  "welcome",
   "authMethod",
   "personalInfo",
   "spiritualPreferences",
@@ -80,7 +79,7 @@ interface OnboardingProviderProps {
 }
 
 export function OnboardingProvider({ children }: OnboardingProviderProps) {
-  const [currentStep, setCurrentStep] = useState<OnboardingStep>("welcome");
+  const [currentStep, setCurrentStep] = useState<OnboardingStep>("authMethod");
   const [onboardingData, setOnboardingData] = useState<OnboardingData>(
     initialOnboardingData
   );
@@ -88,6 +87,14 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
   // Navigation functions
   const nextStep = () => {
     const currentIndex = STEP_ORDER.indexOf(currentStep);
+    console.log("OnboardingContext: nextStep called", {
+      currentStep,
+      currentIndex,
+      nextStep:
+        currentIndex < STEP_ORDER.length - 1
+          ? STEP_ORDER[currentIndex + 1]
+          : "none",
+    });
     if (currentIndex < STEP_ORDER.length - 1) {
       setCurrentStep(STEP_ORDER[currentIndex + 1]);
     }
@@ -106,10 +113,18 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
 
   // Data management functions
   const updateUserProfile = (profile: Partial<UserProfile>) => {
-    setOnboardingData((prev) => ({
-      ...prev,
-      userProfile: { ...prev.userProfile, ...profile },
-    }));
+    // console.log("OnboardingContext: updateUserProfile called with:", profile);
+    setOnboardingData((prev) => {
+      const newData = {
+        ...prev,
+        userProfile: { ...prev.userProfile, ...profile },
+      };
+      // console.log(
+      //   "OnboardingContext: New onboardingData.userProfile:",
+      //   newData.userProfile
+      // );
+      return newData;
+    });
   };
 
   const updateSpiritualPreferences = (

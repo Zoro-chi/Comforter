@@ -45,20 +45,16 @@ module.exports = {
         transaction,
       });
 
-      // Create indexes for likes table
-      await queryInterface.addIndex(
-        "public_devotional_likes",
-        ["devotional_id"],
-        {
-          name: "idx_public_devotional_likes_devotional",
-          transaction,
-        }
+      // Create indexes for likes table (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotional_likes_devotional ON public_devotional_likes(devotional_id);`,
+        { transaction }
       );
 
-      await queryInterface.addIndex("public_devotional_likes", ["user_id"], {
-        name: "idx_public_devotional_likes_user",
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotional_likes_user ON public_devotional_likes(user_id);`,
+        { transaction }
+      );
 
       // Create public_devotional_comments table
       await queryInterface.createTable(
@@ -100,23 +96,15 @@ module.exports = {
         { transaction }
       );
 
-      // Create indexes for comments table
-      await queryInterface.addIndex(
-        "public_devotional_comments",
-        ["devotional_id"],
-        {
-          name: "idx_public_devotional_comments_devotional",
-          transaction,
-        }
+      // Create indexes for comments table (idempotent)
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotional_comments_devotional ON public_devotional_comments(devotional_id);`,
+        { transaction }
       );
 
-      await queryInterface.addIndex(
-        "public_devotional_comments",
-        ["created_at"],
-        {
-          name: "idx_public_devotional_comments_created_at",
-          transaction,
-        }
+      await queryInterface.sequelize.query(
+        `CREATE INDEX IF NOT EXISTS idx_public_devotional_comments_created_at ON public_devotional_comments(created_at);`,
+        { transaction }
       );
 
       await transaction.commit();

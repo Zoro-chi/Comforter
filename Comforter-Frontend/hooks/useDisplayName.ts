@@ -12,11 +12,16 @@ export default function useDisplayName(): string {
     // Prioritize the main user.name field over preferences.userProfile.name
     // This ensures profile updates are immediately reflected
     if (user?.name) {
-      // console.log("useDisplayName: Using user.name:", user.name);
+      console.log("useDisplayName: Using user.name:", user.name);
       return user.name;
     }
     const profile = (user?.preferences as any)?.userProfile || {};
     const displayName = profile.name || profile.nickname || "Friend";
+    console.log(
+      "useDisplayName: No user.name, using profile/fallback:",
+      displayName,
+      { user: user?.email, profile }
+    );
     return displayName;
   })();
 
@@ -70,19 +75,30 @@ export default function useDisplayName(): string {
     // Prioritize the main user.name field over preferences.userProfile.name
 
     if (user?.name) {
+      console.log(
+        "useDisplayName: useEffect - Setting displayName from user.name:",
+        user.name
+      );
       setDisplayName(user.name);
     } else {
       const profile = (user?.preferences as any)?.userProfile || {};
       const nameFromProfile = profile.name || profile.nickname;
       if (nameFromProfile) {
+        console.log(
+          "useDisplayName: useEffect - Setting displayName from profile:",
+          nameFromProfile
+        );
         setDisplayName(nameFromProfile);
       } else if (!user) {
+        console.log("useDisplayName: useEffect - No user, setting to Friend");
         setDisplayName("Friend");
       } else {
-        // console.log(
-        //   "useDisplayName: User exists but no name found, keeping current displayName:",
-        //   displayName
-        // );
+        console.log(
+          "useDisplayName: useEffect - User exists but no name found, keeping current displayName:",
+          displayName,
+          "User:",
+          user?.email
+        );
       }
     }
 

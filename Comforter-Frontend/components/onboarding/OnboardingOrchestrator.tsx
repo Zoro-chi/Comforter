@@ -12,7 +12,6 @@ import AuthMethodScreen from "./AuthMethodScreen";
 import PersonalInfoScreen from "./PersonalInfoScreen";
 import SavingPreferencesModal from "./SavingPreferencesModal";
 import SpiritualPreferencesScreen from "./SpiritualPreferencesScreen";
-import WelcomeIntroScreen from "./WelcomeIntroScreen";
 
 interface OnboardingOrchestratorProps {
   onComplete: () => void;
@@ -38,7 +37,7 @@ function OnboardingOrchestratorContent({
   const saveOnboardingPreferences = async (data: OnboardingData) => {
     // Check if user is authenticated (either full user object or firebaseUser)
     if (!user && !firebaseUser) {
-      console.log("No user authenticated, skipping preference save");
+      // console.log("No user authenticated, skipping preference save");
       return;
     }
 
@@ -46,12 +45,12 @@ function OnboardingOrchestratorContent({
       setIsSavingPreferences(true);
 
       // Ensure user is properly synced with backend before saving preferences
-      console.log(
-        "Ensuring user is synced with backend before saving preferences..."
-      );
+      // console.log(
+      //   "Ensuring user is synced with backend before saving preferences..."
+      // );
       await ensureUserSynced();
 
-      console.log("Saving onboarding preferences:", data);
+      // console.log("Saving onboarding preferences:", data);
       await userService.saveOnboardingData({
         userProfile: data.userProfile,
         spiritualPreferences: data.spiritualPreferences,
@@ -59,7 +58,7 @@ function OnboardingOrchestratorContent({
         authMethod: data.authMethod,
       });
 
-      console.log("Onboarding preferences saved successfully");
+      // console.log("Onboarding preferences saved successfully");
     } catch (error) {
       console.error("Failed to save onboarding preferences:", error);
 
@@ -77,22 +76,22 @@ function OnboardingOrchestratorContent({
   // Handle completion of onboarding when step becomes "complete"
   useEffect(() => {
     if (currentStep === "complete" && !isSavingPreferences) {
-      console.log("Onboarding complete with data:", onboardingData);
+      // console.log("Onboarding complete with data:", onboardingData);
 
       const isUserAuthenticated =
         (user || firebaseUser) && !onboardingData.isAnonymous;
 
       if (isUserAuthenticated) {
-        console.log("User is authenticated, saving preferences to backend");
+        // console.log("User is authenticated, saving preferences to backend");
         saveOnboardingPreferences(onboardingData).finally(() => {
           onComplete();
         });
       } else {
         // For anonymous users, save preferences locally then complete
-        console.log(
-          "Anonymous onboarding - saving preferences locally",
-          onboardingData
-        );
+        // console.log(
+        //   "Anonymous onboarding - saving preferences locally",
+        //   onboardingData
+        // );
         // Await updating anonymous preferences before completing onboarding
         (async () => {
           await updateAnonymousPreferences({
@@ -112,26 +111,9 @@ function OnboardingOrchestratorContent({
     isSavingPreferences,
   ]);
 
-  // Handle beginning the journey (everyone goes through personal info first)
-  const handleBeginJourney = () => {
-    setAnonymousMode(false); // Default to registered user, can change in AuthMethod
-    nextStep(); // Go to personal info collection
-  };
-
   // Render the appropriate step component
   const renderCurrentStep = () => {
     switch (currentStep) {
-      case "welcome":
-        return <WelcomeIntroScreen onBeginJourney={handleBeginJourney} />;
-
-      case "personalInfo":
-        return <PersonalInfoScreen onNext={nextStep} onBack={previousStep} />;
-
-      case "spiritualPreferences":
-        return (
-          <SpiritualPreferencesScreen onNext={nextStep} onBack={previousStep} />
-        );
-
       case "authMethod":
         return (
           <AuthMethodScreen
@@ -141,12 +123,27 @@ function OnboardingOrchestratorContent({
           />
         );
 
+      case "personalInfo":
+        return <PersonalInfoScreen onNext={nextStep} onBack={previousStep} />;
+
+      case "spiritualPreferences":
+        return (
+          <SpiritualPreferencesScreen onNext={nextStep} onBack={previousStep} />
+        );
+
       case "complete":
         // Completion is handled by useEffect
         return null;
 
       default:
-        return <WelcomeIntroScreen onBeginJourney={handleBeginJourney} />;
+        // Default to auth method screen
+        return (
+          <AuthMethodScreen
+            onNext={nextStep}
+            onBack={previousStep}
+            onAuthSuccess={nextStep}
+          />
+        );
     }
   };
 

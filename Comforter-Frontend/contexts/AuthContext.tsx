@@ -24,7 +24,7 @@ import { userDataSyncService } from "../services/userDataSyncService";
 const BACKEND_URL =
   process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
 
-interface User {
+export interface User {
   id: number | string;
   firebaseUid: string;
   email: string;
@@ -96,18 +96,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               if (user) {
                 setFirebaseUser(user);
 
+                // Use pending display name if available, then clear it
+                const displayName = pendingDisplayName || undefined;
+                console.log("AuthContext: Auth state changed, user:", {
+                  uid: user.uid,
+                  email: user.email,
+                  emailVerified: user.emailVerified,
+                });
+                console.log(
+                  "AuthContext: Auth state changed, pendingDisplayName:",
+                  pendingDisplayName
+                );
+                console.log("AuthContext: Will use displayName:", displayName);
+
+                // Only clear pendingDisplayName if we actually have one to use
+                if (pendingDisplayName) {
+                  console.log("AuthContext: Clearing pendingDisplayName");
+                  setPendingDisplayName(null);
+                }
+
                 // Try to sync with backend, but continue with Firebase user if it fails
                 try {
-                  // Use pending display name if available, then clear it
-                  const displayName = pendingDisplayName || undefined;
-                  if (pendingDisplayName) {
-                    setPendingDisplayName(null);
-                  }
-
                   const backendUser = await syncUserWithBackend(
                     user,
                     displayName
                   );
+                  console.log("AuthContext: Setting user from backend sync:", {
+                    name: backendUser.name,
+                    email: backendUser.email,
+                  });
                   setUser(backendUser);
                 } catch (error) {
                   console.warn(
@@ -117,11 +134,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
                   // Create a fallback user object from Firebase data when backend is unavailable
                   const idToken = await user.getIdToken();
+
+                  // Try to get the best display name, similar to syncUserWithBackend
+                  let bestFallbackDisplayName =
+                    displayName || user.displayName || "User";
+                  try {
+                    const userProfile =
+                      await userDataSyncService.loadUserProfile();
+                    bestFallbackDisplayName =
+                      displayName ||
+                      userProfile.nickname ||
+                      user.displayName ||
+                      userProfile.name ||
+                      "User";
+                  } catch (profileError) {
+                    // If we can't load the user profile, use the simpler fallback
+                    console.warn(
+                      "Could not load user profile for fallback:",
+                      profileError
+                    );
+                  }
+
                   const fallbackUser: User = {
                     id: 0,
                     firebaseUid: user.uid,
                     email: user.email || "",
-                    name: user.displayName || "",
+                    name: bestFallbackDisplayName,
                     themePreference: "light",
                     notificationsEnabled: true,
                     verified: user.emailVerified,
@@ -129,11 +167,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                     needsBackendSync: true,
                   };
 
+                  console.log(
+                    "AuthContext: Creating fallback user with name:",
+                    bestFallbackDisplayName
+                  );
+
                   const fallbackUserWithToken = {
                     ...fallbackUser,
                     idToken,
                   };
 
+                  console.log("AuthContext: Setting fallback user:", {
+                    name: fallbackUser.name,
+                    email: fallbackUser.email,
+                  });
                   setUser(fallbackUser);
                   try {
                     await AsyncStorage.setItem(
@@ -233,6 +280,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     displayName?: string
   ): Promise<User> => {
     try {
+      console.log(
+        "AuthContext: syncUserWithBackend called with displayName:",
+        displayName
+      );
+
       // Initialize the comprehensive sync service
       await userDataSyncService.initialize();
 
@@ -252,22 +304,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         userProfile.name ||
         "User";
 
+      console.log(
+        "AuthContext: syncUserWithBackend bestDisplayName calculation:",
+        {
+          displayName,
+          userProfileNickname: userProfile.nickname,
+          firebaseDisplayName: firebaseUser.displayName,
+          userProfileName: userProfile.name,
+          finalBestDisplayName: bestDisplayName,
+        }
+      );
+
       // Perform traditional backend sync for user account creation
       const idToken = await firebaseUser.getIdToken();
-      const response = await fetch(`${BACKEND_URL}/api/auth/sync-user`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          displayName: bestDisplayName,
-        }),
-      });
+      const syncUrl = `${BACKEND_URL}/api/auth/sync-user`;
+      console.log("AuthContext: Making sync-user call to:", syncUrl);
+      console.log("AuthContext: Sending displayName:", bestDisplayName);
 
+      let response;
+      try {
+        response = await fetch(syncUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            displayName: bestDisplayName,
+          }),
+        });
+      } catch (networkError) {
+        console.error(
+          "AuthContext: Network error during sync-user call:",
+          networkError
+        );
+        throw new Error(`Network error: ${networkError}`);
+      }
+
+      console.log("AuthContext: sync-user response status:", response.status);
       if (!response.ok) {
         const errorBody = await response.text();
-        console.error("Backend user sync failed response:", errorBody);
+        console.error(
+          "AuthContext: Backend user sync failed response:",
+          errorBody
+        );
         throw new Error(
           `Failed to sync user with backend: ${response.status} ${errorBody}`
         );
@@ -276,12 +356,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       const responseData = await response.json();
       const syncedUser = responseData.user;
 
+      console.log("AuthContext: Backend response syncedUser:", {
+        name: syncedUser.name,
+        displayName: syncedUser.displayName,
+        email: syncedUser.email,
+      });
+
       // Load comprehensive user data from local storage
       const comprehensiveData = await userDataSyncService.loadAllLocalData();
+
+      // Use the backend user's name if available, otherwise fall back to bestDisplayName
+      const finalDisplayName =
+        syncedUser.name || syncedUser.displayName || bestDisplayName;
+
+      console.log("AuthContext: finalDisplayName calculation:", {
+        syncedUserName: syncedUser.name,
+        syncedUserDisplayName: syncedUser.displayName,
+        bestDisplayName,
+        finalDisplayName,
+      });
 
       // Merge backend user data with comprehensive local data
       const enhancedUser = {
         ...syncedUser,
+        // Ensure the name field is always populated
+        name: finalDisplayName,
         preferences: {
           ...syncedUser.preferences,
           userProfile: comprehensiveData.profile,
@@ -362,9 +461,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     displayName?: string
   ) => {
     try {
+      console.log("AuthContext: signUp called with displayName:", displayName);
+
       // Store the display name to be used when auth state changes
       if (displayName) {
+        console.log("AuthContext: Setting pendingDisplayName to:", displayName);
         setPendingDisplayName(displayName);
+      } else {
+        console.log(
+          "AuthContext: No displayName provided, pendingDisplayName remains:",
+          pendingDisplayName
+        );
       }
 
       const userCredential = await createUserWithEmailAndPassword(
