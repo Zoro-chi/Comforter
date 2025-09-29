@@ -1,23 +1,19 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import {
-  loadAnonymousPreferences,
-  loadAnonymousUserId,
-} from "@/services/anonymousService";
+import useDisplayName from "@/hooks/useDisplayName";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
-import { useUserStats } from "@/hooks/useUserStats";
 import { useUniqueCardImages } from "@/hooks/useUniqueCardImages";
+import { useUserStats } from "@/hooks/useUserStats";
 import {
   AntDesign,
   FontAwesome5,
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
+import { useRouter } from "expo-router";
+import { VideoView, useVideoPlayer } from "expo-video";
 import React, { useEffect } from "react";
-import useDisplayName from "@/hooks/useDisplayName";
 import {
-  ActivityIndicator,
   Alert,
   Dimensions,
   Platform,
@@ -27,9 +23,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { ThemedView } from "../components/ThemedView";
 import { CardBackground } from "../components/CardBackground";
-import { VideoView, useVideoPlayer } from "expo-video";
+import { ThemedView } from "../components/ThemedView";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -351,6 +347,12 @@ export default function HomeScreen() {
         <View style={styles.headerContainer}>
           <View style={styles.headerRow}>
             <View style={styles.headerIcons}>
+              <ThemeToggle
+                size="small"
+                position="relative"
+                showText={false}
+                style={styles.themeToggleButton}
+              />
               <TouchableOpacity
                 style={styles.avatarButton}
                 onPress={() => router.push("/settings")}
@@ -806,6 +808,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.04)",
     borderRadius: 20,
     padding: 4,
+  },
+  themeToggleButton: {
+    marginRight: 8,
   },
   greeting: {
     fontSize: 28,
