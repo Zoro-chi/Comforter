@@ -1,25 +1,25 @@
-import React, { useState, useEffect } from "react";
+import { EnhancedSEO } from "@/components/EnhancedSEO";
+import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  SafeAreaView,
+  PersonalizedDevotionalResponse,
+  usePersonalizedDevotion,
+} from "@/hooks/usePersonalizedDevotion";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import {
   ActivityIndicator,
-  Share,
   Platform,
   RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import {
-  usePersonalizedDevotion,
-  PersonalizedDevotionalResponse,
-} from "@/hooks/usePersonalizedDevotion";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { EnhancedSEO } from "@/components/EnhancedSEO";
 
 export default function PersonalizedDevotionalScreen() {
   const router = useRouter();
@@ -41,12 +41,16 @@ export default function PersonalizedDevotionalScreen() {
     todaysDevotional,
     getTodaysDevotional,
     regenerateDevotional,
+    generateDevotionalWithLength,
     clearError,
   } = usePersonalizedDevotion();
 
   const [refreshing, setRefreshing] = useState(false);
   const [currentDevotional, setCurrentDevotional] =
     useState<PersonalizedDevotionalResponse | null>(null);
+  const [selectedLength, setSelectedLength] = useState<
+    "short" | "medium" | "long" | "extended"
+  >("long");
 
   useEffect(() => {
     if (todaysDevotional) {
@@ -73,6 +77,15 @@ export default function PersonalizedDevotionalScreen() {
       setCurrentDevotional(devotional);
     } catch (err) {
       console.error("Failed to regenerate devotional:", err);
+    }
+  };
+
+  const handleGenerateWithLength = async () => {
+    try {
+      const devotional = await generateDevotionalWithLength(selectedLength);
+      setCurrentDevotional(devotional);
+    } catch (err) {
+      console.error("Failed to generate devotional with length:", err);
     }
   };
 
@@ -313,19 +326,76 @@ export default function PersonalizedDevotionalScreen() {
                 </Text>
               )}
 
+              {/* Length Selector */}
+              <View style={styles.lengthSelector}>
+                <Text
+                  style={[styles.lengthSelectorTitle, { color: colors.text }]}
+                >
+                  Devotional Length:
+                </Text>
+                <View style={styles.lengthOptions}>
+                  {(["short", "medium", "long", "extended"] as const).map(
+                    (length) => (
+                      <TouchableOpacity
+                        key={length}
+                        onPress={() => setSelectedLength(length)}
+                        style={[
+                          styles.lengthOption,
+                          {
+                            backgroundColor:
+                              selectedLength === length
+                                ? colors.primary
+                                : colors.surface,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.lengthOptionText,
+                            {
+                              color:
+                                selectedLength === length
+                                  ? "white"
+                                  : colors.text,
+                            },
+                          ]}
+                        >
+                          {length.charAt(0).toUpperCase() + length.slice(1)}
+                        </Text>
+                      </TouchableOpacity>
+                    )
+                  )}
+                </View>
+              </View>
+
               {/* Action Buttons */}
               <View style={styles.actionButtons}>
                 <TouchableOpacity
-                  onPress={handleRegenerate}
+                  onPress={handleGenerateWithLength}
                   style={[
                     styles.actionButton,
                     { backgroundColor: colors.primary },
                   ]}
                   disabled={isLoading}
                 >
+                  <Ionicons name="create-outline" size={20} color="white" />
+                  <Text style={styles.actionButtonText}>
+                    {isLoading ? "Generating..." : "Generate"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleRegenerate}
+                  style={[
+                    styles.actionButton,
+                    { backgroundColor: colors.secondary },
+                  ]}
+                  disabled={isLoading}
+                >
                   <Ionicons name="sparkles" size={20} color="white" />
                   <Text style={styles.actionButtonText}>
-                    {isLoading ? "Generating..." : "Generate New"}
+                    {isLoading ? "Regenerating..." : "Regenerate"}
                   </Text>
                 </TouchableOpacity>
 
@@ -333,7 +403,7 @@ export default function PersonalizedDevotionalScreen() {
                   onPress={handleShare}
                   style={[
                     styles.actionButton,
-                    { backgroundColor: colors.secondary },
+                    { backgroundColor: colors.tabIconDefault },
                   ]}
                 >
                   <Ionicons name="share-outline" size={20} color="white" />
@@ -469,9 +539,34 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     marginBottom: 24,
   },
+  lengthSelector: {
+    marginBottom: 20,
+  },
+  lengthSelectorTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 12,
+  },
+  lengthOptions: {
+    flexDirection: "row",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  lengthOption: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    minWidth: 80,
+    alignItems: "center",
+  },
+  lengthOptionText: {
+    fontSize: 14,
+    fontWeight: "500",
+  },
   actionButtons: {
     flexDirection: "row",
-    gap: 12,
+    gap: 8,
     marginTop: 20,
   },
   actionButton: {
@@ -479,10 +574,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 8,
-    gap: 8,
+    gap: 6,
+    minHeight: 44,
   },
   actionButtonText: {
     color: "white",

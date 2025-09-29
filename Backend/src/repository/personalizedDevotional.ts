@@ -175,6 +175,22 @@ class PersonalizedDevotionalRepository {
 
     return [devotional, created || false];
   }
+
+  async findRecentThemes(
+    userId: string,
+    cutoffDate: string
+  ): Promise<PersonalizedDevotional[]> {
+    return await PersonalizedDevotional.findAll({
+      where: {
+        userId,
+        date: {
+          [Op.gte]: cutoffDate,
+        },
+      },
+      attributes: ['daily_theme', 'date'],
+      order: [['date', 'DESC']],
+    });
+  }
 }
 
 export default new PersonalizedDevotionalRepository();

@@ -167,7 +167,7 @@ async def generate_devotional_for_user(
             user_preferences=user_data.get("preferences", {}),
             reading_habit=user_data.get("reading_habit", {}),
             chat_insights=user_data.get("chat_insights", {}),
-            length="medium",  # Default length
+            length="long",  # Default length
             focus_theme=None,  # Let AI determine theme
             include_sermon=False,
             current_life_season=user_data.get("life_season"),
@@ -2412,7 +2412,7 @@ async def get_today_personalized_devotional(
         today_request = PersonalizedDevotionalRequest(
             user_id=user_id,
             theme="Daily spiritual nourishment",
-            length="medium",
+            length="long",
             include_sermon=False,
         )
 
@@ -2458,7 +2458,7 @@ async def regenerate_todays_devotional(
         today_request = PersonalizedDevotionalRequest(
             user_id=user_id,
             theme=theme_variations[current_hour % len(theme_variations)],
-            length="medium",
+            length="long",
             include_sermon=False,
             # Add timestamp to ensure uniqueness
             last_devotional_date=datetime.now().isoformat(),

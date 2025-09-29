@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { aiService } from "@/services/aiService";
-import { useSpiritualPreferences } from "@/hooks/useUserPreferences";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSpiritualPreferences } from "@/hooks/useUserPreferences";
+import { aiService } from "@/services/aiService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useState } from "react";
 
 // Storage keys for caching
 const DEVOTIONAL_CACHE_PREFIX = "devotional_cache_";
@@ -293,7 +293,23 @@ export const usePersonalizedDevotion = () => {
     // Generate a quick devotional with user's default preferences
     const request: PersonalizedDevotionalRequest = {
       theme: theme || "Daily spiritual nourishment",
-      length: "medium",
+      length: "long", // Changed from "medium" to "long" for longer devotionals by default
+      include_sermon: false,
+      reading_frequency: "daily",
+      preferred_themes: spiritualPreferences?.interests || [],
+    };
+
+    return generatePersonalizedDevotional(request);
+  };
+
+  const generateDevotionalWithLength = async (
+    length: "short" | "medium" | "long" | "extended",
+    theme?: string
+  ): Promise<PersonalizedDevotionalResponse> => {
+    // Generate devotional with specific length
+    const request: PersonalizedDevotionalRequest = {
+      theme: theme || "Daily spiritual nourishment",
+      length: length,
       include_sermon: false,
       reading_frequency: "daily",
       preferred_themes: spiritualPreferences?.interests || [],
@@ -412,6 +428,7 @@ export const usePersonalizedDevotion = () => {
     getTodaysDevotional,
     generateSermon,
     generateQuickDevotional,
+    generateDevotionalWithLength,
     regenerateDevotional,
     generateDevotionalWithSermon,
     clearDevotionalCache,

@@ -94,12 +94,12 @@ class PersonalizedDevotionalAgent(BaseAgent):
                 "reflection_questions": 2,
             },
             DevotionalLength.LONG: {
-                "target_words": 500,
+                "target_words": 600,
                 "structure": "detailed",
                 "reflection_questions": 3,
             },
             DevotionalLength.EXTENDED: {
-                "target_words": 800,
+                "target_words": 1000,
                 "structure": "comprehensive",
                 "reflection_questions": 4,
             },

@@ -115,3 +115,19 @@ export const getDevotionalsByDateRange = async (
     );
   return devotionals.map(toDTO);
 };
+
+
+export const getRecentThemes = async (
+  userId: string,
+  monthsBack: number = 8
+): Promise<string[]> => {
+  const cutoffDate = new Date();
+  cutoffDate.setMonth(cutoffDate.getMonth() - monthsBack);
+  
+  const devotionals = await PersonalizedDevotionalRepository.findRecentThemes(
+    userId,
+    cutoffDate.toISOString().split('T')[0]
+  );
+  
+  return devotionals.map(d => d.daily_theme).filter(theme => theme);
+};

@@ -114,4 +114,36 @@ export const publicDevotionalService = {
       return [];
     }
   },
+
+  async generateDevotionalWithLength(
+    length: "short" | "medium" | "long" | "extended",
+    theme?: string
+  ): Promise<TodaysDevotional | null> {
+    try {
+      const response = await fetch(
+        `${BACKEND_URL}/api/devotionals/public/generate`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            length: length,
+            theme: theme,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        const data: PublicDevotionalResponse = await response.json();
+        return data.success && data.data ? data.data : null;
+      } else {
+        console.error("Failed to generate devotional:", response.status);
+        return null;
+      }
+    } catch (error) {
+      console.error("Error generating devotional:", error);
+      return null;
+    }
+  },
 };
