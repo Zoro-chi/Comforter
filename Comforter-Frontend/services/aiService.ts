@@ -1,7 +1,6 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth } from "@/config/firebase";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { userDataSyncService } from "./userDataSyncService";
-import type { UserPreferences } from "@/hooks/useUserPreferences";
 
 const BACKEND_URL =
   process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3000";
@@ -29,6 +28,7 @@ interface DevotionalRequest {
   topic?: string;
   verses?: string[];
   userPreferences?: object;
+  length?: "short" | "medium" | "long" | "extended";
 }
 
 interface PrayerRequest {
@@ -674,10 +674,15 @@ class AIService {
     // Get enhanced user preferences to include in request
     const enhancedPrefs = await this.getEnhancedUserPreferences();
 
+    // Force longer content by making the request more explicit
     const payload = {
       ...request,
       user_id: userIdString,
       user_preferences: enhancedPrefs,
+      length: request.length || "long",
+      target_words: request.length === "extended" ? 1000 : 600,
+      instructions:
+        "Generate a comprehensive, detailed devotional with deep spiritual insights. Include multiple paragraphs, detailed explanations, and practical applications.",
     };
 
     const response = await this.fetchWithAuthRetry(
@@ -703,7 +708,7 @@ class AIService {
     const headers = await this.getAuthHeaders();
 
     const response = await this.fetchWithAuthRetry(
-      `${BACKEND_URL}/api/ai/personalized-devotions/today`,
+      `${BACKEND_URL}/api/ai/personalized-devotions/today?length=long`,
       {
         method: "GET",
       }
@@ -774,6 +779,12 @@ class AIService {
       `${BACKEND_URL}/api/ai/personalized-devotions/regenerate`,
       {
         method: "POST",
+        body: JSON.stringify({
+          length: "long",
+          target_words: 600,
+          instructions:
+            "Generate a comprehensive, detailed devotional with deep spiritual insights. Include multiple paragraphs, detailed explanations, and practical applications.",
+        }),
       }
     );
 
@@ -788,11 +799,11 @@ class AIService {
 
 export const aiService = new AIService();
 export type {
-  ScriptureSearchRequest,
   ChatRequest,
-  DevotionalRequest,
-  PrayerRequest,
   CommentaryRequest,
-  StudyGuideRequest,
+  DevotionalRequest,
   OrchestrationRequest,
+  PrayerRequest,
+  ScriptureSearchRequest,
+  StudyGuideRequest,
 };

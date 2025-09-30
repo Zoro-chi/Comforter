@@ -53,6 +53,15 @@ from .schemas import (
     SermonLength,
 )
 
+# YouTube video search integration
+try:
+    from .youtube_search import search_devotional_videos, get_best_video_for_verse
+
+    YOUTUBE_AVAILABLE = True
+except ImportError:
+    logging.warning("YouTube search not available. Video integration disabled.")
+    YOUTUBE_AVAILABLE = False
+
 logger = logging.getLogger(__name__)
 
 
@@ -246,6 +255,11 @@ class PersonalizedDevotionalAgent(BaseAgent):
                 request, context
             )
 
+            # Search for relevant YouTube video
+            video_data = await self._search_youtube_video(
+                scripture_refs, devotional_content.get("daily_theme", "")
+            )
+
             return PersonalizedDevotionalResponse(
                 title=devotional_content["title"],
                 anchor_verse=devotional_content.get("anchor_verse"),
@@ -264,6 +278,13 @@ class PersonalizedDevotionalAgent(BaseAgent):
                 estimated_reading_time=self._estimate_reading_time(request.length),
                 difficulty_level=context["difficulty_level"],
                 generation_source=self.agent_name,
+                # YouTube video data
+                video_url=video_data.get("url"),
+                video_embed_url=video_data.get("embed_url"),
+                video_title=video_data.get("title"),
+                video_thumbnail=video_data.get("thumbnail"),
+                video_channel=video_data.get("channel"),
+                has_video=video_data.get("success", False),
             )
 
         except Exception as e:
@@ -1074,6 +1095,58 @@ Let this truth transform not just how you think about God, but how you interact 
                 )
 
         return question_templates[:num_questions]
+
+    async def _search_youtube_video(
+        self, scripture_refs: List[str], theme: str = ""
+    ) -> Dict[str, Any]:
+        """
+        Search for relevant YouTube video based on scripture references and theme.
+
+        Returns:
+            Dictionary with video data or empty dict if no video found
+        """
+        if not YOUTUBE_AVAILABLE:
+            logger.info("YouTube search not available - video integration disabled")
+            return {"success": False, "error": "YouTube integration not available"}
+
+        try:
+            # Use the first (primary) scripture reference for video search
+            primary_verse = scripture_refs[0] if scripture_refs else ""
+
+            if not primary_verse:
+                logger.warning("No scripture reference provided for YouTube search")
+                return {"success": False, "error": "No scripture reference"}
+
+            logger.info(f"Searching YouTube for verse: {primary_verse}, theme: {theme}")
+
+            # Use the utility function to search for videos
+            results = search_devotional_videos(primary_verse, theme)
+
+            if results["success"] and results["videos"]:
+                # Get the best (first) video
+                best_video = results["videos"][0]
+
+                logger.info(f"Found YouTube video: {best_video['title']}")
+
+                return {
+                    "success": True,
+                    "url": best_video["url"],
+                    "embed_url": best_video["embedUrl"],
+                    "title": best_video["title"],
+                    "thumbnail": best_video["thumbnail"],
+                    "channel": best_video["channelTitle"],
+                    "description": best_video.get("description", "")[:200],  # Truncate
+                }
+            else:
+                logger.info(f"No YouTube videos found for {primary_verse}")
+                return {
+                    "success": False,
+                    "error": results.get("error", "No videos found"),
+                }
+
+        except Exception as e:
+            logger.error(f"YouTube search failed: {str(e)}")
+            return {"success": False, "error": f"YouTube search error: {str(e)}"}
 
     def _estimate_reading_time(self, length: DevotionalLength) -> int:
         """Estimate reading time in minutes"""

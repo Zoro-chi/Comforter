@@ -130,6 +130,14 @@ class PersonalizedDevotionalResponse(BaseModel):
     estimated_reading_time: Optional[int] = None  # minutes
     difficulty_level: Optional[str] = "intermediate"
 
+
+    # YouTube video integration
+    video_url: Optional[str] = None  # YouTube video URL
+    video_embed_url: Optional[str] = None  # YouTube embed URL
+    video_title: Optional[str] = None  # Video title
+    video_thumbnail: Optional[str] = None  # Video thumbnail URL
+    video_channel: Optional[str] = None  # Channel name
+    has_video: bool = False  # Whether video was found
     # AI metadata
     generation_source: str = "personalized_devotional_agent"
     model_version: Optional[str] = None

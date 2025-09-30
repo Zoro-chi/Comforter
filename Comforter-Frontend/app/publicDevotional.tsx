@@ -1,29 +1,29 @@
-import React from "react";
-import {
-  ScrollView,
-  Text,
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  Platform,
-  ActivityIndicator,
-  Share,
-  Alert,
-} from "react-native";
-import { useRouter, useLocalSearchParams, Stack } from "expo-router";
-import { AntDesign, MaterialIcons } from "@expo/vector-icons";
-import { WebView } from "react-native-webview";
-import { useTheme } from "@/contexts/ThemeContext";
+import { ThemedView } from "@/components/ThemedView";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useTodaysDevotional } from "@/hooks/useTodaysDevotional";
 import { useUserStats } from "@/hooks/useUserStats";
 import { useVerseContent } from "@/hooks/useVerseContent";
+import { publicDevotionalInteractionService } from "@/services/publicDevotionalInteractionService";
 import {
   publicDevotionalService,
   TodaysDevotional,
 } from "@/services/publicDevotionalService";
-import { publicDevotionalInteractionService } from "@/services/publicDevotionalInteractionService";
-import { ThemedView } from "@/components/ThemedView";
+import { AntDesign, MaterialIcons } from "@expo/vector-icons";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import React from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { WebView } from "react-native-webview";
 
 export default function PublicDevotionalScreen() {
   const router = useRouter();
@@ -478,7 +478,7 @@ export default function PublicDevotionalScreen() {
             {verseContent && verseContent.verse_text && (
               <View style={styles.verseContainer}>
                 <Text style={[styles.verseText, { color: text }]}>
-                  " &ldquo;{verseContent.verse_text}&rdquo;"
+                  &ldquo;{verseContent.verse_text}&rdquo;
                 </Text>
                 <Text style={[styles.verseReference, { color: primary }]}>
                   — {verseContent.book_name} {verseContent.chapter}:

@@ -5,6 +5,7 @@ import {
   PersonalizedDevotionalResponse,
   usePersonalizedDevotion,
 } from "@/hooks/usePersonalizedDevotion";
+import { extractVideoId, formatYouTubeEmbedUrl } from "@/utils/youtubeSearch";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -20,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import WebView from "react-native-webview";
 
 export default function PersonalizedDevotionalScreen() {
   const router = useRouter();
@@ -62,7 +64,7 @@ export default function PersonalizedDevotionalScreen() {
     setRefreshing(true);
     clearError();
     try {
-      const devotional = await getTodaysDevotional();
+      const devotional = await getTodaysDevotional(true); // Force refresh to bypass cache
       setCurrentDevotional(devotional);
     } catch (err) {
       console.error("Failed to refresh devotional:", err);
@@ -120,6 +122,71 @@ export default function PersonalizedDevotionalScreen() {
       }
     } catch (error) {
       console.error("Error sharing devotion:", error);
+    }
+  };
+
+  const renderVideo = () => {
+    if (!currentDevotional?.video) return null;
+
+    const { video } = currentDevotional;
+    const videoId = extractVideoId(video.url);
+
+    if (!videoId) return null;
+
+    if (Platform.OS === "web") {
+      // Web - use iframe
+      const embedUrl = formatYouTubeEmbedUrl(videoId);
+
+      return (
+        <View style={styles.videoContainer}>
+          <Text style={[styles.videoLabel, { color: colors.primary }]}>
+            Related Video:
+          </Text>
+          <iframe
+            src={embedUrl}
+            style={{
+              width: "100%",
+              height: 200,
+              border: "none",
+              borderRadius: 12,
+              pointerEvents: "none",
+            }}
+            allow="autoplay; encrypted-media"
+            loading="eager"
+            title={video.title}
+            frameBorder="0"
+          />
+          {video.title && (
+            <Text style={[styles.videoTitle, { color: colors.text }]}>
+              {video.title}
+            </Text>
+          )}
+        </View>
+      );
+    } else {
+      // Native mobile - WebView with nocookie domain
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=0&mute=0&controls=1&showinfo=0&rel=0&modestbranding=1&playsinline=1`;
+
+      return (
+        <View style={styles.videoContainer}>
+          <Text style={[styles.videoLabel, { color: colors.primary }]}>
+            Related Video:
+          </Text>
+          <WebView
+            source={{ uri: embedUrl }}
+            style={styles.webView}
+            allowsFullscreenVideo={true}
+            mediaPlaybackRequiresUserAction={false}
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
+          />
+          {video.title && (
+            <Text style={[styles.videoTitle, { color: colors.text }]}>
+              {video.title}
+            </Text>
+          )}
+        </View>
+      );
     }
   };
 
@@ -292,7 +359,7 @@ export default function PersonalizedDevotionalScreen() {
                   ]}
                 >
                   <Text style={[styles.verseLabel, { color: colors.primary }]}>
-                    Today's Verse:
+                    Today&apos;s Verse:
                   </Text>
                   <Text style={[styles.verseText, { color: colors.text }]}>
                     {currentDevotional.anchor_verse}
@@ -316,6 +383,9 @@ export default function PersonalizedDevotionalScreen() {
                   </Text>
                 </View>
               )}
+
+              {/* YouTube Video */}
+              {renderVideo()}
 
               {/* Content */}
               {currentDevotional.devotional_text && (
@@ -584,5 +654,29 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 16,
     fontWeight: "600",
+  },
+  videoContainer: {
+    marginBottom: 20,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  videoLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+    marginBottom: 8,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  webView: {
+    width: "100%",
+    height: 200,
+    borderRadius: 12,
+  },
+  videoTitle: {
+    fontSize: 14,
+    fontWeight: "500",
+    marginTop: 8,
+    textAlign: "center",
+    opacity: 0.8,
   },
 });

@@ -361,7 +361,7 @@ async def generate_devotional(
 
 # Personalized Devotional Endpoints
 @app.get("/ai/personalized-devotions/today", tags=["Personalized Content"])
-async def get_todays_personalized_devotional(token_data: dict = Depends(verify_token)):
+async def get_todays_personalized_devotional(length: str = "long", token_data: dict = Depends(verify_token)):
     """Get today's personalized devotional for authenticated user"""
     try:
         user_id = token_data.get("user_id") or token_data.get("id")
@@ -381,7 +381,7 @@ async def get_todays_personalized_devotional(token_data: dict = Depends(verify_t
                 "user_id": str(user_id),
                 "date": today,
                 "preferences": {
-                    "length": "medium",
+                    "length": length,
                     "include_sermon": False,
                     "reading_frequency": "daily",
                 },
@@ -449,16 +449,22 @@ async def get_todays_personalized_devotional(token_data: dict = Depends(verify_t
 
 
 @app.post("/ai/personalized-devotions/regenerate", tags=["Personalized Content"])
-async def regenerate_personalized_devotional(token_data: dict = Depends(verify_token)):
+async def regenerate_personalized_devotional(
+    request: Optional[PersonalizedDevotionalRequest] = None, 
+    token_data: dict = Depends(verify_token)
+):
     """Regenerate today's personalized devotional"""
     try:
         user_id = token_data.get("user_id") or token_data.get("id")
         if not user_id:
             raise HTTPException(status_code=400, detail="User ID not found in token")
-
+        
+        # Extract length from request or use default
+        length = request.length if request else "long"
+        
         # Rate limiting
         rate_info = await check_rate_limit(str(user_id), "personalized_devotional")
-
+        
         # Track request
         with RequestTracker("personalized_devotional", "regenerate", str(user_id)):
             today = datetime.now().strftime("%Y-%m-%d")
@@ -469,10 +475,11 @@ async def regenerate_personalized_devotional(token_data: dict = Depends(verify_t
                 "date": today,
                 "force_regenerate": True,
                 "preferences": {
-                    "length": "medium",
+                    "length": length,
                     "include_sermon": False,
                     "reading_frequency": "daily",
                 },
+            }
             }
 
             # Process with orchestrator

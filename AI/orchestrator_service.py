@@ -184,7 +184,7 @@ async def generate_devotional_for_user(
                 },
                 "reading_habit": user_data.get("reading_habit", {}),
                 "chat_insights": user_data.get("chat_insights", {}),
-                "length": "medium",
+                "length": "long",
                 "include_sermon": False,
                 "life_season": user_data.get("life_season"),
                 "generated_by": "daily_scheduler",
@@ -1197,7 +1197,7 @@ class DevotionalRequest(BaseAIRequest):
 
     theme: Optional[str] = Field(None, description="Theme for devotional")
     verse_reference: Optional[str] = Field(None, description="Scripture reference")
-    length: str = Field("medium", description="Devotional length: short, medium, long")
+    length: str = Field("long", description="Devotional length: short, medium, long")
 
 
 class CommentaryRequest(BaseAIRequest):
@@ -1221,7 +1221,7 @@ class PrayerRequest(BaseAIRequest):
     tone: str = Field(
         "reverent", description="Prayer tone: reverent, conversational, liturgical"
     )
-    length: str = Field("medium", description="Prayer length: short, medium, long")
+    length: str = Field("long", description="Prayer length: short, medium, long")
     use_name: bool = Field(True, description="Use user's name in prayer")
     user_preferences: Optional[UserPreferences] = Field(
         None, description="Enhanced user preferences for personalization"

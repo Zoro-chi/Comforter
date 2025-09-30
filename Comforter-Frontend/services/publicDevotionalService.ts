@@ -37,7 +37,7 @@ export const publicDevotionalService = {
   async getTodaysDevotional(): Promise<TodaysDevotional | null> {
     try {
       const response = await fetch(
-        `${BACKEND_URL}/api/devotionals/public/today`,
+        `${BACKEND_URL}/api/devotionals/public/today?length=long`,
         {
           method: "GET",
           headers: {

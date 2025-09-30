@@ -46,6 +46,7 @@ class RequestType(str, Enum):
     WEB_SEARCH = "web_search"
     MULTI_AGENT = "multi_agent"  # Requests requiring multiple agents
     CONVERSATION = "conversation"  # Natural language conversation
+    PERSONALIZED_DEVOTIONAL_CREATION = "personalized_devotional_creation"
 
 
 class AgentCapability(BaseModel):
@@ -438,6 +439,16 @@ class OrchestratorAgent(BaseAgent):
             priority=2,
         )
 
+        # Personalized Devotional Agent
+        self.agent_registry["personalized_devotional"] = AgentCapability(
+            name="personalized_devotional",
+            description="Creates personalized daily devotionals based on user preferences",
+            keywords=["personalized", "daily", "devotional", "custom", "tailored"],
+            required_params=["user_id"],
+            agent_class="personalizedDevotionalAgent.personalized_devotional_agent.PersonalizedDevotionalAgent",
+            priority=3,
+        )
+
         # Commentary Agent
         self.agent_registry["commentary"] = AgentCapability(
             name="commentary",
@@ -643,6 +654,11 @@ class OrchestratorAgent(BaseAgent):
 
             elif request_type == RequestType.DEVOTIONAL_CREATION:
                 agents_to_use = ["devotional_creator"]
+                if request.user_id:
+                    agents_to_use.insert(0, "user_profile")
+
+            elif request_type == RequestType.PERSONALIZED_DEVOTIONAL_CREATION:
+                agents_to_use = ["personalized_devotional"]
                 if request.user_id:
                     agents_to_use.insert(0, "user_profile")
 
@@ -854,6 +870,20 @@ class OrchestratorAgent(BaseAgent):
                 theme=self._extract_theme_from_query(orchestrator_request.query),
             )
 
+        elif agent_name == "personalized_devotional":
+            from personalizedDevotionalAgent.personalized_devotional_agent import (
+                PersonalizedDevotionalAgent,
+            )
+            from personalizedDevotionalAgent.schemas import (
+                PersonalizedDevotionalRequest,
+            )
+
+            return PersonalizedDevotionalRequest(
+                user_id=orchestrator_request.user_id,
+                user_preferences=orchestrator_request.user_preferences,
+                theme=self._extract_theme_from_query(orchestrator_request.query),
+                length=orchestrator_request.length or "long",
+            )
         elif agent_name == "commentary":
             from commentaryAgent.commentary_agent import CommentaryRequest
 
@@ -1146,6 +1176,31 @@ class OrchestratorAgent(BaseAgent):
                             f"\n**Theological Significance**: {theological}"
                         )
 
+            elif agent_name == "personalized_devotional" and agent_response:
+                if agent_response.get("success"):
+                    title = agent_response.get("title", "Personalized Daily Devotional")
+                    reflection = agent_response.get("reflection", "")
+                    prayer = agent_response.get("prayer", "")
+                    refs = agent_response.get("scripture_references", [])
+
+                    response_parts.append(f"n## {title}n")
+                    if reflection:
+                        response_parts.append(reflection)
+                    if prayer:
+                        response_parts.append(f"n**Prayer:** {prayer}n")
+                    if refs:
+                        response_parts.append("n**Scripture References:**")
+                        for ref in refs:
+                            response_parts.append(f"- {ref}")
+                    response_parts.append("---")
+                else:
+                    logger.error(
+                        f"Failed to create personalized devotional: {agent_response.get('error', 'Unknown error')}"
+                    )
+                    error_parts.append(
+                        "I encountered an issue creating your personalized devotional."
+                    )
+
             elif agent_name == "prayer_assistant" and agent_response:
                 if agent_response.get("success"):
                     prayer_text = agent_response.get("prayer_text", "")
@@ -1229,6 +1284,13 @@ class OrchestratorAgent(BaseAgent):
                 "Would you like a prayer related to this devotional theme?",
                 "Can I find more verses on this topic?",
                 "Would you like a study guide for deeper exploration?",
+            ]
+
+        elif request_type == RequestType.PERSONALIZED_DEVOTIONAL_CREATION:
+            follow_ups = [
+                "Would you like to regenerate this personalized devotional?",
+                "Can I create a prayer based on this devotional theme?",
+                "Would you like more verses on this topic?",
             ]
 
         elif request_type == RequestType.PRAYER_GENERATION:
