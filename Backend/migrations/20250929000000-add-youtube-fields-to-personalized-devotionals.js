@@ -5,98 +5,112 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // Add YouTube video fields to personalized_devotionals table
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_id",
-        {
-          type: DataTypes.STRING(255),
-          allowNull: true,
-        },
-        { transaction }
+      // Check if columns already exist before adding them
+      const tableDescription = await queryInterface.describeTable(
+        "personalized_devotionals"
       );
 
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_title",
+      const columnsToAdd = [
         {
-          type: DataTypes.STRING(500),
-          allowNull: true,
+          name: "video_id",
+          definition: {
+            type: DataTypes.STRING(255),
+            allowNull: true,
+          },
         },
-        { transaction }
+        {
+          name: "video_title",
+          definition: {
+            type: DataTypes.STRING(500),
+            allowNull: true,
+          },
+        },
+        {
+          name: "video_url",
+          definition: {
+            type: DataTypes.TEXT,
+            allowNull: true,
+          },
+        },
+        {
+          name: "video_embed_url",
+          definition: {
+            type: DataTypes.TEXT,
+            allowNull: true,
+          },
+        },
+        {
+          name: "video_thumbnail",
+          definition: {
+            type: DataTypes.TEXT,
+            allowNull: true,
+          },
+        },
+        {
+          name: "video_channel",
+          definition: {
+            type: DataTypes.STRING(255),
+            allowNull: true,
+          },
+        },
+        {
+          name: "video_description",
+          definition: {
+            type: DataTypes.TEXT,
+            allowNull: true,
+          },
+        },
+        {
+          name: "has_video",
+          definition: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+          },
+        },
+      ];
+
+      // Add YouTube video fields to personalized_devotionals table only if they don't exist
+      for (const column of columnsToAdd) {
+        if (!tableDescription[column.name]) {
+          console.log(`Adding column: ${column.name}`);
+          await queryInterface.addColumn(
+            "personalized_devotionals",
+            column.name,
+            column.definition,
+            { transaction }
+          );
+        } else {
+          console.log(`Column ${column.name} already exists, skipping...`);
+        }
+      }
+
+      // Check if index already exists before creating it
+      const indexes = await queryInterface.showIndex(
+        "personalized_devotionals"
+      );
+      const videoIdIndexExists = indexes.some(
+        (index) => index.name === "idx_personalized_devotionals_video_id"
       );
 
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_url",
-        {
-          type: DataTypes.TEXT,
-          allowNull: true,
-        },
-        { transaction }
-      );
-
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_embed_url",
-        {
-          type: DataTypes.TEXT,
-          allowNull: true,
-        },
-        { transaction }
-      );
-
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_thumbnail",
-        {
-          type: DataTypes.TEXT,
-          allowNull: true,
-        },
-        { transaction }
-      );
-
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_channel",
-        {
-          type: DataTypes.STRING(255),
-          allowNull: true,
-        },
-        { transaction }
-      );
-
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "video_description",
-        {
-          type: DataTypes.TEXT,
-          allowNull: true,
-        },
-        { transaction }
-      );
-
-      await queryInterface.addColumn(
-        "personalized_devotionals",
-        "has_video",
-        {
-          type: DataTypes.BOOLEAN,
-          allowNull: false,
-          defaultValue: false,
-        },
-        { transaction }
-      );
-
-      // Create index for video searches
-      await queryInterface.addIndex("personalized_devotionals", ["video_id"], {
-        name: "idx_personalized_devotionals_video_id",
-        transaction,
-      });
+      if (!videoIdIndexExists) {
+        console.log("Creating video_id index...");
+        await queryInterface.addIndex(
+          "personalized_devotionals",
+          ["video_id"],
+          {
+            name: "idx_personalized_devotionals_video_id",
+            transaction,
+          }
+        );
+      } else {
+        console.log(
+          "Index idx_personalized_devotionals_video_id already exists, skipping..."
+        );
+      }
 
       await transaction.commit();
-      console.log(
-        "✅ YouTube fields added to personalized_devotionals table successfully"
-      );
+      console.log("✅ YouTube fields migration completed successfully");
     } catch (error) {
       await transaction.rollback();
       console.error("❌ YouTube fields migration failed:", error);
@@ -108,54 +122,47 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // Remove index
-      await queryInterface.removeIndex(
-        "personalized_devotionals",
-        "idx_personalized_devotionals_video_id",
-        { transaction }
+      // Check if index exists before removing
+      const indexes = await queryInterface.showIndex(
+        "personalized_devotionals"
+      );
+      const videoIdIndexExists = indexes.some(
+        (index) => index.name === "idx_personalized_devotionals_video_id"
       );
 
-      // Remove columns
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
+      if (videoIdIndexExists) {
+        await queryInterface.removeIndex(
+          "personalized_devotionals",
+          "idx_personalized_devotionals_video_id",
+          { transaction }
+        );
+      }
+
+      // Check if columns exist before removing them
+      const tableDescription = await queryInterface.describeTable(
+        "personalized_devotionals"
+      );
+
+      const columnsToRemove = [
         "has_video",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_description",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_channel",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_thumbnail",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_embed_url",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_url",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_title",
-        { transaction }
-      );
-      await queryInterface.removeColumn(
-        "personalized_devotionals",
         "video_id",
-        { transaction }
-      );
+      ];
+
+      for (const columnName of columnsToRemove) {
+        if (tableDescription[columnName]) {
+          await queryInterface.removeColumn(
+            "personalized_devotionals",
+            columnName,
+            { transaction }
+          );
+        }
+      }
 
       await transaction.commit();
       console.log(
