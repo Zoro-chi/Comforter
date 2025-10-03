@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   RefreshControl,
   SafeAreaView,
@@ -129,13 +130,33 @@ export default function PersonalizedDevotionalScreen() {
     if (!currentDevotional?.video) return null;
 
     const { video } = currentDevotional;
-    const videoId = extractVideoId(video.url);
 
-    if (!videoId) return null;
+    // Debug log to check video data
+    console.log("🎥 Video data received:", {
+      videoId: video.videoId,
+      url: video.url,
+      title: video.title,
+      hasVideoId: !!video.videoId,
+      hasUrl: !!video.url,
+    });
+
+    // Use videoId directly from the backend response, fallback to extracting from URL
+    const videoId = video.videoId || extractVideoId(video.url);
+
+    if (!videoId) {
+      console.warn("❌ No valid video ID found for video:", video);
+      return null;
+    }
+
+    console.log("✅ Using video ID:", videoId);
 
     if (Platform.OS === "web") {
-      // Web - use iframe
-      const embedUrl = formatYouTubeEmbedUrl(videoId);
+      // Web - use iframe with proper embed URL for interaction
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=0&controls=1&rel=0&modestbranding=1&playsinline=1&origin=${
+        typeof window !== "undefined" ? window.location.origin : ""
+      }`;
+
+      console.log("🌐 Web embed URL:", embedUrl);
 
       return (
         <View style={styles.videoContainer}>
@@ -149,9 +170,9 @@ export default function PersonalizedDevotionalScreen() {
               height: 200,
               border: "none",
               borderRadius: 12,
-              pointerEvents: "none",
             }}
-            allow="autoplay; encrypted-media"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
             loading="eager"
             title={video.title}
             frameBorder="0"
@@ -164,8 +185,10 @@ export default function PersonalizedDevotionalScreen() {
         </View>
       );
     } else {
-      // Native mobile - WebView with nocookie domain
-      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=0&mute=0&controls=1&showinfo=0&rel=0&modestbranding=1&playsinline=1`;
+      // Native mobile - WebView with YouTube embed
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?controls=1&rel=0&playsinline=1`;
+
+      console.log("📱 Mobile embed URL:", embedUrl);
 
       return (
         <View style={styles.videoContainer}>
@@ -179,12 +202,44 @@ export default function PersonalizedDevotionalScreen() {
             mediaPlaybackRequiresUserAction={false}
             javaScriptEnabled={true}
             domStorageEnabled={true}
+            startInLoadingState={true}
+            bounces={false}
+            scrollEnabled={false}
+            userAgent="Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1"
+            onError={(syntheticEvent) => {
+              const { nativeEvent } = syntheticEvent;
+              console.error("❌ WebView Error:", nativeEvent);
+            }}
+            onLoad={() => {
+              console.log("✅ WebView loaded successfully");
+            }}
+            onLoadEnd={() => {
+              console.log("✅ WebView finished loading");
+            }}
           />
           {video.title && (
             <Text style={[styles.videoTitle, { color: colors.text }]}>
               {video.title}
             </Text>
           )}
+          <TouchableOpacity
+            style={[
+              styles.watchOnYouTubeButton,
+              { backgroundColor: colors.primary },
+            ]}
+            onPress={() => {
+              const youtubeUrl = `https://www.youtube.com/watch?v=${videoId}`;
+              if (Platform.OS === "web") {
+                window.open(youtubeUrl, "_blank");
+              } else {
+                Linking.openURL(youtubeUrl).catch((err) => {
+                  console.error("Failed to open YouTube URL:", err);
+                });
+              }
+            }}
+          >
+            <Text style={styles.watchOnYouTubeText}>Watch on YouTube</Text>
+          </TouchableOpacity>
         </View>
       );
     }
@@ -678,5 +733,17 @@ const styles = StyleSheet.create({
     marginTop: 8,
     textAlign: "center",
     opacity: 0.8,
+  },
+  watchOnYouTubeButton: {
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  watchOnYouTubeText: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "600",
   },
 });
