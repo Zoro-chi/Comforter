@@ -312,4 +312,45 @@ router.get("/exists/:date", async (req, res) => {
   }
 });
 
+/**
+ * GET /api/devotionals/public/recent-verses
+ * Get verses used in recent devotionals to avoid repetition
+ * Query params: since (ISO date string)
+ */
+router.get("/recent-verses", async (req, res) => {
+  try {
+    const { since } = req.query;
+
+    if (!since || typeof since !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Query parameter 'since' (date) is required",
+      });
+    }
+
+    // Validate date format
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid date format. Use YYYY-MM-DD",
+      });
+    }
+
+    const verses = await publicDevotionalService.getRecentlyUsedVerses(since);
+
+    res.json({
+      success: true,
+      verses,
+      since,
+      count: verses.length,
+    });
+  } catch (error) {
+    console.error("Error fetching recent verses:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch recent verses",
+    });
+  }
+});
+
 export default router;

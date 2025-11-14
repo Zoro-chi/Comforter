@@ -12,6 +12,7 @@ import logging
 import json
 import os
 import random
+import httpx
 from typing import Dict, Any, Optional, List
 
 # Configure logging
@@ -182,6 +183,9 @@ class VerseOfTheDaySelector:
             "Thanksgiving": "thanksgiving",
         }
 
+        # Get backend URL from environment
+        self.backend_url = os.getenv("BACKEND_URL", "http://backend:3000")
+
     def select_verse(
         self,
         date: datetime = None,
@@ -189,6 +193,7 @@ class VerseOfTheDaySelector:
         seed: Optional[int] = None,
         country: str = "US",
         use_timezone_in_seed: bool = False,
+        exclude_recent: bool = True,
     ) -> Dict[str, Any]:
         """
         Select a verse of the day for the specified date.
@@ -199,6 +204,7 @@ class VerseOfTheDaySelector:
             seed: Optional seed for random selection
             country: Country code for holiday lookup (default 'US')
             use_timezone_in_seed: whether to include tz offset in seed (optional)
+            exclude_recent: Whether to exclude recently used verses (default True)
 
         Returns:
             Dictionary with verse reference and special day info
@@ -220,6 +226,17 @@ class VerseOfTheDaySelector:
         # Check for special days
         special_day = self._detect_special_day(date_obj, country=country)
 
+        # Get recently used verses if requested
+        recently_used = []
+        if exclude_recent:
+            import asyncio
+
+            try:
+                recently_used = asyncio.run(self._get_recently_used_verses(months=4))
+            except Exception as e:
+                logger.warning(f"Could not fetch recently used verses: {e}")
+                recently_used = []
+
         if special_day:
             logger.info(f"Today is {special_day['name']}, selecting a relevant verse")
             verses = self._special_info.get(special_day["id"], {}).get(
@@ -228,7 +245,18 @@ class VerseOfTheDaySelector:
             theme = self._special_info.get(special_day["id"], {}).get(
                 "theme", "Daily Inspiration"
             )
-            verse_reference = random.choice(verses)
+
+            # Filter out recently used verses
+            available_verses = (
+                [v for v in verses if v not in recently_used]
+                if exclude_recent
+                else verses
+            )
+            if not available_verses:
+                logger.warning(f"All special day verses recently used, using full list")
+                available_verses = verses
+
+            verse_reference = random.choice(available_verses)
 
             return {
                 "verse_reference": verse_reference,
@@ -237,7 +265,17 @@ class VerseOfTheDaySelector:
             }
         else:
             # Regular day - select from default inspirational verses
-            verse_reference = random.choice(self._default_verses)
+            # Filter out recently used verses
+            available_verses = (
+                [v for v in self._default_verses if v not in recently_used]
+                if exclude_recent
+                else self._default_verses
+            )
+            if not available_verses:
+                logger.warning(f"All default verses recently used, using full list")
+                available_verses = self._default_verses
+
+            verse_reference = random.choice(available_verses)
             return {
                 "verse_reference": verse_reference,
                 "special_day": None,
@@ -314,3 +352,39 @@ class VerseOfTheDaySelector:
 
         # No special day detected
         return None
+
+    async def _get_recently_used_verses(self, months: int = 4) -> List[str]:
+        """
+        Fetch verses/themes that have been used in the last N months from the database.
+
+        Args:
+            months: Number of months to look back (default 4)
+
+        Returns:
+            List of verse references that have been recently used
+        """
+        try:
+            cutoff_date = (
+                (datetime.now() - timedelta(days=months * 30)).date().isoformat()
+            )
+            url = f"{self.backend_url}/api/devotionals/public/recent-verses?since={cutoff_date}"
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(url)
+
+                if response.status_code == 200:
+                    data = response.json()
+                    used_verses = data.get("verses", [])
+                    logger.info(
+                        f"📖 Found {len(used_verses)} verses used in the last {months} months"
+                    )
+                    return used_verses
+                else:
+                    logger.warning(
+                        f"Failed to fetch recent verses: {response.status_code}"
+                    )
+                    return []
+
+        except Exception as e:
+            logger.error(f"Error fetching recently used verses: {e}")
+            return []

@@ -119,6 +119,17 @@ class PublicDevotionalRepository {
     return count > 0;
   }
 
+  async findSinceDate(since: string): Promise<PublicDevotional[]> {
+    return await PublicDevotional.findAll({
+      where: {
+        date: {
+          [Op.gte]: since,
+        },
+      },
+      order: [["date", "DESC"]],
+    });
+  }
+
   async findSpecialDayDevotionals(): Promise<PublicDevotional[]> {
     return await PublicDevotional.findAll({
       where: {

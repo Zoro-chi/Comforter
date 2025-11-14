@@ -124,6 +124,19 @@ export const checkPublicDevotionalExists = async (
   return await PublicDevotionalRepository.devotionalExistsForDate(date);
 };
 
+export const getRecentlyUsedVerses = async (
+  since: string
+): Promise<string[]> => {
+  const devotionals = await PublicDevotionalRepository.findSinceDate(since);
+
+  // Extract anchor verses from devotionals
+  const verses = devotionals
+    .map((d) => d.anchor_verse)
+    .filter((v): v is string => v !== null && v !== undefined);
+
+  return verses;
+};
+
 export const regeneratePublicDevotional = async (
   date: string,
   adminId: string

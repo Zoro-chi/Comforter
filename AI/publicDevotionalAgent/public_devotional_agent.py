@@ -8,6 +8,7 @@ These are broad, inspirational, and accessible to all spiritual maturity levels.
 import os
 import logging
 import json
+import time
 from datetime import datetime
 from typing import Dict, Any, Optional, List
 from baseAgent.base_agent import BaseAgent, AgentRequest, AgentResponse
@@ -79,12 +80,15 @@ class PublicDevotionalAgent(BaseAgent):
 
             return AgentResponse(success=False, error=str(e), content=None)
 
-    def generate_public_devotional(self, date: datetime = None) -> Dict[str, Any]:
+    def generate_public_devotional(
+        self, date: datetime = None, max_retries: int = 3
+    ) -> Dict[str, Any]:
         """
-        Generate a public devotional for the specified date.
+        Generate a public devotional for the specified date with automatic retry on incomplete generation.
 
         Args:
             date: Date to generate devotional for (defaults to today)
+            max_retries: Maximum number of generation attempts (default 3)
 
         Returns:
             Dictionary containing the generated devotional
@@ -94,29 +98,71 @@ class PublicDevotionalAgent(BaseAgent):
 
         logger.info(f"Generating public devotional for {date.strftime('%Y-%m-%d')}")
 
-        try:
-            # Get verse and theme for the day
-            verse_info = self.verse_selector.select_verse(date=date)
+        last_error = None
 
-            # Build the prompt for AI generation
-            prompt = self._build_devotional_prompt(verse_info, date)
+        for attempt in range(1, max_retries + 1):
+            try:
+                logger.info(f"📝 Generation attempt {attempt}/{max_retries}")
 
-            # Generate devotional content using AI
-            devotional_content = self._generate_ai_content(prompt)
+                # Get verse and theme for the day
+                verse_info = self.verse_selector.select_verse(date=date)
 
-            # Parse and structure the response
-            structured_devotional = self._parse_devotional_response(
-                devotional_content, verse_info, date
-            )
+                # Build the prompt for AI generation
+                prompt = self._build_devotional_prompt(verse_info, date)
 
-            logger.info(
-                f"Successfully generated public devotional for {date.strftime('%Y-%m-%d')}"
-            )
-            return structured_devotional
+                # Generate devotional content using AI
+                devotional_content = self._generate_ai_content(prompt)
 
-        except Exception as e:
-            logger.error(f"Failed to generate public devotional: {str(e)}")
-            raise
+                # Parse and structure the response
+                structured_devotional = self._parse_devotional_response(
+                    devotional_content, verse_info, date
+                )
+
+                logger.info(
+                    f"✅ Successfully generated public devotional for {date.strftime('%Y-%m-%d')} on attempt {attempt}"
+                )
+                return structured_devotional
+
+            except ValueError as e:
+                # ValueError is raised for incomplete/invalid devotionals
+                last_error = e
+                logger.warning(f"⚠️ Attempt {attempt}/{max_retries} failed: {str(e)}")
+
+                if attempt < max_retries:
+                    retry_delay = 2 * attempt  # Exponential backoff: 2s, 4s, 6s
+                    logger.info(
+                        f"🔄 Retrying devotional generation in {retry_delay} seconds..."
+                    )
+                    time.sleep(retry_delay)
+                else:
+                    logger.error(
+                        f"❌ All {max_retries} attempts failed. Using fallback devotional."
+                    )
+                    # Return fallback after all retries exhausted
+                    verse_info = self.verse_selector.select_verse(date=date)
+                    return self._create_fallback_devotional(verse_info, date)
+
+            except Exception as e:
+                # Other exceptions (API errors, network issues, etc.)
+                last_error = e
+                logger.error(
+                    f"❌ Attempt {attempt}/{max_retries} encountered error: {str(e)}"
+                )
+
+                if attempt < max_retries:
+                    retry_delay = 2 * attempt
+                    logger.info(f"🔄 Retrying after error in {retry_delay} seconds...")
+                    time.sleep(retry_delay)
+                else:
+                    logger.error(
+                        f"❌ Failed to generate public devotional after {max_retries} attempts"
+                    )
+                    raise
+
+        # This shouldn't be reached, but just in case
+        if last_error:
+            raise last_error
+        raise Exception("Failed to generate devotional for unknown reason")
 
     def _build_devotional_prompt(
         self, verse_info: Dict[str, Any], date: datetime
@@ -156,6 +202,8 @@ Please create a devotional with the following structure:
    - Contains 3-4 well-developed paragraphs with deep insights
    - Includes real-life examples and practical applications
    - Provides biblical context and historical background when relevant
+   - IMPORTANT: Each paragraph MUST be separated by TWO newline characters (\\n\\n) for proper formatting
+   - IMPORTANT: Structure with clear paragraph breaks for readability
 
 5. **Reflection Questions**: 2-3 thought-provoking questions for personal reflection
 
@@ -197,12 +245,12 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are a compassionate Christian author writing daily devotionals for a broad audience. Write substantial, in-depth content that provides rich spiritual insights. The main devotional text should be exactly 400 words with 3-4 paragraphs. Always respond with valid JSON in the exact format requested. CRITICAL: Do NOT use quotation marks (\") in any of the text content - use apostrophes (') instead. Ensure all JSON strings are properly formatted without unescaped quotes or control characters.",
+                        "content": "You are a compassionate Christian author writing daily devotionals for a broad audience. Write substantial, in-depth content that provides rich spiritual insights. The main devotional text should be exactly 400 words with 3-4 paragraphs. Always respond with valid JSON in the exact format requested. CRITICAL: Do NOT use quotation marks (\") in any of the text content - use apostrophes (') instead. Ensure all JSON strings are properly formatted without unescaped quotes or control characters. ALWAYS complete the entire JSON structure - do not truncate.",
                     },
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.7,  # Balanced creativity and consistency
-                max_tokens=3500,  # Increased for longer 500-600 word devotionals
+                max_tokens=4000,  # Increased to ensure complete generation without truncation
             )
 
             content = response.choices[0].message.content.strip()
@@ -349,6 +397,15 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
                     or not structured_devotional[field]
                 ):
                     raise ValueError(f"Missing required field: {field}")
+
+            # Validate devotional completeness
+            if not self._validate_devotional_completeness(structured_devotional):
+                raise ValueError("Devotional is incomplete or truncated")
+
+            # Format devotional text into paragraphs
+            structured_devotional["devotional_text"] = self._format_devotional_text(
+                structured_devotional["devotional_text"]
+            )
 
             return structured_devotional
 
@@ -499,5 +556,177 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
         if not isinstance(questions, list) or len(questions) < 2:
             logger.warning("Insufficient reflection questions")
             return False
+
+        return True
+
+    def _validate_devotional_completeness(self, devotional: Dict[str, Any]) -> bool:
+        """
+        Validate that devotional is complete and not truncated.
+
+        Args:
+            devotional: The devotional dictionary to validate
+
+        Returns:
+            True if devotional is complete, False if truncated or incomplete
+        """
+        try:
+            # Check all required fields are present
+            required_fields = [
+                "title",
+                "daily_theme",
+                "opening_prayer",
+                "devotional_text",
+                "reflection_questions",
+                "action_step",
+                "prayer_points",
+                "closing_prayer",
+                "next_suggested_reading",
+            ]
+
+            for field in required_fields:
+                if field not in devotional or not devotional[field]:
+                    logger.error(f"❌ Devotional missing required field: {field}")
+                    return False
+
+            # Validate devotional text is substantial (at least 300 words for 400 word target)
+            devotional_text = devotional.get("devotional_text", "")
+            word_count = len(devotional_text.split())
+            if word_count < 300:
+                logger.error(
+                    f"❌ Devotional text too short: {word_count} words (minimum 300)"
+                )
+                return False
+
+            # Check devotional doesn't end abruptly (should have proper punctuation)
+            if not devotional_text.strip().endswith((".", "!", "?")):
+                logger.error(
+                    "❌ Devotional text appears truncated (no ending punctuation)"
+                )
+                return False
+
+            # Validate closing prayer exists and is complete
+            closing_prayer = devotional.get("closing_prayer", "")
+            if len(closing_prayer) < 20:
+                logger.error("❌ Closing prayer too short or missing")
+                return False
+
+            # Validate arrays have minimum content
+            if len(devotional.get("reflection_questions", [])) < 2:
+                logger.error("❌ Insufficient reflection questions")
+                return False
+
+            if len(devotional.get("prayer_points", [])) < 2:
+                logger.error("❌ Insufficient prayer points")
+                return False
+
+            if len(devotional.get("next_suggested_reading", [])) < 1:
+                logger.error("❌ No suggested reading provided")
+                return False
+
+            # Check for common truncation patterns
+            truncation_patterns = [
+                "...",
+                "[incomplete]",
+                "[truncated]",
+                "to be continued",
+            ]
+            full_text = json.dumps(devotional).lower()
+            for pattern in truncation_patterns:
+                if pattern in full_text:
+                    logger.error(
+                        f"❌ Devotional contains truncation pattern: {pattern}"
+                    )
+                    return False
+
+            logger.info("✅ Devotional completeness validation passed")
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ Error validating devotional completeness: {e}")
+            return False
+
+    def _format_devotional_text(self, text: str) -> str:
+        """
+        Ensure devotional text is properly formatted with paragraph breaks.
+
+        Args:
+            text: The raw devotional text
+
+        Returns:
+            Formatted text with proper paragraph breaks
+        """
+        if not text:
+            return text
+
+        # Remove excessive whitespace while preserving intentional breaks
+        import re
+
+        # First, normalize line endings
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+
+        # If text already has paragraph breaks (double newlines), clean them up
+        if "\n\n" in text:
+            # Split by double newlines and clean each paragraph
+            paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+            # Rejoin with exactly two newlines
+            formatted_text = "\n\n".join(paragraphs)
+        else:
+            # Text is one block - try to intelligently split into paragraphs
+            # Split by single newlines first
+            lines = [line.strip() for line in text.split("\n") if line.strip()]
+
+            # Join all lines into one block
+            full_text = " ".join(lines)
+
+            # Try to split into sentences
+            sentences = re.split(r"(?<=[.!?])\s+", full_text)
+
+            # Group sentences into paragraphs (roughly equal distribution)
+            total_sentences = len(sentences)
+            if total_sentences >= 8:
+                # 4 paragraphs
+                paragraphs = [
+                    " ".join(sentences[0 : int(total_sentences * 0.25)]),
+                    " ".join(
+                        sentences[
+                            int(total_sentences * 0.25) : int(total_sentences * 0.50)
+                        ]
+                    ),
+                    " ".join(
+                        sentences[
+                            int(total_sentences * 0.50) : int(total_sentences * 0.75)
+                        ]
+                    ),
+                    " ".join(sentences[int(total_sentences * 0.75) :]),
+                ]
+            elif total_sentences >= 6:
+                # 3 paragraphs
+                paragraphs = [
+                    " ".join(sentences[0 : int(total_sentences * 0.33)]),
+                    " ".join(
+                        sentences[
+                            int(total_sentences * 0.33) : int(total_sentences * 0.67)
+                        ]
+                    ),
+                    " ".join(sentences[int(total_sentences * 0.67) :]),
+                ]
+            else:
+                # Keep as 2 paragraphs
+                mid_point = len(sentences) // 2
+                paragraphs = [
+                    " ".join(sentences[0:mid_point]),
+                    " ".join(sentences[mid_point:]),
+                ]
+
+            formatted_text = "\n\n".join(p for p in paragraphs if p.strip())
+
+        # Final cleanup - ensure no triple+ newlines
+        while "\n\n\n" in formatted_text:
+            formatted_text = formatted_text.replace("\n\n\n", "\n\n")
+
+        logger.info(
+            f"✅ Formatted devotional text into {formatted_text.count(chr(10) + chr(10)) + 1} paragraphs"
+        )
+        return formatted_text.strip()
 
         return True
