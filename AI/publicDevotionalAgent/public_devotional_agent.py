@@ -236,7 +236,7 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
 
     def _generate_ai_content(self, prompt: str) -> str:
         """
-        Generate devotional content using AI.
+        Generate devotional content using AI with increased token limit for completeness.
         """
         try:
             # Use Groq to generate the devotional content
@@ -245,15 +245,26 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are a compassionate Christian author writing daily devotionals for a broad audience. Write substantial, in-depth content that provides rich spiritual insights. The main devotional text should be exactly 400 words with 3-4 paragraphs. Always respond with valid JSON in the exact format requested. CRITICAL: Do NOT use quotation marks (\") in any of the text content - use apostrophes (') instead. Ensure all JSON strings are properly formatted without unescaped quotes or control characters. ALWAYS complete the entire JSON structure - do not truncate.",
+                        "content": "You are a compassionate Christian author writing daily devotionals for a broad audience. Write substantial, in-depth content that provides rich spiritual insights. The main devotional text MUST be EXACTLY 400 words divided into 3-4 complete paragraphs. Each paragraph should be 100-150 words. Always respond with COMPLETE valid JSON in the exact format requested. CRITICAL: Do NOT use quotation marks (\") in any of the text content - use apostrophes (') instead. Ensure all JSON strings are properly formatted without unescaped quotes or control characters. ALWAYS complete the ENTIRE JSON structure including the closing_prayer and next_suggested_reading - NEVER truncate or stop mid-sentence.",
                     },
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.7,  # Balanced creativity and consistency
-                max_tokens=4000,  # Increased to ensure complete generation without truncation
+                max_tokens=5000,  # Significantly increased to prevent any truncation
+                top_p=0.95,  # Increased for more diverse but complete responses
             )
 
             content = response.choices[0].message.content.strip()
+
+            # Log response length for debugging
+            logger.info(f"📊 AI response length: {len(content)} characters")
+
+            # Check if response seems complete (should have closing brace)
+            if not content.endswith("}"):
+                logger.warning(
+                    f"⚠️ AI response may be incomplete - doesn't end with closing brace"
+                )
+                logger.debug(f"Response ending: ...{content[-100:]}")
 
             # Clean up any markdown formatting if present
             if content.startswith("```json"):
@@ -371,6 +382,16 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
 
             # Parse JSON response from AI
             devotional_data = json.loads(cleaned_response)
+
+            # Log the parsed devotional_text for debugging
+            if "devotional_text" in devotional_data:
+                text_preview = devotional_data["devotional_text"][:200]
+                logger.info(f"📝 Devotional text preview: {text_preview}...")
+                logger.info(
+                    f"📊 Devotional text word count: {len(devotional_data['devotional_text'].split())} words"
+                )
+            else:
+                logger.error("❌ No devotional_text found in AI response!")
 
             # Add metadata and verse information
             structured_devotional = {
@@ -591,17 +612,41 @@ CRITICAL JSON FORMATTING: Ensure all text in the JSON is properly escaped. Do no
             # Validate devotional text is substantial (at least 300 words for 400 word target)
             devotional_text = devotional.get("devotional_text", "")
             word_count = len(devotional_text.split())
-            if word_count < 300:
+            if word_count < 350:  # Increased from 300 to be more strict
                 logger.error(
-                    f"❌ Devotional text too short: {word_count} words (minimum 300)"
+                    f"❌ Devotional text too short: {word_count} words (minimum 350)"
                 )
                 return False
+
+            # Check for minimum number of paragraphs (should have 3-4)
+            paragraph_count = devotional_text.count("\n\n") + 1
+            if paragraph_count < 3:
+                logger.error(
+                    f"❌ Devotional has only {paragraph_count} paragraph(s), needs at least 3"
+                )
+                return False
+
+            # Check each paragraph has substantial content
+            paragraphs = [p.strip() for p in devotional_text.split("\n\n") if p.strip()]
+            for i, para in enumerate(paragraphs, 1):
+                para_words = len(para.split())
+                if para_words < 50:  # Each paragraph should be at least 50 words
+                    logger.error(
+                        f"❌ Paragraph {i} too short: {para_words} words (minimum 50)"
+                    )
+                    return False
 
             # Check devotional doesn't end abruptly (should have proper punctuation)
             if not devotional_text.strip().endswith((".", "!", "?")):
                 logger.error(
                     "❌ Devotional text appears truncated (no ending punctuation)"
                 )
+                return False
+
+            # Check for incomplete sentences that suggest truncation
+            last_sentence = devotional_text.strip().split(".")[-1]
+            if len(last_sentence) > 100:  # Last sentence is too long, might be cut off
+                logger.error("❌ Last sentence is unusually long, may be truncated")
                 return False
 
             # Validate closing prayer exists and is complete
