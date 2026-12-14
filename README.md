@@ -1,20 +1,6 @@
 # Comforter AI
 
-
 Comforter is an AI-powered spiritual## 🎨 Frontend Development Ready
-
-### Recommended Screens for UI/UX Design
-1. **Welcome/Login Screen** - User authentication and onboarding
-2. **Home Dashboard** - Quick access to all AI features
-3. **AI Chat Screen** - Real-time messaging interface
-4. **Scripture Search** - Biblical text search and results
-5. **Devotionals/Prayers** - Generated content viewing and management
-6. **User Profile/Settings** - Account management and preferences
-
-### Design Guidelines
-- **Theme**: Minimalist Christian-inspired design
-- **Colors**: Soft, calming palette with warm accents
-- **Experience**: Focus on spiritual comfort and ease of use
 
 ## 📁 Project Structure
 
